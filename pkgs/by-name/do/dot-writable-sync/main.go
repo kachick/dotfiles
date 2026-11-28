@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -176,7 +177,7 @@ func saveState(path string, state stateFile) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("creating state directory for %s: %w", path, err)
 	}
-	data, err := json.MarshalIndent(state, "", "  ")
+	data, err := json.Marshal(state, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return fmt.Errorf("encoding state: %w", err)
 	}

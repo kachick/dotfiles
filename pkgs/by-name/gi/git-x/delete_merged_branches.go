@@ -2,7 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -152,7 +153,7 @@ func lookupMergedBranchPRBatch(workDir, repo string, branches []string) (map[str
 
 	var resp struct {
 		Data struct {
-			Repository map[string]json.RawMessage `json:"repository"`
+			Repository map[string]jsontext.Value `json:"repository"`
 		} `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`

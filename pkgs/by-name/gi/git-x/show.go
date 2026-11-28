@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -415,7 +415,7 @@ func translateMessage(ctx context.Context, serverURL, message, surroundingContex
 	}
 
 	var chatResp chatResponse
-	if err := json.NewDecoder(resp.Body).Decode(&chatResp); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &chatResp); err != nil {
 		return "", fmt.Errorf("decode response: %w", err)
 	}
 

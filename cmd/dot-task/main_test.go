@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -309,13 +309,13 @@ func TestFetchGHCRUTCTags(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/token":
-			_ = json.NewEncoder(w).Encode(map[string]string{"token": "secret-token"})
+			_ = json.MarshalWrite(w, map[string]string{"token": "secret-token"})
 		case "/tags":
 			if got := r.Header.Get("Authorization"); got != "Bearer secret-token" {
 				http.Error(w, "missing bearer token", http.StatusUnauthorized)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string][]string{
+			_ = json.MarshalWrite(w, map[string][]string{
 				"tags": {"latest", "20260101-utc", "staging", "20260201-utc"},
 			})
 		default:
@@ -399,10 +399,10 @@ func TestRunGHCRWithEndpointsAndCache(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/token":
-			_ = json.NewEncoder(w).Encode(map[string]string{"token": "pull-token"})
+			_ = json.MarshalWrite(w, map[string]string{"token": "pull-token"})
 		case "/manifests/" + digMain:
 			manifestHits.Add(1)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalWrite(w, map[string]any{
 				"config": map[string]any{"size": 1024},
 				"layers": []map[string]any{
 					{"digest": "sha256:11111111111111111111", "size": 100 * 1024 * 1024},
@@ -411,7 +411,7 @@ func TestRunGHCRWithEndpointsAndCache(t *testing.T) {
 			})
 		case "/manifests/" + digPR:
 			manifestHits.Add(1)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalWrite(w, map[string]any{
 				"config": map[string]any{"size": 512},
 				"layers": []map[string]any{
 					{"digest": "sha256:33333333333333333333", "size": 200 * 1024 * 1024},
@@ -519,9 +519,9 @@ func TestRunGHCRFallbackOnMissingScope(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/token":
-			_ = json.NewEncoder(w).Encode(map[string]string{"token": "pull-token"})
+			_ = json.MarshalWrite(w, map[string]string{"token": "pull-token"})
 		case "/tags":
-			_ = json.NewEncoder(w).Encode(map[string][]string{
+			_ = json.MarshalWrite(w, map[string][]string{
 				"tags": {"latest", "20261125-000000-utc", "20261126-000000-utc"},
 			})
 		default:
@@ -622,14 +622,14 @@ func TestFetchSingleGHCRManifestIndex(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/manifests/" + indexDigest:
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalWrite(w, map[string]any{
 				"manifests": []map[string]any{
 					{"digest": "sha256:attestation", "platform": map[string]string{"os": "unknown", "architecture": "unknown"}},
 					{"digest": amd64Digest, "platform": map[string]string{"os": "linux", "architecture": "amd64"}},
 				},
 			})
 		case "/manifests/" + amd64Digest:
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalWrite(w, map[string]any{
 				"config": map[string]any{"size": 100},
 				"layers": []map[string]any{
 					{"digest": "sha256:layer1", "size": 900},

@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -90,13 +90,13 @@ func startMockPlamoServer(t *testing.T, gotReq *chatRequest) string {
 		case "/health":
 			w.WriteHeader(http.StatusOK)
 		case "/v1/chat/completions":
-			if err := json.NewDecoder(r.Body).Decode(gotReq); err != nil {
+			if err := json.UnmarshalRead(r.Body, gotReq); err != nil {
 				t.Errorf("decode request: %v", err)
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(chatResponse{
+			_ = json.MarshalWrite(w, chatResponse{
 				Choices: []chatChoice{
 					{Message: chatMessage{Role: "assistant", Content: "translated"}},
 				},
@@ -292,7 +292,7 @@ func TestRunTransPersistentCache(t *testing.T) {
 		case "/v1/chat/completions":
 			calls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(chatResponse{
+			_ = json.MarshalWrite(w, chatResponse{
 				Choices: []chatChoice{
 					{Message: chatMessage{Role: "assistant", Content: responseText.Load().(string)}},
 				},

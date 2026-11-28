@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -576,7 +576,7 @@ func fetchGHAOIDCToken(ctx context.Context, reqURL, reqToken, audience string) (
 	var res struct {
 		Value string `json:"value"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &res); err != nil {
 		return "", fmt.Errorf("decoding OIDC response: %w", err)
 	}
 	if res.Value == "" {

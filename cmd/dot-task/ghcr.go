@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -404,7 +405,7 @@ func saveGHCRManifestCache(path string, cache ghcrManifestCache) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(cache, "", "  ")
+	data, err := json.Marshal(cache, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
@@ -553,7 +554,7 @@ func fetchSingleGHCRManifestDepth(ctx context.Context, client *http.Client, mani
 	}
 
 	var parsed ociManifestResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &parsed); err != nil {
 		return cachedManifest{}, err
 	}
 
@@ -938,7 +939,7 @@ func fetchGHCRToken(ctx context.Context, client *http.Client, tokenURL string) (
 	var tokenData struct {
 		Token string `json:"token"`
 	}
-	if err := json.NewDecoder(tokenResp.Body).Decode(&tokenData); err != nil {
+	if err := json.UnmarshalRead(tokenResp.Body, &tokenData); err != nil {
 		return "", fmt.Errorf("decoding GHCR token response: %w", err)
 	}
 	if tokenData.Token == "" {
@@ -973,7 +974,7 @@ func fetchGHCRUTCTags(ctx context.Context, client *http.Client, tokenURL, tagsUR
 	var tagsData struct {
 		Tags []string `json:"tags"`
 	}
-	if err := json.NewDecoder(tagsResp.Body).Decode(&tagsData); err != nil {
+	if err := json.UnmarshalRead(tagsResp.Body, &tagsData); err != nil {
 		return nil, fmt.Errorf("decoding GHCR tags response: %w", err)
 	}
 
