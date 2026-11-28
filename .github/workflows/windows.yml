@@ -127,13 +127,15 @@ jobs:
           cache: false
       - name: List files - before build
         run: Get-ChildItem
-      - name: Test and vet Go packages
-        # Limit test and vet to Windows targets since pkgs/* tests expect Nix devshell tools
+      - name: Test and check Go packages
+        # Limit Go checks to Windows targets since pkgs/* tests expect Nix devshell tools
         run: |
           go test . ./cmd/winit-conf ./internal/configsync
           go vet . ./cmd/winit-conf ./internal/configsync
+          go fix -diff . ./cmd/winit-conf ./internal/configsync
           go test -C cmd/winit-reg ./...
           go vet -C cmd/winit-reg ./...
+          go fix -C cmd/winit-reg -diff ./...
       - name: Build winit-*
         run: |
           go build -C cmd/winit-reg -o '../../dist/' .

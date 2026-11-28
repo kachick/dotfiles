@@ -385,8 +385,7 @@ func runSystemctl(action string, args []string, stdin io.Reader, stdout, stderr 
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 			return &exitError{code: ee.ExitCode()}
 		}
 		return err
@@ -431,8 +430,7 @@ func run(argv0 string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 
 func main() {
 	if err := run(os.Args[0], os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		var ee *exitError
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*exitError](err); ok {
 			if ee.err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %s\n", ee.err)
 			}

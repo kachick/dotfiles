@@ -340,7 +340,7 @@ func readRecordedOutPaths(dir string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading %s: %w", entry.Name(), err)
 		}
-		for _, field := range strings.Fields(string(data)) {
+		for field := range strings.FieldsSeq(string(data)) {
 			if !seen[field] {
 				seen[field] = true
 				paths = append(paths, field)

@@ -100,8 +100,7 @@ func runTreeDiff(dirA, dirB string, showAll bool, stdin io.Reader, stdout, stder
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			return exitErr.ExitCode(), nil
 		}
 		return 2, fmt.Errorf("run git diff: %w", err)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/gitcmd"
@@ -70,8 +71,7 @@ func checkNoInProgressOperation(gitDir string) error {
 }
 
 func rollbackMoves(repoDir, tmpWT string, moved []string) {
-	for i := len(moved) - 1; i >= 0; i-- {
-		name := moved[i]
+	for _, name := range slices.Backward(moved) {
 		_ = os.Rename(filepath.Join(tmpWT, name), filepath.Join(repoDir, name))
 	}
 	_ = os.Remove(tmpWT)

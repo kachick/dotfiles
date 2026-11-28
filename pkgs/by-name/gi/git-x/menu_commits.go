@@ -559,8 +559,7 @@ func runMenuCommitPipeline(logCmd, fzfCmd *exec.Cmd) (selectChoice, error) {
 	_ = logCmd.Process.Kill()
 	_ = logCmd.Wait()
 	if fzfErr != nil {
-		var exitErr *exec.ExitError
-		if errors.As(fzfErr, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](fzfErr); ok {
 			switch exitErr.ExitCode() {
 			case 130:
 				return selectChoice{}, gitcmd.ErrSelectionCanceled

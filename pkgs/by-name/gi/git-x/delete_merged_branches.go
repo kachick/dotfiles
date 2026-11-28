@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -209,9 +210,7 @@ func lookupMergedBranchPRs(workDir, repo string, branches []string) (map[string]
 		if err != nil {
 			return nil, err
 		}
-		for branch, prs := range batchResult {
-			result[branch] = prs
-		}
+		maps.Copy(result, batchResult)
 	}
 	return result, nil
 }

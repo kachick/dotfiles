@@ -227,8 +227,7 @@ func selectMenuItemWithFzf(_ menuMode, fzfArgs []string, input io.Reader, stderr
 	cmd.Stdout = &out
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			switch exitErr.ExitCode() {
 			case 130:
 				return selectChoice{}, gitcmd.ErrSelectionCanceled

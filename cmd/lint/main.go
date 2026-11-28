@@ -46,6 +46,7 @@ func main() {
 		{Path: "shellcheck", Args: bashPaths},
 		{Path: "typos", Args: typosTargetedRoots},
 		{Path: "go", Args: []string{"vet", "./..."}},
+		{Path: "go", Args: []string{"fix", "-diff", "./..."}},
 		{Path: "nixf-diagnose", Args: append([]string{"--"}, nixPaths...)},
 	}
 

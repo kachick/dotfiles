@@ -212,7 +212,7 @@ func TestInjectTranslationLayout(t *testing.T) {
 			t.Errorf("expected side-by-side block above diff, got:\n%s", got)
 		}
 		// Verify left column alignment across rows (120 cols -> sepWidth 3 -> leftWidth 58).
-		for _, line := range strings.Split(got, "\n") {
+		for line := range strings.SplitSeq(got, "\n") {
 			if !strings.Contains(line, "│") {
 				continue
 			}

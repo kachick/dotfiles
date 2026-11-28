@@ -84,8 +84,8 @@ func parseShowArgs(args []string) parsedShowArgs {
 			i++
 			continue
 		}
-		if strings.HasPrefix(arg, "--placeholder=") {
-			parsed.placeholder = strings.TrimPrefix(arg, "--placeholder=")
+		if after, ok := strings.CutPrefix(arg, "--placeholder="); ok {
+			parsed.placeholder = after
 			continue
 		}
 		if arg == "--columns" && i+1 < len(args) {
@@ -95,8 +95,8 @@ func parseShowArgs(args []string) parsedShowArgs {
 			i++
 			continue
 		}
-		if strings.HasPrefix(arg, "--columns=") {
-			if n, err := strconv.Atoi(strings.TrimPrefix(arg, "--columns=")); err == nil && n > 0 {
+		if after, ok := strings.CutPrefix(arg, "--columns="); ok {
+			if n, err := strconv.Atoi(after); err == nil && n > 0 {
 				parsed.columns = n
 			}
 			continue

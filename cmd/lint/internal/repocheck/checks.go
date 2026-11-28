@@ -103,7 +103,7 @@ func parseGoModVersion(path string) (full string, minor string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("reading %s: %w", path, err)
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
 		if len(fields) >= 2 && fields[0] == "go" {
 			full = fields[1]

@@ -186,7 +186,7 @@ func runChanges(args []string, stdout io.Writer) error {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: git diff %s %s failed (%v); falling back to running all jobs\n", baseRev, *headFlag, err)
 		} else {
-			for _, line := range strings.Split(string(out), "\n") {
+			for line := range strings.SplitSeq(string(out), "\n") {
 				trimmed := strings.TrimSpace(line)
 				if trimmed != "" {
 					changedFiles = append(changedFiles, trimmed)

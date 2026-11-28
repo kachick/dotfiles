@@ -419,7 +419,7 @@ func runCommandCapture(name string, args []string, interactive bool, stderr io.W
 }
 
 func parseUdisksObjectPath(udisksInfo string) (string, error) {
-	for _, line := range strings.Split(udisksInfo, "\n") {
+	for line := range strings.SplitSeq(udisksInfo, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "/org/freedesktop/UDisks2/") && strings.HasSuffix(trimmed, ":") {
 			return strings.TrimSuffix(trimmed, ":"), nil
@@ -807,7 +807,7 @@ func luksSummary(path string) string {
 		return ""
 	}
 	var lines []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "Version:") ||
 			strings.HasPrefix(trimmed, "UUID:") ||

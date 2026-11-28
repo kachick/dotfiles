@@ -198,8 +198,7 @@ func selectMenuItemWithFzf(fzfArgs []string, input io.Reader, stderr io.Writer) 
 	cmd.Stdout = &out
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			switch exitErr.ExitCode() {
 			case 130:
 				return menuChoice{}, errMenuCanceled
@@ -267,8 +266,7 @@ func runGumConfirm(prompt string, defaultYes bool, stderr io.Writer) (bool, erro
 	cmd.Stdout = stderr
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			switch exitErr.ExitCode() {
 			case 1:
 				return false, nil
