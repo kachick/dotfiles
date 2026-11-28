@@ -3,6 +3,7 @@
 ## Setup via CUPS Web UI
 
 1. Open `http://localhost:631/admin/` and add a network printer with IPP Everywhere (driverless).
+
 1. Set default paper size to A4 if needed:
 
    ```bash
