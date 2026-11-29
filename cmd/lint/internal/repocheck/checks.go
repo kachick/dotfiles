@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -17,6 +18,7 @@ func RunAll(root string) error {
 		CheckWorkflowPaths(root),
 		CheckGoAndDprintVersions(root),
 		CheckByNamePrefixes(root),
+		CheckZizmorIgnores(root),
 	)
 }
 
@@ -257,4 +259,77 @@ func expectedByNamePrefix(pname string) string {
 		return lower
 	}
 	return lower[:2]
+}
+
+var (
+	zizmorIgnoreCommentRe = regexp.MustCompile(`(?i)#[^\n]*\bzizmor\s*:\s*ignore\b`)
+	allowedZizmorIgnoreRe = regexp.MustCompile(`^\s*uses:\s+['"]?kachick/workflows/[^\s'"]+['"]?\s+#\s*zizmor:\s*ignore\[unpinned-uses\]\s*$`)
+)
+
+// CheckZizmorIgnores rejects zizmor config files and any inline zizmor ignore
+// comment except unpinned-uses on kachick/workflows reusable workflow calls.
+func CheckZizmorIgnores(root string) error {
+	var errs []error
+
+	for _, rel := range []string{
+		"zizmor.yml",
+		"zizmor.yaml",
+		".zizmor.yml",
+		".zizmor.yaml",
+		filepath.Join(".github", "zizmor.yml"),
+		filepath.Join(".github", "zizmor.yaml"),
+	} {
+		if _, err := os.Stat(filepath.Join(root, rel)); err == nil {
+			errs = append(errs, fmt.Errorf("zizmor config file %s is not allowed", rel))
+		}
+	}
+
+	githubDir := filepath.Join(root, ".github")
+	if _, err := os.Stat(githubDir); errors.Is(err, os.ErrNotExist) {
+		return errors.Join(errs...)
+	}
+
+	walkErr := filepath.WalkDir(githubDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(d.Name()))
+		if ext != ".yml" && ext != ".yaml" {
+			return nil
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reading %s: %w", path, err))
+			return nil
+		}
+
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			rel = path
+		}
+
+		lineNum := 0
+		for line := range strings.SplitSeq(string(data), "\n") {
+			lineNum++
+			if !zizmorIgnoreCommentRe.MatchString(line) {
+				continue
+			}
+			if !allowedZizmorIgnoreRe.MatchString(line) {
+				errs = append(errs, fmt.Errorf(
+					"%s:%d: disallowed zizmor ignore (only unpinned-uses on kachick/workflows is allowed): %s",
+					rel, lineNum, strings.TrimSpace(line),
+				))
+			}
+		}
+		return nil
+	})
+	if walkErr != nil {
+		errs = append(errs, fmt.Errorf("walking %s: %w", githubDir, walkErr))
+	}
+
+	return errors.Join(errs...)
 }

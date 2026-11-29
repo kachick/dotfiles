@@ -52,7 +52,7 @@ func main() {
 
 	heavyOrTrivial := runner.Commands{
 		{Path: "rumdl", Args: []string{"check", "."}},
-		{Path: "zizmor", Args: []string{"--pedantic", "."}},
+		{Path: "zizmor", Args: []string{"--pedantic", "--no-config", "."}},
 		{Path: "ghadiag", Args: []string{}},
 		{Path: "kanata", Args: []string{"--check", "--cfg", "config/keyboards/kanata.kbd"}},
 	}

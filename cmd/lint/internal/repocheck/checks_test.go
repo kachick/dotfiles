@@ -110,3 +110,83 @@ func TestCheckByNamePrefixes(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckZizmorIgnores(t *testing.T) {
+	writeFile := func(t *testing.T, root, rel, content string) {
+		t.Helper()
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	t.Run("allowed kachick workflows unpinned-uses", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/workflows/ci.yml",
+			"jobs:\n  check:\n    uses: kachick/workflows/.github/workflows/reusable-ci.yml@main # zizmor: ignore[unpinned-uses]\n",
+		)
+		if err := CheckZizmorIgnores(root); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	disallowedCases := []struct {
+		name    string
+		rel     string
+		content string
+	}{
+		{
+			name:    "template-injection ignore",
+			rel:     ".github/workflows/ci.yml",
+			content: "steps:\n  - run: echo hi # zizmor: ignore[template-injection]\n",
+		},
+		{
+			name:    "multiple rules on kachick workflows",
+			rel:     ".github/workflows/ci.yml",
+			content: "jobs:\n  check:\n    uses: kachick/workflows/.github/workflows/reusable-ci.yml@main # zizmor: ignore[unpinned-uses, template-injection]\n",
+		},
+		{
+			name:    "unpinned-uses on other owner",
+			rel:     ".github/workflows/ci.yml",
+			content: "steps:\n  - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses]\n",
+		},
+		{
+			name:    "unpinned-uses on non-workflows kachick repo",
+			rel:     ".github/workflows/ci.yml",
+			content: "jobs:\n  check:\n    uses: kachick/other/.github/workflows/ci.yml@main # zizmor: ignore[unpinned-uses]\n",
+		},
+		{
+			name:    "standalone ignore comment line",
+			rel:     ".github/workflows/ci.yml",
+			content: "# zizmor: ignore[unpinned-uses]\njobs:\n  check:\n    uses: kachick/workflows/.github/workflows/reusable-ci.yml@main\n",
+		},
+		{
+			name:    "ignore inside composite action",
+			rel:     ".github/actions/my-action/action.yml",
+			content: "runs:\n  steps:\n    - run: echo hi # zizmor: ignore[template-injection]\n",
+		},
+		{
+			name:    "root zizmor config file",
+			rel:     "zizmor.yml",
+			content: "rules: {}\n",
+		},
+		{
+			name:    "github zizmor config file",
+			rel:     ".github/zizmor.yml",
+			content: "rules: {}\n",
+		},
+	}
+
+	for _, tc := range disallowedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, root, tc.rel, tc.content)
+			if err := CheckZizmorIgnores(root); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
