@@ -38,6 +38,7 @@ type fzfOptions struct {
 	prompt        string
 	header        string
 	delimiter     string
+	nth           string
 	withNth       string
 	preview       string
 	previewWindow string
@@ -1013,6 +1014,9 @@ func selectWithFzfOptions(items []string, opts fzfOptions, stderr io.Writer) (st
 	}
 	if opts.delimiter != "" {
 		args = append(args, "--delimiter="+opts.delimiter)
+	}
+	if opts.nth != "" {
+		args = append(args, "--nth="+opts.nth)
 	}
 	if opts.withNth != "" {
 		args = append(args, "--with-nth="+opts.withNth)

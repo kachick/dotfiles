@@ -126,7 +126,22 @@ func runTUI(args []string, e env) error {
 		byLabel[entry.label] = entry
 	}
 
-	choice, err := e.selectItem(items, "task> ", "Select a task or test to run")
+	// Match only the task name so words in descriptions do not pull unrelated
+	// tasks under the cursor.
+	opts := fzfOptions{
+		prompt: "task> ",
+		header: "Select a task or test to run",
+		nth:    "1",
+	}
+	var (
+		choice string
+		err    error
+	)
+	if e.selectItemWithOptions != nil {
+		choice, err = e.selectItemWithOptions(items, opts)
+	} else {
+		choice, err = e.selectItem(items, opts.prompt, opts.header)
+	}
 	if errors.Is(err, errSelectionCanceled) {
 		return nil
 	}

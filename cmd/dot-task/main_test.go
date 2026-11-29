@@ -374,6 +374,28 @@ func TestSelectWithFzf(t *testing.T) {
 	if string(rawStdin) != wantStdin {
 		t.Fatalf("fzf stdin = %q, want %q", string(rawStdin), wantStdin)
 	}
+
+	got, err = selectWithFzfOptions([]string{"lint Run fast linters"}, fzfOptions{
+		prompt: "task> ",
+		header: "Select a task or test to run",
+		nth:    "1",
+	}, &stderr)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "lint Run fast linters" {
+		t.Fatalf("selected = %q, want %q", got, "lint Run fast linters")
+	}
+
+	rawArgs, err = os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotArgs = strings.Split(strings.TrimSuffix(string(rawArgs), "\n"), "\n")
+	wantArgs = []string{"--prompt=task> ", "--header=Select a task or test to run", "--nth=1"}
+	if !reflect.DeepEqual(gotArgs, wantArgs) {
+		t.Fatalf("fzf args = %v, want %v", gotArgs, wantArgs)
+	}
 }
 
 func TestRunUnknownSubcommand(t *testing.T) {
