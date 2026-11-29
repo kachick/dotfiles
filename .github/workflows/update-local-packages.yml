@@ -71,19 +71,15 @@ jobs:
           # However, this workflow depends on the stored credentials for the subsequent git push command.
           # For this reason, true is required for now.
           persist-credentials: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
       - name: Resolve PR branch
         id: fetch-active-prs
         env:
           GITHUB_TOKEN: ${{ steps.publish-token.outputs.token }}
-        run: |
-          existing_branch="$(gh pr list --author "@me" --state open --limit 100 --json headRefName | jq -r --arg prefix "${PR_BRANCH_PREFIX}" '[.[] | select(.headRefName == $prefix or ((.headRefName | startswith($prefix + "-")) and (.headRefName[($prefix | length) + 1:] | test("^[0-9a-f]{6}$"))))] | .[0].headRefName // empty')"
-          if [[ -n "${existing_branch}" ]]; then
-            echo "branch=${existing_branch}" | tee -a "$GITHUB_OUTPUT"
-            echo "has_open_pr=true" | tee -a "$GITHUB_OUTPUT"
-          else
-            echo "branch=${PR_BRANCH_PREFIX}-$(openssl rand -hex 3)" | tee -a "$GITHUB_OUTPUT"
-            echo "has_open_pr=false" | tee -a "$GITHUB_OUTPUT"
-          fi
+        run: go run ./cmd/ci-build resolve-pr-branch --prefix "${PR_BRANCH_PREFIX}"
       - name: Prepare Git user
         run: |
           git config user.name "github-actions[bot]"
@@ -112,31 +108,7 @@ jobs:
       # Use manual commit because `nix-update --commit` performs strict evaluation
       # which causes "path ... is not valid" errors in GHA for patched nixpkgs.
       - name: Update packages
-        run: |
-          msg_file="$(mktemp)"
-          if [[ "${PACKAGE}" == "antigravity-cli" || "${PACKAGE}" == "antigravity-hub" ]]; then
-            old_version="$(nix eval --raw --impure ".#${PACKAGE}.version")"
-            nix run --impure ".#${PACKAGE}.passthru.updateScript"
-            new_version="$(nix eval --raw --impure ".#${PACKAGE}.version")"
-            if [[ "${old_version}" != "${new_version}" ]]; then
-              echo "${PACKAGE}: ${old_version} -> ${new_version}" > "${msg_file}"
-              changelog="$(nix eval --raw --impure ".#${PACKAGE}.meta.changelog" 2>/dev/null || true)"
-              if [[ -n "${changelog}" ]]; then
-                printf '\nChangelog: %s\n' "${changelog}" >> "${msg_file}"
-              fi
-            fi
-          else
-            nix-update --flake "${PACKAGE}" --use-update-script --write-commit-message "${msg_file}"
-          fi
-          if [[ -n "$(git status --porcelain)" ]]; then
-            git add .
-            if [[ -s "${msg_file}" ]]; then
-              git commit --file "${msg_file}"
-            else
-              git commit -m "${PACKAGE}: update"
-            fi
-          fi
-          rm "${msg_file}"
+        run: go run ./cmd/ci-build update-package --package "${PACKAGE}"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PACKAGE: ${{ matrix.package }}
@@ -144,20 +116,7 @@ jobs:
 
       - name: Count added commits
         id: count-commits
-        run: |
-          count="$(git rev-list --count "origin/${DEFAULT_BRANCH}..")"
-          echo "count=${count}" | tee -a "$GITHUB_OUTPUT"
-          case "${count}" in
-            0)
-              ;;
-            1)
-              echo "title=$(git log -1 --format=%s)" | tee -a "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::error::Unexpected commit count: ${count}"
-              exit 1
-              ;;
-          esac
+        run: go run ./cmd/ci-build count-commits --base "origin/${DEFAULT_BRANCH}"
       - name: Push branch
         if: steps.count-commits.outputs.count > 0
         env:
@@ -200,19 +159,16 @@ jobs:
           token: ${{ steps.publish-token.outputs.token }}
           persist-credentials: true
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
       - name: Resolve PR branch
         id: fetch-active-prs
         env:
           GITHUB_TOKEN: ${{ steps.publish-token.outputs.token }}
-        run: |
-          existing_branch="$(gh pr list --author "@me" --state open --limit 100 --json headRefName | jq -r --arg prefix "${PR_BRANCH_PREFIX}" '[.[] | select(.headRefName == $prefix or ((.headRefName | startswith($prefix + "-")) and (.headRefName[($prefix | length) + 1:] | test("^[0-9a-f]{6}$"))))] | .[0].headRefName // empty')"
-          if [[ -n "${existing_branch}" ]]; then
-            echo "branch=${existing_branch}" | tee -a "$GITHUB_OUTPUT"
-            echo "has_open_pr=true" | tee -a "$GITHUB_OUTPUT"
-          else
-            echo "branch=${PR_BRANCH_PREFIX}-$(openssl rand -hex 3)" | tee -a "$GITHUB_OUTPUT"
-            echo "has_open_pr=false" | tee -a "$GITHUB_OUTPUT"
-          fi
+        run: go run ./cmd/ci-build resolve-pr-branch --prefix "${PR_BRANCH_PREFIX}"
 
       - name: Prepare Git user
         run: |
@@ -228,29 +184,11 @@ jobs:
       - uses: $/.github/actions/setup-nix
 
       - name: Update base image digest and hash
-        run: |
-          nix run '.#container-layered.passthru.updateScript'
-          if [[ -n "$(git status --porcelain)" ]]; then
-            git add containers/base-image.json
-            git commit -m "Update container base image digest"
-          fi
+        run: go run ./cmd/ci-build update-container-base
 
       - name: Count added commits
         id: count-commits
-        run: |
-          count="$(git rev-list --count "origin/${DEFAULT_BRANCH}..")"
-          echo "count=${count}" | tee -a "$GITHUB_OUTPUT"
-          case "${count}" in
-            0)
-              ;;
-            1)
-              echo "title=$(git log -1 --format=%s)" | tee -a "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "::error::Unexpected commit count: ${count}"
-              exit 1
-              ;;
-          esac
+        run: go run ./cmd/ci-build count-commits --base "origin/${DEFAULT_BRANCH}"
 
       - name: Push branch
         if: steps.count-commits.outputs.count > 0

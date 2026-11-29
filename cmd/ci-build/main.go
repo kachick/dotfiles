@@ -39,6 +39,14 @@ func main() {
 		err = runSyncWorkflows(os.Args[2:])
 	case "sync-flake-lock":
 		err = runSyncFlakeLock(os.Args[2:])
+	case "resolve-pr-branch":
+		err = runResolvePRBranch(os.Args[2:])
+	case "count-commits":
+		err = runCountCommits(os.Args[2:])
+	case "update-package":
+		err = runUpdatePackage(os.Args[2:])
+	case "update-container-base":
+		err = runUpdateContainerBaseStep(os.Args[2:])
 	case "warmup":
 		err = runWarmup(os.Args[2:])
 	case "changes":
