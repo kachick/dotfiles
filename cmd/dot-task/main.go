@@ -6,32 +6,36 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/kachick/dotfiles/internal/runner"
 )
 
 type env struct {
-	stdin                 io.Reader
-	stdout                io.Writer
-	stderr                io.Writer
-	runCmd                func(name string, args ...string) error
-	runCmdInDir           func(dir, name string, args ...string) error
-	runParallel           func(cmds runner.Commands, opts runner.ParallelOptions) error
-	cmdOutput             func(name string, args ...string) ([]byte, error)
-	cmdCombinedOutput     func(name string, args ...string) ([]byte, error)
-	cmdExitOK             func(name string, args ...string) (bool, error)
-	selectItem            func(items []string, prompt, header string) (string, error)
-	selectItemWithOptions func(items []string, opts fzfOptions) (string, error)
-	isTerminal            func() bool
-	fileExists            func(path string) bool
-	getwd                 func() (string, error)
-	hostname              func() (string, error)
-	getenv                func(key string) string
-	now                   func() time.Time
-	cacheDir              func() (string, error)
-	executable            func() (string, error)
-	httpClient            *http.Client
+	stdin                      io.Reader
+	stdout                     io.Writer
+	stderr                     io.Writer
+	runCmd                     func(name string, args ...string) error
+	runCmdInDir                func(dir, name string, args ...string) error
+	runPipe                    func(srcName string, srcArgs []string, dstName string, dstArgs []string) error
+	runParallel                func(cmds runner.Commands, opts runner.ParallelOptions) error
+	cmdOutput                  func(name string, args ...string) ([]byte, error)
+	cmdCombinedOutput          func(name string, args ...string) ([]byte, error)
+	cmdCombinedOutputWithStdin func(stdin, name string, args ...string) ([]byte, error)
+	cmdExitOK                  func(name string, args ...string) (bool, error)
+	selectItem                 func(items []string, prompt, header string) (string, error)
+	selectItemWithOptions      func(items []string, opts fzfOptions) (string, error)
+	isTerminal                 func() bool
+	fileExists                 func(path string) bool
+	getwd                      func() (string, error)
+	hostname                   func() (string, error)
+	getenv                     func(key string) string
+	now                        func() time.Time
+	sleep                      func(time.Duration)
+	cacheDir                   func() (string, error)
+	executable                 func() (string, error)
+	httpClient                 *http.Client
 }
 
 func isCharDevice(f *os.File) bool {
@@ -65,6 +69,33 @@ func defaultEnv() env {
 			cmd.Stderr = os.Stderr
 			return cmd.Run()
 		},
+		runPipe: func(srcName string, srcArgs []string, dstName string, dstArgs []string) error {
+			src := exec.Command(srcName, srcArgs...)
+			dst := exec.Command(dstName, dstArgs...)
+			pipe, err := src.StdoutPipe()
+			if err != nil {
+				return err
+			}
+			src.Stderr = os.Stderr
+			dst.Stdin = pipe
+			dst.Stdout = os.Stdout
+			dst.Stderr = os.Stderr
+
+			if err := dst.Start(); err != nil {
+				return err
+			}
+			if err := src.Start(); err != nil {
+				_ = dst.Process.Kill()
+				_ = dst.Wait()
+				return err
+			}
+			srcErr := src.Wait()
+			dstErr := dst.Wait()
+			if srcErr != nil {
+				return srcErr
+			}
+			return dstErr
+		},
 		runParallel: func(cmds runner.Commands, opts runner.ParallelOptions) error {
 			return cmds.ParallelRunWithOptions(opts)
 		},
@@ -75,6 +106,11 @@ func defaultEnv() env {
 		},
 		cmdCombinedOutput: func(name string, args ...string) ([]byte, error) {
 			cmd := exec.Command(name, args...)
+			return cmd.CombinedOutput()
+		},
+		cmdCombinedOutputWithStdin: func(stdin, name string, args ...string) ([]byte, error) {
+			cmd := exec.Command(name, args...)
+			cmd.Stdin = strings.NewReader(stdin)
 			return cmd.CombinedOutput()
 		},
 		cmdExitOK: func(name string, args ...string) (bool, error) {
@@ -105,6 +141,7 @@ func defaultEnv() env {
 		hostname:   os.Hostname,
 		getenv:     os.Getenv,
 		now:        time.Now,
+		sleep:      time.Sleep,
 		cacheDir:   os.UserCacheDir,
 		executable: os.Executable,
 		httpClient: &http.Client{Timeout: 30 * time.Second},
@@ -120,7 +157,7 @@ func main() {
 
 func run(args []string, e env) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|test|check|ci-dev|tui|update|ghcr> [args]")
+		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|container-build|container-test|test|check|ci-dev|tui|update|ghcr> [args]")
 	}
 
 	subcommand := args[0]
@@ -138,6 +175,10 @@ func run(args []string, e env) error {
 		return runCheckSampleNixos(rest, e)
 	case "nixos-iso":
 		return runNixosISO(rest, e)
+	case "container-build":
+		return runContainerBuild(rest, e)
+	case "container-test":
+		return runContainerTest(rest, e)
 	case "test":
 		return runTest(rest, e)
 	case "check":

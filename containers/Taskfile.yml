@@ -8,15 +8,17 @@ tasks:
 
   build:
     desc: Build and stream-load the layered container image into podman
+    deps:
+      - ':build-cmd'
     cmds:
-      - './containers/build.bash'
+      - './dist/dot-task container-build {{.CLI_ARGS}}'
 
   test:
     desc: Run container smoke tests against local or GHCR image
     deps:
       - ':build-cmd'
     cmds:
-      - './containers/test.bash {{if .IMAGE}}--image {{.IMAGE}}{{else}}--local{{end}}'
+      - './dist/dot-task container-test {{if .IMAGE}}--image {{.IMAGE}}{{else}}--local{{end}}'
 
   local:
     desc: Build if needed and run local container sandbox

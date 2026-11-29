@@ -113,6 +113,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
       - uses: $/.github/actions/setup-nix
       - name: Build and load layered container image
         env:
@@ -121,7 +125,7 @@ jobs:
           TIMESTAMP_TAG: ${{ needs.get-meta.outputs.timestamp_tag }}
         run: |
           set -euxo pipefail
-          ./containers/build.bash
+          go run ./cmd/dot-task container-build
           podman tag "localhost/home:latest" "home:${REF_TAG}"
           podman tag "home:${REF_TAG}" "home:${SPECIAL_TAG}"
           podman tag "home:${REF_TAG}" "home:${TIMESTAMP_TAG}"
@@ -162,7 +166,7 @@ jobs:
           STARTED_AT: ${{ needs.get-meta.outputs.started_at }}
         run: |
           set -euxo pipefail
-          ./containers/test.bash --image "home:${STARTED_AT}"
+          go run ./cmd/dot-task container-test --image "home:${STARTED_AT}"
           nix run .#container-sandbox -- --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
       - name: Compare layers with GHCR latest
         id: compare-ghcr

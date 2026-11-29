@@ -182,7 +182,7 @@ func TestClassifyChanges(t *testing.T) {
 		{
 			name:         "containers only change on push runs only container",
 			event:        "push",
-			changedFiles: []string{"containers/build.bash"},
+			changedFiles: []string{"containers/layered-image.nix"},
 			want: changeResult{
 				Packages:    false,
 				HomeManager: false,

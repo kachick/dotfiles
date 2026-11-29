@@ -46,15 +46,15 @@ flowchart TD
 
     subgraph Build ["2. Build & Distribution"]
         base_json --> flake_pkg[".#container-layered"]
-        flake_pkg -->|"containers/build.bash (.passthru.stream | podman load)"| local_img["localhost/home:latest"]
+        flake_pkg -->|"dot-task container-build (.passthru.stream | podman load)"| local_img["localhost/home:latest"]
         flake_pkg -->|"CI: .github/workflows/container.yml (push if RootFS.Layers changed)"| ghcr_img["ghcr.io/kachick/home:<tag>"]
     end
 
-    subgraph Runtime ["3. Podman Runtime (container-sandbox / test.bash)"]
+    subgraph Runtime ["3. Podman Runtime (container-sandbox / container-test)"]
         local_img -->|"--local (default)"| podman_run["podman run --detach --rm (PID 1: systemd --system -> nix-daemon.socket)"]
         ghcr_img -->|"--ghcr <TAG> / task container:ghcr"| podman_run
 
-        podman_run -->|"containers/test.bash"| smoke["Smoke Tests (podman exec --user=visitor): PATH (fd), no setlocale warnings, LANG=ja_JP.UTF-8, nix store info --store daemon"]
+        podman_run -->|"dot-task container-test"| smoke["Smoke Tests (podman exec --user=visitor): PATH (fd), no setlocale warnings, LANG=ja_JP.UTF-8, nix store info --store daemon"]
         podman_run -->|"nix run .#container-sandbox"| shell["Login Shell (podman exec --user=visitor): /home/visitor/.nix-profile/bin/bash --login"]
 
         live_mount["Host Repo (--live): mounted ro at /workspace/dotfiles (.env masked with /dev/null)"] -.->|"nix run /workspace/dotfiles#home-manager -- switch --flake /workspace/dotfiles#visitor@container"| shell
