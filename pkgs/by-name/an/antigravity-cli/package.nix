@@ -1,9 +1,10 @@
 {
+  lib,
   stdenvNoCC,
   fetchurl,
   antigravity-cli,
+  buildGo127Module,
   writeShellApplication,
-  coreutils,
   curl,
   git,
   jq,
@@ -35,16 +36,42 @@ let
     };
   };
 
-  agyWrapper = writeShellApplication {
-    name = "agy";
+  agyWrapper = buildGo127Module {
+    pname = "agy-wrapper";
+    inherit version;
 
-    runtimeInputs = [
-      coreutils
+    __structuredAttrs = true;
+
+    nativeCheckInputs = [
       git
-      jq
     ];
 
-    text = builtins.readFile ./wrapper.bash;
+    vendorHash = null;
+    src =
+      with lib.fileset;
+      toSource {
+        root = ../../../../.;
+        fileset = unions [
+          ../../../../go.mod
+          ./wrapper
+        ];
+      };
+
+    subPackages = [
+      "pkgs/by-name/an/antigravity-cli/wrapper"
+    ];
+
+    env.CGO_ENABLED = 0;
+
+    ldflags = [
+      "-s"
+      "-w"
+      "-X main.gitBin=${lib.getExe git}"
+    ];
+
+    postInstall = ''
+      mv "$out/bin/wrapper" "$out/bin/agy"
+    '';
   };
 in
 antigravity-cli.overrideAttrs (old: {
