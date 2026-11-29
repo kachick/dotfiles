@@ -11,7 +11,7 @@ set -euo pipefail
 
 print_help() {
 	cat <<'EOF'
-Usage: sandbox.bash [OPTIONS]
+Usage: sandbox.bash [OPTIONS] [-- COMMAND...]
 
 Options:
   --local [IMAGE]     Run a local image (default: localhost/home:latest)
@@ -22,10 +22,20 @@ Options:
 EOF
 }
 
+SANDBOX_CONTAINER_ID=""
+
+cleanup_sandbox() {
+	if [[ -n "${SANDBOX_CONTAINER_ID}" ]]; then
+		podman kill "${SANDBOX_CONTAINER_ID}" >/dev/null 2>&1 || true
+		SANDBOX_CONTAINER_ID=""
+	fi
+}
+
 sandbox() {
 	local image=""
 	local mode="local"
 	local live=false
+	local -a cmd=()
 
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
@@ -64,6 +74,11 @@ sandbox() {
 			print_help
 			exit 0
 			;;
+		--)
+			shift 1
+			cmd=("$@")
+			break
+			;;
 		*)
 			echo "Error: Unknown option '$1'" >&2
 			print_help >&2
@@ -91,6 +106,14 @@ EOF
 	fi
 
 	local -a run_args=(--detach --rm)
+	if [[ "$mode" == "local" ]]; then
+		if ! podman image exists "${target_image}"; then
+			echo "Error: Local image '${target_image}' not found. Run 'task container:build' first." >&2
+			exit 1
+		fi
+		run_args+=(--pull=never)
+	fi
+
 	if [[ "$live" == true ]]; then
 		local repo_root
 		repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -106,11 +129,18 @@ Apply changes inside the container with:
 EOF
 	fi
 
-	local -r container_id="$(podman run "${run_args[@]}" "${target_image}")"
-	# shellcheck disable=SC2064
-	trap "podman kill '${container_id}'" EXIT ERR
+	trap cleanup_sandbox EXIT
+	SANDBOX_CONTAINER_ID="$(podman run "${run_args[@]}" "${target_image}")"
 	sleep 1 # Wait for the systemd to be ready
-	podman exec --user=visitor --workdir='/home/visitor' --env=TERM --interactive --tty "${container_id}" '/home/visitor/.nix-profile/bin/bash' --login
+
+	local -a exec_args=(--user=visitor --workdir=/home/visitor --env="TERM=${TERM:-xterm}" --interactive)
+	if [[ -t 0 && -t 1 ]]; then
+		exec_args+=(--tty)
+	fi
+	if [[ ${#cmd[@]} -eq 0 ]]; then
+		cmd=('/home/visitor/.nix-profile/bin/bash' --login)
+	fi
+	podman exec "${exec_args[@]}" "${SANDBOX_CONTAINER_ID}" "${cmd[@]}"
 }
 
 sandbox "$@"

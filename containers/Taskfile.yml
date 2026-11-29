@@ -13,13 +13,13 @@ tasks:
 
   test:
     desc: Run container smoke tests against local or GHCR image
-    vars:
-      IMAGE: '{{.IMAGE | default "localhost/home:latest"}}'
     cmds:
-      - './containers/test.bash {{.IMAGE}}'
+      - './containers/test.bash {{if .IMAGE}}--image {{.IMAGE}}{{else}}--local{{end}}'
 
-  sandbox:
-    desc: Run container
+  local:
+    desc: Build if needed and run local container sandbox
+    deps:
+      - build
     cmds:
       - './containers/sandbox.bash'
 

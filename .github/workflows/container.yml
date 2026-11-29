@@ -163,12 +163,7 @@ jobs:
         run: |
           set -euxo pipefail
           ./containers/test.bash --image "home:${STARTED_AT}"
-          container_id="$(podman run --detach --rm "home:${STARTED_AT}")"
-          # shellcheck disable=SC2064
-          trap "podman kill '$container_id'" EXIT ERR
-          sleep 2 # Wait for the systemd to be ready
-          podman exec --user=visitor "$container_id" cat /etc/nix/nix.conf
-          podman exec --user=visitor --workdir='/home/visitor' -it "$container_id" '/home/visitor/.nix-profile/bin/zsh' -c 'la; lat ~/.config'
+          ./containers/sandbox.bash --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
       - name: Compare layers with GHCR latest
         id: compare-ghcr
         env:

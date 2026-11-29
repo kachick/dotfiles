@@ -77,11 +77,14 @@ pv result | podman load
 # Run smoke tests
 task container:test
 
-# Start an interactive login shell
-task container:sandbox
+# Build if needed and start an interactive login shell
+task container:local
 
 # Start with the current repo mounted read-only at /workspace/dotfiles
 ./containers/sandbox.bash --live
+
+# Run a one-off command inside the container
+./containers/sandbox.bash -- /home/visitor/.nix-profile/bin/zsh -c 'la'
 ```
 
 Inside a `--live` shell, apply working tree changes without rebuilding the image:

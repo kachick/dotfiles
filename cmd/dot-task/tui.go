@@ -97,9 +97,9 @@ func tuiEntries() []tuiEntry {
 			exec:  func(e env) error { return e.runCmd("task", "container:test") },
 		},
 		tuiEntry{
-			label: "container:sandbox",
-			desc:  "Run local container sandbox",
-			exec:  func(e env) error { return e.runCmd("task", "container:sandbox") },
+			label: "container:local",
+			desc:  "Build if needed and run local container sandbox",
+			exec:  func(e env) error { return e.runCmd("task", "container:local") },
 		},
 		tuiEntry{
 			label: "container:ghcr",
