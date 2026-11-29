@@ -159,7 +159,7 @@ func runGHCRWithEndpoints(ctx context.Context, client *http.Client, tokenURL, ta
 		return errSelectionCanceled
 	}
 
-	return e.runCmd("./containers/sandbox.bash", "--ghcr", tag)
+	return e.runCmd("./dist/container-sandbox", "--ghcr", tag)
 }
 
 func selectGHCRRow(rows []string, opts fzfOptions, e env) (string, error) {

@@ -123,12 +123,16 @@ test_container() {
 	fi
 	echo "    PASS: nix-daemon is active and trusts visitor"
 
-	echo "==> [5/5] Checking sandbox.bash missing-local-image error handling"
-	local script_dir
-	script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+	echo "==> [5/5] Checking container-sandbox missing-local-image error handling"
+	local repo_root
+	repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+	local -a sandbox_cmd=(nix run "${repo_root}#container-sandbox" --)
+	if [[ -x "${repo_root}/dist/container-sandbox" ]]; then
+		sandbox_cmd=("${repo_root}/dist/container-sandbox")
+	fi
 	local missing_output
-	if missing_output="$("${script_dir}/sandbox.bash" --local "localhost/nonexistent-dotfiles-test:latest" 2>&1)"; then
-		echo "    FAIL: Expected sandbox.bash to fail for a missing local image"
+	if missing_output="$("${sandbox_cmd[@]}" --local "localhost/nonexistent-dotfiles-test:latest" 2>&1)"; then
+		echo "    FAIL: Expected container-sandbox to fail for a missing local image"
 		return 1
 	fi
 	if ! echo "${missing_output}" | grep -q "task container:build"; then
@@ -141,7 +145,7 @@ test_container() {
 		echo "${missing_output}"
 		return 1
 	fi
-	echo "    PASS: sandbox.bash fails cleanly when a local image is missing"
+	echo "    PASS: container-sandbox fails cleanly when a local image is missing"
 
 	echo "==> All container smoke tests passed!"
 }
