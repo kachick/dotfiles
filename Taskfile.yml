@@ -35,45 +35,11 @@ tasks:
       - ./dist/dot-task home-manager
 
   test:
-    desc: Make sure NixOS and/or home-manager will work for current user and device
-    deps:
-      - build-cmd
-      - test-go
-      - test-sample-nixos
-      - check-nixos
-      - test-home-session-vars
-      - test-shell-delegation
-    cmds:
-      - ./dist/dot-task apply --dry-run
-
-  test-home-session-vars:
-    desc: Verify non-NixOS Home Manager session variables in sandbox
-    cmds:
-      - nix-build scripts/test-home-session-vars.nix --no-out-link
-
-  test-shell-delegation:
-    desc: Verify bash to zsh delegation in sandbox E2E tests
-    cmds:
-      - nix-build scripts/test-shell-delegation.nix --no-out-link
-
-  check-nixos:
-    desc: Dry-run all NixOS configurations in this repository
+    desc: Run tests (pass task names, --list, or --select)
     deps:
       - build-cmd
     cmds:
-      - ./dist/dot-task check-nixos
-
-  test-sample-nixos:
-    desc: Verify the sample NixOS configuration template
-    cmds:
-      - ./nixos/hosts/sample/verify.bash
-
-  test-go:
-    sources:
-      - '**/*.go'
-      - 'config/**/*'
-    cmds:
-      - go test ./...
+      - ./dist/dot-task test {{.CLI_ARGS}}
 
   mkdir:
     internal: true
@@ -129,17 +95,12 @@ tasks:
       - go run ./cmd/ci-build sync-workflows
       - dprint fmt .github/workflows/nix.yml .github/workflows/update-local-packages.yml
 
-  check-sync-workflows:
-    internal: true
-    cmds:
-      - go run ./cmd/ci-build sync-workflows --check
-
   check:
+    desc: Run full local verification (pass task names, --list, or --select)
     deps:
-      - 'build-cmd'
-      - 'test'
-      - 'lint-all'
-      - 'check-sync-workflows'
+      - build-cmd
+    cmds:
+      - ./dist/dot-task check {{.CLI_ARGS}}
 
   update:
     desc: Bump dependencies
@@ -201,11 +162,6 @@ tasks:
   ci-dev:
     desc: Provided for CI
     deps:
-      - 'default'
-      - 'setup'
-      # 'test-sample-nixos' # Run in nix workflow in GHA
-      # 'test', # Needs home-manager, so needless in Nix-CI
-      - 'test-go'
-      - 'lint-all'
-      - 'test-home-session-vars'
-      - 'test-shell-delegation'
+      - setup
+    cmds:
+      - ./dist/dot-task ci-dev {{.CLI_ARGS}}

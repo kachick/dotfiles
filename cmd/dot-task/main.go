@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"github.com/kachick/dotfiles/internal/runner"
 )
 
 type env struct {
@@ -14,6 +16,7 @@ type env struct {
 	stdout                io.Writer
 	stderr                io.Writer
 	runCmd                func(name string, args ...string) error
+	runParallel           func(cmds runner.Commands, opts runner.ParallelOptions) error
 	cmdOutput             func(name string, args ...string) ([]byte, error)
 	cmdCombinedOutput     func(name string, args ...string) ([]byte, error)
 	cmdExitOK             func(name string, args ...string) (bool, error)
@@ -51,6 +54,9 @@ func defaultEnv() env {
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
 			return cmd.Run()
+		},
+		runParallel: func(cmds runner.Commands, opts runner.ParallelOptions) error {
+			return cmds.ParallelRunWithOptions(opts)
 		},
 		cmdOutput: func(name string, args ...string) ([]byte, error) {
 			cmd := exec.Command(name, args...)
@@ -103,7 +109,7 @@ func main() {
 
 func run(args []string, e env) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|update|ghcr> [args]")
+		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|test|check|ci-dev|update|ghcr> [args]")
 	}
 
 	subcommand := args[0]
@@ -117,6 +123,12 @@ func run(args []string, e env) error {
 		return runHomeManager(rest, e)
 	case "check-nixos":
 		return runCheckNixos(rest, e)
+	case "test":
+		return runTest(rest, e)
+	case "check":
+		return runCheck(rest, e)
+	case "ci-dev":
+		return runCIDev(rest, e)
 	case "update":
 		return runUpdate(rest, e)
 	case "ghcr":
@@ -124,6 +136,6 @@ func run(args []string, e env) error {
 	case "ghcr-preview":
 		return runGHCRPreview(rest, e)
 	default:
-		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|nixos|home-manager|check-nixos|update|ghcr> [args])", subcommand)
+		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|nixos|home-manager|check-nixos|test|check|ci-dev|update|ghcr> [args])", subcommand)
 	}
 }

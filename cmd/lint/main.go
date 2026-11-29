@@ -8,7 +8,7 @@ import (
 
 	"github.com/kachick/dotfiles/cmd/lint/internal/fileutils"
 	"github.com/kachick/dotfiles/cmd/lint/internal/repocheck"
-	"github.com/kachick/dotfiles/cmd/lint/internal/runner"
+	"github.com/kachick/dotfiles/internal/runner"
 )
 
 var typosTargetedRoots = []string{

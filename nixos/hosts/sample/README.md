@@ -10,5 +10,5 @@ nixos-generate-config --show-hardware-config >/path/to/repo/hardware-configurati
 sudo nixos-rebuild switch --flake .#sample
 
 # Verify template against current repository state:
-task test-sample-nixos
+task test -- sample-nixos
 ```
