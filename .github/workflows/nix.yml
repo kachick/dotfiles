@@ -367,7 +367,7 @@ jobs:
             run: go run ./cmd/ci-build nixos wsl
 
           - name: Verify sample configuration template
-            run: ./nixos/hosts/sample/verify.bash
+            run: go run ./cmd/dot-task check-sample-nixos
       - if: always() && !cancelled() && steps.warmup.outcome == 'success'
         uses: $/.github/actions/push-niks3
         with:

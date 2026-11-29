@@ -16,6 +16,7 @@ type env struct {
 	stdout                io.Writer
 	stderr                io.Writer
 	runCmd                func(name string, args ...string) error
+	runCmdInDir           func(dir, name string, args ...string) error
 	runParallel           func(cmds runner.Commands, opts runner.ParallelOptions) error
 	cmdOutput             func(name string, args ...string) ([]byte, error)
 	cmdCombinedOutput     func(name string, args ...string) ([]byte, error)
@@ -24,6 +25,7 @@ type env struct {
 	selectItemWithOptions func(items []string, opts fzfOptions) (string, error)
 	isTerminal            func() bool
 	fileExists            func(path string) bool
+	getwd                 func() (string, error)
 	hostname              func() (string, error)
 	getenv                func(key string) string
 	now                   func() time.Time
@@ -50,6 +52,14 @@ func defaultEnv() env {
 		stderr: os.Stderr,
 		runCmd: func(name string, args ...string) error {
 			cmd := exec.Command(name, args...)
+			cmd.Stdin = os.Stdin
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+			return cmd.Run()
+		},
+		runCmdInDir: func(dir, name string, args ...string) error {
+			cmd := exec.Command(name, args...)
+			cmd.Dir = dir
 			cmd.Stdin = os.Stdin
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
@@ -91,6 +101,7 @@ func defaultEnv() env {
 			_, err := os.Stat(path)
 			return err == nil
 		},
+		getwd:      os.Getwd,
 		hostname:   os.Hostname,
 		getenv:     os.Getenv,
 		now:        time.Now,
@@ -109,7 +120,7 @@ func main() {
 
 func run(args []string, e env) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|test|check|ci-dev|tui|update|ghcr> [args]")
+		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|test|check|ci-dev|tui|update|ghcr> [args]")
 	}
 
 	subcommand := args[0]
@@ -123,6 +134,10 @@ func run(args []string, e env) error {
 		return runHomeManager(rest, e)
 	case "check-nixos":
 		return runCheckNixos(rest, e)
+	case "check-sample-nixos":
+		return runCheckSampleNixos(rest, e)
+	case "nixos-iso":
+		return runNixosISO(rest, e)
 	case "test":
 		return runTest(rest, e)
 	case "check":
@@ -138,6 +153,6 @@ func run(args []string, e env) error {
 	case "ghcr-preview":
 		return runGHCRPreview(rest, e)
 	default:
-		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|nixos|home-manager|check-nixos|test|check|ci-dev|tui|update|ghcr> [args])", subcommand)
+		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|test|check|ci-dev|tui|update|ghcr> [args])", subcommand)
 	}
 }

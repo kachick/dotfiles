@@ -8,5 +8,7 @@ tasks:
 
   iso:
     desc: Build installer ISO locally, copy to MultiOS-USB, and delete ISO store path
+    deps:
+      - ':build-cmd'
     cmds:
-      - './nixos/hosts/installer/copy-iso-to-usb.bash {{.CLI_ARGS}}'
+      - './dist/dot-task nixos-iso {{.CLI_ARGS}}'

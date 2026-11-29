@@ -47,7 +47,7 @@ func allVerifyTasks() map[string]verifyTask {
 		{
 			name: "sample-nixos",
 			desc: "Verify the sample NixOS configuration template",
-			cmd:  runner.Cmd{Name: "sample-nixos", Path: "./nixos/hosts/sample/verify.bash"},
+			cmd:  runner.Cmd{Name: "sample-nixos", Path: "./dist/dot-task", Args: []string{"check-sample-nixos"}},
 		},
 		{
 			name: "check-nixos",
