@@ -80,7 +80,7 @@ jobs:
     uses: kachick/workflows/.github/workflows/reusable-minimize-pr-comments.yml@main # zizmor: ignore[unpinned-uses]
     with:
       pr-number: ${{ github.event_name == 'pull_request' && github.event.number || 0 }}
-      body-includes: 'containers/sandbox.bash'
+      body-includes: '#container-sandbox'
   build_and_push:
     name: 🔨📤 Build & Push
     # Do not set `cancel-in-progress: true` in main branch, it displays failure badges
@@ -163,7 +163,7 @@ jobs:
         run: |
           set -euxo pipefail
           ./containers/test.bash --image "home:${STARTED_AT}"
-          ./containers/sandbox.bash --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
+          nix run .#container-sandbox -- --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
       - name: Compare layers with GHCR latest
         id: compare-ghcr
         env:
@@ -278,7 +278,7 @@ jobs:
           You can test the interactive shell 🐚 as follows.
 
           ```bash
-          bash <(curl -fsSL 'https://raw.githubusercontent.com/kachick/dotfiles/${{ github.event.pull_request.head.sha }}/containers/sandbox.bash') --ghcr '${{ github.event.pull_request.head.sha }}'
+          nix run 'github:kachick/dotfiles/${{ github.event.pull_request.head.sha }}#container-sandbox' -- --ghcr '${{ github.event.pull_request.head.sha }}'
           ```
 
           The package detail

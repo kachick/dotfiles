@@ -33,4 +33,4 @@ jobs:
     with:
       package-name: home
       pr-number: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || inputs.pr-number }}
-      body-includes: 'containers/sandbox.bash'
+      body-includes: '#container-sandbox'

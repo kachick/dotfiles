@@ -517,7 +517,7 @@ func TestRunGHCRWithEndpointsAndCache(t *testing.T) {
 		t.Fatalf("unexpected preview command: %q", capturedOpts.preview)
 	}
 
-	wantCalls := []recordedCall{{name: "./containers/sandbox.bash", args: []string{"--ghcr", tagMain}}}
+	wantCalls := []recordedCall{{name: "./dist/container-sandbox", args: []string{"--ghcr", tagMain}}}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Fatalf("calls = %+v, want %+v", calls, wantCalls)
 	}
@@ -580,7 +580,7 @@ func TestRunGHCRFallbackOnMissingScope(t *testing.T) {
 	if !strings.Contains(capturedOpts.header, "gh auth refresh --scopes read:packages") {
 		t.Fatalf("expected fzf header hint, got %q", capturedOpts.header)
 	}
-	wantCalls := []recordedCall{{name: "./containers/sandbox.bash", args: []string{"--ghcr", "20261126-000000-utc"}}}
+	wantCalls := []recordedCall{{name: "./dist/container-sandbox", args: []string{"--ghcr", "20261126-000000-utc"}}}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Fatalf("calls = %+v, want %+v", calls, wantCalls)
 	}

@@ -13,6 +13,8 @@ tasks:
 
   test:
     desc: Run container smoke tests against local or GHCR image
+    deps:
+      - ':build-cmd'
     cmds:
       - './containers/test.bash {{if .IMAGE}}--image {{.IMAGE}}{{else}}--local{{end}}'
 
@@ -20,8 +22,9 @@ tasks:
     desc: Build if needed and run local container sandbox
     deps:
       - build
+      - ':build-cmd'
     cmds:
-      - './containers/sandbox.bash'
+      - './dist/container-sandbox'
 
   ghcr:
     # It looks like no paging and sorting API. So keep feawest than last 50 images
@@ -34,7 +37,9 @@ tasks:
 
   ghcr-*:
     desc: Run container which is built and registered via GitHub Actions
+    deps:
+      - ':build-cmd'
     vars:
       TAG: '{{index .MATCH 0}}'
     cmds:
-      - './containers/sandbox.bash --ghcr {{.TAG}}'
+      - './dist/container-sandbox --ghcr {{.TAG}}'
