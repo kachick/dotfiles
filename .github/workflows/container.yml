@@ -132,31 +132,7 @@ jobs:
       - name: Check no personal name in that config
         env:
           REF_TAG: ${{ needs.get-meta.outputs.ref_tag }}
-        run: |
-          set -euxo pipefail
-          container_id="$(podman run --detach --rm "home:${REF_TAG}")"
-          # shellcheck disable=SC2064
-          trap "podman kill '$container_id'" EXIT ERR
-          sleep 2
-
-          # https://unix.stackexchange.com/a/340729
-          assign_stdin_to_global_command_variable() {
-            command="$(cat)"
-          }
-
-          assign_stdin_to_global_command_variable <<'EOF'
-          set -uxo
-          # https://unix.stackexchange.com/questions/311090/how-to-disable-set-x
-          set +e
-          /home/visitor/.nix-profile/bin/rg --hidden --follow --glob='!.local/state' --glob='!.nix-*' 'kachick1'
-          # Need to check the exit code if we want to make sure "not found" in grep family
-          # https://github.com/BurntSushi/ripgrep/issues/1290#issuecomment-761170095
-
-          ripgrep_exit_code="$?" # Do not directly use the $? to prevent inserting another command as a human error
-          [[ "$ripgrep_exit_code" -eq 1 ]]
-          EOF
-
-          podman exec --user=visitor --workdir=/home/visitor -it "${container_id}" bash -c "$command"
+        run: go run ./cmd/ci-build container-check-no-personal-name --image "home:${REF_TAG}"
       - name: Inspect the created image
         env:
           REF_TAG: ${{ needs.get-meta.outputs.ref_tag }}
@@ -174,47 +150,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REPO_OWNER: ${{ github.repository_owner }}
           REF_TAG: ${{ needs.get-meta.outputs.ref_tag }}
-        run: |
-          set -euo pipefail
-
-          # Always push on manual workflow_dispatch and staging PR runs.
-          if [ "${EVENT_NAME}" = 'workflow_dispatch' ] || [ "${EVENT_NAME}" = 'pull_request' ]; then
-            echo 'should_push=true' | tee --append "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          local_diff_ids="$(podman inspect "home:${REF_TAG}" | jq --compact-output '.[0].RootFS.Layers')"
-          token="$(curl --fail --silent --show-error --location "https://ghcr.io/token?scope=repository:${REPO_OWNER}/${IMAGE_NAME}:pull" | jq --raw-output '.token' || true)"
-          if [ -z "${token}" ]; then
-            echo 'should_push=true' | tee --append "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          config_digest="$(
-            curl --fail --silent --show-error --location \
-              --header "Authorization: Bearer ${token}" \
-              --header 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
-              "https://ghcr.io/v2/${REPO_OWNER}/${IMAGE_NAME}/manifests/latest" \
-              | jq --raw-output '.config.digest // empty' || true
-          )"
-          if [ -z "${config_digest}" ]; then
-            echo 'should_push=true' | tee --append "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          remote_diff_ids="$(
-            curl --fail --silent --show-error --location \
-              --header "Authorization: Bearer ${token}" \
-              "https://ghcr.io/v2/${REPO_OWNER}/${IMAGE_NAME}/blobs/${config_digest}" \
-              | jq --compact-output '.rootfs.diff_ids // empty' || true
-          )"
-
-          if [ -n "${remote_diff_ids}" ] && [ "${local_diff_ids}" = "${remote_diff_ids}" ]; then
-            echo 'Image layers match ghcr.io latest; skipping push.'
-            echo 'should_push=false' | tee --append "$GITHUB_OUTPUT"
-          else
-            echo 'should_push=true' | tee --append "$GITHUB_OUTPUT"
-          fi
+        run: >-
+          go run ./cmd/ci-build container-compare-ghcr
+          --image "home:${REF_TAG}"
+          --repo-owner "${REPO_OWNER}"
+          --image-name "${IMAGE_NAME}"
+          --event "${EVENT_NAME}"
       - name: Push To ghcr.io
         id: push-to-ghcr
         if: >-
@@ -226,23 +167,13 @@ jobs:
           TIMESTAMP_TAG: ${{ needs.get-meta.outputs.timestamp_tag }}
           REPO_OWNER: ${{ github.repository_owner }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euxo pipefail
-
-          tags="${SPECIAL_TAG} ${REF_TAG} ${TIMESTAMP_TAG}"
-          registry="${GHCR_BASE}"
-          image_name="${IMAGE_NAME}"
-
-          for tag in $tags; do
-            full_image_name="${registry}/${image_name}:${tag}"
-            podman tag "${image_name}:${REF_TAG}" "${full_image_name}"
-            # Using --creds to avoid podman login
-            # --digestfile is used to capture the digest for the next step
-            podman push --compression-format=zstd --creds="${REPO_OWNER}:${GITHUB_TOKEN}" --digestfile=digest.txt "${full_image_name}"
-          done
-
-          # Capture the digest of the last pushed tag (they should all have the same digest since they are the same image)
-          echo "digest=$(cat digest.txt)" >> "$GITHUB_OUTPUT"
+        run: >-
+          go run ./cmd/ci-build container-push-ghcr
+          --registry "${GHCR_BASE}"
+          --image-name "${IMAGE_NAME}"
+          --ref-tag "${REF_TAG}"
+          --tags "${SPECIAL_TAG},${REF_TAG},${TIMESTAMP_TAG}"
+          --repo-owner "${REPO_OWNER}"
       - name: Inspect the package
         id: inspect-package
         if: >-
@@ -250,50 +181,24 @@ jobs:
           (steps.compare-ghcr.outputs.should_push == 'true')
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PUSH_OUTPUTS: ${{ toJSON(steps.push-to-ghcr.outputs) }}
           REPO_OWNER: ${{ github.repository_owner }}
           DIGEST: ${{ steps.push-to-ghcr.outputs.digest }}
-        run: | # shell
-          #
-          set -euxo pipefail
-
-          echo "${PUSH_OUTPUTS}"
-
-          {
-            echo 'json<<JSON'
-
-            gh api --paginate \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "/users/${REPO_OWNER}/packages/container/home/versions" | \
-              jq --arg digest "${DIGEST}" '.[] | select(.name == $digest)'
-
-            echo 'JSON'
-          } | tee --append "$GITHUB_OUTPUT"
-
+        run: >-
+          go run ./cmd/ci-build container-inspect-package
+          --repo-owner "${REPO_OWNER}"
+          --image-name "${IMAGE_NAME}"
+          --digest "${DIGEST}"
       - name: Post comments
         if: ${{ needs.get-meta.outputs.require_comments == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: | # zizmor: ignore[template-injection]
-          (
-          cat <<'EOF'
-          ⬢🦭 Staging container-image has been deployed 🚀\
-          You can test the interactive shell 🐚 as follows.
-
-          ```bash
-          nix run 'github:kachick/dotfiles/${{ github.event.pull_request.head.sha }}#container-sandbox' -- --ghcr '${{ github.event.pull_request.head.sha }}'
-          ```
-
-          The package detail
-
-          ```json
-          ${{ steps.inspect-package.outputs.json }}
-          ```
-
-          This image will be automatically 🤖 removed from ghcr.io 🗑️ if you merged/closed this PR 😌
-          EOF
-          ) | gh pr comment ${{ github.event.number }} --body-file -
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PACKAGE_JSON: ${{ steps.inspect-package.outputs.json }}
+        run: >-
+          go run ./cmd/ci-build container-comment-pr
+          --pr-number "${PR_NUMBER}"
+          --head-sha "${PR_HEAD_SHA}"
 
       - name: Logging disk space
         run: df -h

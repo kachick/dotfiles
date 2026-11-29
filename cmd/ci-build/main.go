@@ -47,6 +47,16 @@ func main() {
 		err = runUpdatePackage(os.Args[2:])
 	case "update-container-base":
 		err = runUpdateContainerBaseStep(os.Args[2:])
+	case "container-check-no-personal-name":
+		err = runContainerCheckNoPersonalName(os.Args[2:])
+	case "container-compare-ghcr":
+		err = runContainerCompareGHCR(os.Args[2:])
+	case "container-push-ghcr":
+		err = runContainerPushGHCR(os.Args[2:])
+	case "container-inspect-package":
+		err = runContainerInspectPackage(os.Args[2:])
+	case "container-comment-pr":
+		err = runContainerCommentPR(os.Args[2:])
 	case "warmup":
 		err = runWarmup(os.Args[2:])
 	case "changes":
