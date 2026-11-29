@@ -12,9 +12,10 @@ import (
 )
 
 type PackageConfig struct {
-	Build  bool `json:"build"`
-	Test   bool `json:"test"`
-	Update bool `json:"update"`
+	Build  bool   `json:"build"`
+	Test   bool   `json:"test"`
+	Update bool   `json:"update"`
+	Note   string `json:"note,omitempty"`
 }
 
 type PackagesFile struct {
@@ -131,7 +132,7 @@ func loadPackagesConfig(path string) (*PackagesFile, error) {
 	}
 
 	var pf PackagesFile
-	if err := json.Unmarshal(data, &pf); err != nil {
+	if err := json.Unmarshal(data, &pf, json.RejectUnknownMembers(true)); err != nil {
 		return nil, fmt.Errorf("unmarshaling JSON from %s: %w", path, err)
 	}
 	return &pf, nil

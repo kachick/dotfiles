@@ -137,7 +137,7 @@ func loadManifest(path string) ([]manifestItem, error) {
 		return nil, fmt.Errorf("reading manifest %s: %w", path, err)
 	}
 	var items []manifestItem
-	if err := json.Unmarshal(raw, &items); err != nil {
+	if err := json.Unmarshal(raw, &items, json.RejectUnknownMembers(true)); err != nil {
 		return nil, fmt.Errorf("parsing manifest %s: %w", path, err)
 	}
 	return items, nil
@@ -164,7 +164,7 @@ func loadState(path string) (stateFile, error) {
 		return stateFile{}, fmt.Errorf("reading state %s: %w", path, err)
 	}
 	var s stateFile
-	if err := json.Unmarshal(raw, &s); err != nil {
+	if err := json.Unmarshal(raw, &s, json.RejectUnknownMembers(true)); err != nil {
 		return stateFile{}, fmt.Errorf("parsing state %s: %w", path, err)
 	}
 	if s.Files == nil {

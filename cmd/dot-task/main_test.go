@@ -649,3 +649,16 @@ func TestFetchSingleGHCRManifestIndex(t *testing.T) {
 		t.Fatalf("manifest = %+v, want total 1000 and 1 layer", got)
 	}
 }
+
+func TestLoadGHCRManifestCacheRejectsUnknownFields(t *testing.T) {
+	cachePath := filepath.Join(t.TempDir(), "manifests.json")
+	content := `{"version":1,"manifests":{"sha256:abc":{"total_bytes":100,"unknown":true}}}`
+	if err := os.WriteFile(cachePath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := loadGHCRManifestCache(cachePath)
+	if len(loaded.Manifests) != 0 {
+		t.Fatalf("expected empty cache on unknown field, got %+v", loaded.Manifests)
+	}
+}

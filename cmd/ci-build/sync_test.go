@@ -22,8 +22,20 @@ func TestLoadPackagesConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("expected git-x in packages")
 	}
-	if !cfg.Build || !cfg.Test || cfg.Update {
+	if !cfg.Build || !cfg.Test || cfg.Update || cfg.Note != "local" {
 		t.Errorf("unexpected git-x config: %+v", cfg)
+	}
+}
+
+func TestLoadPackagesConfigRejectsUnknownFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "list.json")
+	content := `{"packages":{"git-x":{"build":true,"test":true,"update":false,"typo":true}}}`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write temp list.json: %v", err)
+	}
+
+	if _, err := loadPackagesConfig(path); err == nil {
+		t.Fatal("expected error for unknown field, got nil")
 	}
 }
 

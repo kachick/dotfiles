@@ -391,7 +391,7 @@ func loadGHCRManifestCache(path string) ghcrManifestCache {
 		return empty
 	}
 	var cache ghcrManifestCache
-	if err := json.Unmarshal(data, &cache); err != nil || cache.Version != ghcrManifestCacheVersion || cache.Manifests == nil {
+	if err := json.Unmarshal(data, &cache, json.RejectUnknownMembers(true)); err != nil || cache.Version != ghcrManifestCacheVersion || cache.Manifests == nil {
 		return empty
 	}
 	return cache

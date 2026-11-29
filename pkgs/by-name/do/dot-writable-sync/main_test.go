@@ -114,3 +114,23 @@ func TestDefaultStatePath(t *testing.T) {
 		t.Fatalf("defaultStatePath = %q, want %q", got, want)
 	}
 }
+
+func TestRejectUnknownFields(t *testing.T) {
+	tmp := t.TempDir()
+
+	manifestPath := filepath.Join(tmp, "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte(`[{"source":"/a","dest":"/b","perm":"600","extra":true}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadManifest(manifestPath); err == nil {
+		t.Error("expected error for unknown manifest field, got nil")
+	}
+
+	statePath := filepath.Join(tmp, "state.json")
+	if err := os.WriteFile(statePath, []byte(`{"files":{"/b":{"source_sha256":"abc","extra":true}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadState(statePath); err == nil {
+		t.Error("expected error for unknown state field, got nil")
+	}
+}

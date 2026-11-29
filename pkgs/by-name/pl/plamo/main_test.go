@@ -90,7 +90,7 @@ func startMockPlamoServer(t *testing.T, gotReq *chatRequest) string {
 		case "/health":
 			w.WriteHeader(http.StatusOK)
 		case "/v1/chat/completions":
-			if err := json.UnmarshalRead(r.Body, gotReq); err != nil {
+			if err := json.UnmarshalRead(r.Body, gotReq, json.RejectUnknownMembers(true)); err != nil {
 				t.Errorf("decode request: %v", err)
 				w.WriteHeader(http.StatusBadRequest)
 				return
