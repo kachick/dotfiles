@@ -7,7 +7,7 @@ import (
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: nixos-helper <assign-user-avatars> [args...]")
+		return fmt.Errorf("usage: nixos-helper <assign-user-avatars|tailscale-resolved> [args...]")
 	}
 
 	subcommand := args[0]
@@ -15,6 +15,8 @@ func run(args []string) error {
 	switch subcommand {
 	case "assign-user-avatars":
 		return runAssignUserAvatars(rest, defaultAvatarOptions())
+	case "tailscale-resolved":
+		return runTailscaleResolved(rest, defaultTailscaleResolvedEnv())
 	default:
 		return fmt.Errorf("unknown subcommand %q", subcommand)
 	}

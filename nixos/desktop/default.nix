@@ -441,19 +441,8 @@
       RemainAfterExit = true;
       Restart = "on-failure";
       RestartSec = "5s";
+      ExecStart = "${lib.getExe pkgs.local.nixos-helper} tailscale-resolved --tailscale ${lib.getExe config.services.tailscale.package} --resolvectl ${pkgs.systemd}/bin/resolvectl";
     };
-    script = ''
-      for _ in $(seq 1 15); do
-        suffix=$(${config.services.tailscale.package}/bin/tailscale status --json 2>/dev/null | ${pkgs.jq}/bin/jq -r '.MagicDNSSuffix // empty')
-        if [ -n "$suffix" ] && ${pkgs.iproute2}/bin/ip link show tailscale0 >/dev/null 2>&1; then
-          ${pkgs.systemd}/bin/resolvectl dns tailscale0 100.100.100.100
-          ${pkgs.systemd}/bin/resolvectl domain tailscale0 "$suffix"
-          exit 0
-        fi
-        sleep 2
-      done
-      exit 1
-    '';
   };
 
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/config/xdg/terminal-exec.nix
