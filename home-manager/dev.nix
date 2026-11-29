@@ -111,9 +111,7 @@
   programs = {
     bash.initExtra = ''
       source "${pkgs.local.posix_dev_functions}"
-      if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
-        bind -x '"\C-g": gx'
-      fi
+      bind -x '"\C-g": gx'
     '';
 
     zsh.initContent = lib.mkOrder 1001 ''
