@@ -1,4 +1,4 @@
 # dotfiles
 
-- Write new scripts and helper CLIs in standard-library Go (`cmd/dot-task`, `cmd/ci-build`, or `pkgs/by-name/`) instead of adding `.bash` files or inline shell scripts, keeping `vendorHash = null`.
-- Reserve shell scripts strictly for shell rc files, shell functions that change caller state, or bootstrap scripts where Go cannot run.
+- Write new scripts, helper CLIs, and non-trivial GitHub Actions `run:` logic in standard-library Go (`cmd/dot-task`, `cmd/ci-build`, or `pkgs/by-name/`) instead of adding `.bash` files or inline shell scripts, keeping `vendorHash = null`.
+- Reserve shell scripts strictly for shell rc files, shell functions that change caller state, bootstrap scripts where Go cannot run, or trivial one-to-few-line glue commands.
