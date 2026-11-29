@@ -148,7 +148,7 @@ jobs:
         run: |
           direnv allow .
           direnv export gha > "$GITHUB_ENV"
-      - run: task ci-dev
+      - run: task --output=prefixed ci-dev
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
