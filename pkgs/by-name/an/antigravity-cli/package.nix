@@ -4,11 +4,8 @@
   fetchurl,
   antigravity-cli,
   buildGo127Module,
-  writeShellApplication,
-  curl,
   git,
   jq,
-  gnused,
   nix,
   runCommand,
   writableTmpDirAsHomeHook,
@@ -167,17 +164,37 @@ antigravity-cli.overrideAttrs (old: {
             touch "$out"
           '';
     };
-    updateScript = writeShellApplication {
-      name = "antigravity-cli-updater";
+    updateScript = buildGo127Module {
+      pname = "antigravity-cli-updater";
+      version = "0.0.1";
 
-      runtimeInputs = [
-        curl
-        jq
-        gnused
-        nix
+      __structuredAttrs = true;
+
+      vendorHash = null;
+      src =
+        with lib.fileset;
+        toSource {
+          root = ../../../../.;
+          fileset = unions [
+            ../../../../go.mod
+            ../../../../cmd/pkg-update
+          ];
+        };
+
+      subPackages = [
+        "cmd/pkg-update"
       ];
 
-      text = builtins.readFile ./update.bash;
+      env.CGO_ENABLED = 0;
+
+      ldflags = [
+        "-s"
+        "-w"
+        "-X main.defaultTarget=antigravity-cli"
+        "-X main.nixBin=${lib.getExe nix}"
+      ];
+
+      meta.mainProgram = "pkg-update";
     };
   };
 

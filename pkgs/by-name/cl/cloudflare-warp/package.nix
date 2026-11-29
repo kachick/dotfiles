@@ -2,11 +2,7 @@
   lib,
   pkgs,
   fetchurl,
-  writeShellApplication,
-  curl,
-  jq,
-  ripgrep,
-  gnused,
+  buildGo127Module,
   nix,
 }:
 
@@ -46,18 +42,37 @@ pkgs.cloudflare-warp.overrideAttrs (previousAttrs: {
   };
 
   passthru = (previousAttrs.passthru or { }) // {
-    updateScript = lib.getExe (writeShellApplication {
-      name = "update-cloudflare-warp";
+    updateScript = lib.getExe (buildGo127Module {
+      pname = "update-cloudflare-warp";
+      version = "0.0.1";
 
-      runtimeInputs = [
-        curl
-        jq
-        ripgrep
-        gnused
-        nix
+      __structuredAttrs = true;
+
+      vendorHash = null;
+      src =
+        with lib.fileset;
+        toSource {
+          root = ../../../../.;
+          fileset = unions [
+            ../../../../go.mod
+            ../../../../cmd/pkg-update
+          ];
+        };
+
+      subPackages = [
+        "cmd/pkg-update"
       ];
 
-      text = builtins.readFile ./update.bash;
+      env.CGO_ENABLED = 0;
+
+      ldflags = [
+        "-s"
+        "-w"
+        "-X main.defaultTarget=cloudflare-warp"
+        "-X main.nixBin=${lib.getExe nix}"
+      ];
+
+      meta.mainProgram = "pkg-update";
     });
   };
 
