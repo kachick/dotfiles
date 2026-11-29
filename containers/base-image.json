@@ -1,7 +1,7 @@
 {
   "imageName": "ghcr.io/kachick/ubuntu-26.04-systemd",
-  "imageDigest": "sha256:3caeedf1db823a7bd1409decda7bf65aca1f327055ccfcdefe73daaa31c479b3",
-  "hash": "sha256-ff+WBTuTuaZOMEOAHcY8Gs/3SxbrZFMiHkpw+FfZW9w=",
+  "imageDigest": "sha256:1f5ae540c3c7450420b4c5d876ff514fff9bf0c36be8376753386c3a4760055f",
+  "hash": "sha256-3Nhcntb017iOoEq4DMS3jfAsNfgjXL6U5mJ8tKKv3Sg=",
   "finalImageName": "ghcr.io/kachick/ubuntu-26.04-systemd",
   "finalImageTag": "latest"
 }
