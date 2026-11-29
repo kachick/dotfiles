@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
-      PR_BRANCH: bot-update-${{ matrix.package }}
+      PR_BRANCH_PREFIX: bot-update-${{ matrix.package }}
     steps:
       # To push workflow changes and trigger CIs
       - name: Generate GitHub Apps token
@@ -71,18 +71,26 @@ jobs:
           # However, this workflow depends on the stored credentials for the subsequent git push command.
           # For this reason, true is required for now.
           persist-credentials: true
-      - name: Fetch active PRs by me
+      - name: Resolve PR branch
         id: fetch-active-prs
         env:
           GITHUB_TOKEN: ${{ steps.publish-token.outputs.token }}
         run: |
-          count="$(gh pr list --author "@me" --state open --head "${PR_BRANCH}" --json number --jq 'length')"
-          echo "count=${count}" | tee -a "$GITHUB_OUTPUT"
+          existing_branch="$(gh pr list --author "@me" --state open --limit 100 --json headRefName | jq -r --arg prefix "${PR_BRANCH_PREFIX}" '[.[] | select(.headRefName == $prefix or ((.headRefName | startswith($prefix + "-")) and (.headRefName[($prefix | length) + 1:] | test("^[0-9a-f]{6}$"))))] | .[0].headRefName // empty')"
+          if [[ -n "${existing_branch}" ]]; then
+            echo "branch=${existing_branch}" | tee -a "$GITHUB_OUTPUT"
+            echo "has_open_pr=true" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "branch=${PR_BRANCH_PREFIX}-$(openssl rand -hex 3)" | tee -a "$GITHUB_OUTPUT"
+            echo "has_open_pr=false" | tee -a "$GITHUB_OUTPUT"
+          fi
       - name: Prepare Git user
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Prepare Git branch
+        env:
+          PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
         run: |
           git switch -C "${PR_BRANCH}" "origin/${DEFAULT_BRANCH}"
 
@@ -150,10 +158,13 @@ jobs:
               exit 1
               ;;
           esac
-      - run: git push origin "${PR_BRANCH}" --force
+      - name: Push branch
         if: steps.count-commits.outputs.count > 0
+        env:
+          PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
+        run: git push origin "${PR_BRANCH}" --force
       - name: Create PR
-        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.count == 0)
+        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.has_open_pr == 'false')
         env:
           GITHUB_TOKEN: '${{ steps.publish-token.outputs.token }}'
           PR_TITLE: ${{ steps.count-commits.outputs.title }}
@@ -172,7 +183,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
-      PR_BRANCH: bot-update-container-base
+      PR_BRANCH_PREFIX: bot-update-container-base
     steps:
       - name: Generate GitHub Apps token
         id: publish-token
@@ -189,13 +200,19 @@ jobs:
           token: ${{ steps.publish-token.outputs.token }}
           persist-credentials: true
 
-      - name: Fetch active PRs by me
+      - name: Resolve PR branch
         id: fetch-active-prs
         env:
           GITHUB_TOKEN: ${{ steps.publish-token.outputs.token }}
         run: |
-          count="$(gh pr list --author "@me" --state open --head "${PR_BRANCH}" --json number --jq 'length')"
-          echo "count=${count}" | tee -a "$GITHUB_OUTPUT"
+          existing_branch="$(gh pr list --author "@me" --state open --limit 100 --json headRefName | jq -r --arg prefix "${PR_BRANCH_PREFIX}" '[.[] | select(.headRefName == $prefix or ((.headRefName | startswith($prefix + "-")) and (.headRefName[($prefix | length) + 1:] | test("^[0-9a-f]{6}$"))))] | .[0].headRefName // empty')"
+          if [[ -n "${existing_branch}" ]]; then
+            echo "branch=${existing_branch}" | tee -a "$GITHUB_OUTPUT"
+            echo "has_open_pr=true" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "branch=${PR_BRANCH_PREFIX}-$(openssl rand -hex 3)" | tee -a "$GITHUB_OUTPUT"
+            echo "has_open_pr=false" | tee -a "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare Git user
         run: |
@@ -203,6 +220,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Prepare Git branch
+        env:
+          PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
         run: |
           git switch -C "${PR_BRANCH}" "origin/${DEFAULT_BRANCH}"
 
@@ -233,11 +252,14 @@ jobs:
               ;;
           esac
 
-      - run: git push origin "${PR_BRANCH}" --force
+      - name: Push branch
         if: steps.count-commits.outputs.count > 0
+        env:
+          PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
+        run: git push origin "${PR_BRANCH}" --force
 
       - name: Create PR
-        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.count == 0)
+        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.has_open_pr == 'false')
         env:
           GITHUB_TOKEN: '${{ steps.publish-token.outputs.token }}'
           PR_TITLE: ${{ steps.count-commits.outputs.title }}
