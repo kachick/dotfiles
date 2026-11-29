@@ -85,7 +85,8 @@ tasks:
       - help
       - build-cmd
     cmds:
-      - git config --local include.path ../.gitconfig
+      # Use an absolute path because clean-bare worktrees place .git/config outside the worktree root.
+      - git config --local include.path "{{.ROOT_DIR}}/.gitconfig"
 
       # Check commands
       - git config --list --local --includes --show-origin
