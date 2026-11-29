@@ -135,8 +135,9 @@ reset_log
 cat >"$WORKDIR/run_herdr.bash" <<'EOF'
 herdr server >/dev/null 2>&1 &
 srv_pid=$!
+# herdr status exits 0 even when the server is not running; match its output line instead.
 for _ in $(seq 1 50); do
-	if herdr status >/dev/null 2>&1; then break; fi
+	if herdr status server 2>/dev/null | grep -Fxq 'status: running'; then break; fi
 	sleep 0.1
 done
 herdr workspace create --label e2e >/dev/null
