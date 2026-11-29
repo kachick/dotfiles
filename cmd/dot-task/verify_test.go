@@ -101,11 +101,13 @@ func TestRunVerifyUnknownTaskReturnsError(t *testing.T) {
 
 func TestRunVerifySelectWithFzf(t *testing.T) {
 	var called []runner.Commands
+	var gotOpts fzfOptions
 	e := env{
 		stdout:     &bytes.Buffer{},
 		getenv:     func(string) string { return "" },
 		isTerminal: func() bool { return true },
-		selectItem: func(items []string, prompt, header string) (string, error) {
+		selectItemWithOptions: func(items []string, opts fzfOptions) (string, error) {
+			gotOpts = opts
 			for _, item := range items {
 				if strings.HasPrefix(item, "sample-nixos") {
 					return item, nil
@@ -121,6 +123,9 @@ func TestRunVerifySelectWithFzf(t *testing.T) {
 
 	if err := run([]string{"test", "--select"}, e); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotOpts.nth != "1" {
+		t.Errorf("expected fzf nth=1 to match task names only, got %q", gotOpts.nth)
 	}
 	if len(called) != 1 || len(called[0]) != 1 || called[0][0].Name != "sample-nixos" {
 		t.Errorf("expected sample-nixos to run, got %+v", called)

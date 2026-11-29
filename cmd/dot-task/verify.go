@@ -238,7 +238,20 @@ func selectVerifyTask(suite verifySuite, e env) (string, error) {
 		items[i] = fmt.Sprintf("%-20s %s", t.name, t.desc)
 	}
 
-	choice, err := e.selectItem(items, suite.name+"> ", "Select a task to run")
+	opts := fzfOptions{
+		prompt: suite.name + "> ",
+		header: "Select a task to run",
+		nth:    "1",
+	}
+	var (
+		choice string
+		err    error
+	)
+	if e.selectItemWithOptions != nil {
+		choice, err = e.selectItemWithOptions(items, opts)
+	} else {
+		choice, err = e.selectItem(items, opts.prompt, opts.header)
+	}
 	if err != nil {
 		return "", err
 	}
