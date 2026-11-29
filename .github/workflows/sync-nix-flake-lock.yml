@@ -33,6 +33,11 @@ jobs:
           token: ${{ steps.publish-token.outputs.token }}
           persist-credentials: true
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
       - uses: $/.github/actions/setup-nix
 
       - name: Prepare Git user
@@ -43,42 +48,4 @@ jobs:
       - name: Sync flake.lock for open bot PRs
         env:
           GH_TOKEN: ${{ steps.publish-token.outputs.token }}
-        run: |
-          set -euo pipefail
-
-          branches=$(gh pr list \
-            --state open \
-            --json headRefName,author,files \
-            --jq '.[] | select((.author.login == "app/dependabot" or .author.login == "app/renovate") and (.files | any(.path == "flake.nix"))) | .headRefName')
-
-          if [ -z "${branches}" ]; then
-            echo "No open bot flake.nix PRs found"
-            exit 0
-          fi
-
-          for branch in ${branches}; do
-            echo "Checking ${branch}..."
-            git fetch origin "${branch}"
-            git checkout -B "${branch}" "origin/${branch}"
-            git reset --hard HEAD
-            git clean -fd
-
-            if [ "$(git log -1 --format=%s)" = "Sync flake.lock" ]; then
-              echo "Branch ${branch} is already synced"
-              continue
-            fi
-
-            # Lock first so new transitive inputs appear in the lockfile,
-            # then let dedup-flake-inputs follow, format, and relock.
-            nix flake lock
-            nix run .#dedup-flake-inputs
-
-            if ! git diff --exit-code flake.nix flake.lock > /dev/null; then
-              echo "Pushing updated flake.nix and flake.lock for ${branch}..."
-              git add flake.nix flake.lock
-              git commit -m "Sync flake.lock"
-              git push origin "${branch}"
-            else
-              echo "No flake.lock changes needed for ${branch}"
-            fi
-          done
+        run: go run ./cmd/ci-build sync-flake-lock

@@ -37,6 +37,8 @@ func main() {
 		err = runPin(os.Args[2:])
 	case "sync-workflows":
 		err = runSyncWorkflows(os.Args[2:])
+	case "sync-flake-lock":
+		err = runSyncFlakeLock(os.Args[2:])
 	case "warmup":
 		err = runWarmup(os.Args[2:])
 	case "changes":
