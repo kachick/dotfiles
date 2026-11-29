@@ -122,7 +122,7 @@ func buildPRLookupQuery(branches []string) string {
 	var fields strings.Builder
 	for i := range branches {
 		fmt.Fprintf(&vars, ", $b%d: String!", i)
-		fmt.Fprintf(&fields, " open%d: pullRequests(headRefName: $b%d, states: [OPEN], first: 1) { totalCount }", i, i)
+		fmt.Fprintf(&fields, " open%d: pullRequests(headRefName: $b%d, states: [OPEN], first: 10) { nodes { headRefOid } }", i, i)
 		fmt.Fprintf(&fields, " merged%d: pullRequests(headRefName: $b%d, states: [MERGED], last: 20) { nodes { headRefOid } }", i, i)
 	}
 	return fmt.Sprintf("query($owner: String!, $name: String!%s) { repository(owner: $owner, name: $name) {%s } }", vars.String(), fields.String())
@@ -173,7 +173,9 @@ func lookupMergedBranchPRBatch(workDir, repo string, branches []string) (map[str
 	result := make(map[string][]pullRequestInfo, len(branches))
 	for i, branch := range branches {
 		var openResp struct {
-			TotalCount int `json:"totalCount"`
+			Nodes []struct {
+				HeadRefOid string `json:"headRefOid"`
+			} `json:"nodes"`
 		}
 		if raw, ok := resp.Data.Repository[fmt.Sprintf("open%d", i)]; ok {
 			if err := json.Unmarshal(raw, &openResp); err != nil {
@@ -192,8 +194,8 @@ func lookupMergedBranchPRBatch(workDir, repo string, branches []string) (map[str
 		}
 
 		var prs []pullRequestInfo
-		if openResp.TotalCount > 0 {
-			prs = append(prs, pullRequestInfo{State: "OPEN", HeadRefName: branch})
+		for _, node := range openResp.Nodes {
+			prs = append(prs, pullRequestInfo{State: "OPEN", HeadRefName: branch, HeadRefOid: node.HeadRefOid})
 		}
 		for _, node := range mergedResp.Nodes {
 			prs = append(prs, pullRequestInfo{State: "MERGED", HeadRefName: branch, HeadRefOid: node.HeadRefOid})
@@ -224,8 +226,9 @@ func shouldDeleteFromPRs(branchName, branchOID string, prs []pullRequestInfo) bo
 		if pr.HeadRefName != branchName {
 			continue
 		}
-		// Keep the branch if any PR for the same branch name is still open.
-		if strings.EqualFold(pr.State, "OPEN") {
+		// Keep the branch when an open PR still points to this local tip (or has an unknown tip OID),
+		// while allowing stale local tips from earlier merged PRs on reused branch names to be cleaned up.
+		if strings.EqualFold(pr.State, "OPEN") && (pr.HeadRefOid == "" || pr.HeadRefOid == branchOID) {
 			return false
 		}
 		if strings.EqualFold(pr.State, "MERGED") && pr.HeadRefOid == branchOID {

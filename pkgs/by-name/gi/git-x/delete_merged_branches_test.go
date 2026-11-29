@@ -343,6 +343,7 @@ func TestRun_DeleteMergedBranches(t *testing.T) {
 			"feat/squash-current",
 			"feat/squash-reused",
 			"feat/squash-open",
+			"bot-update-reused-open",
 			"feat/closed-only",
 			"backup-main-8eab2526-e8b0-4a8f-95ce-63175cb16d04",
 			"develop",
@@ -396,6 +397,11 @@ func TestRun_DeleteMergedBranches(t *testing.T) {
 						{State: "MERGED", HeadRefName: branch, HeadRefOid: oidOf(branch)},
 						{State: "OPEN", HeadRefName: branch, HeadRefOid: oidOf(branch)},
 					}
+				case "bot-update-reused-open":
+					res[branch] = []pullRequestInfo{
+						{State: "MERGED", HeadRefName: branch, HeadRefOid: oidOf(branch)},
+						{State: "OPEN", HeadRefName: branch, HeadRefOid: "1111111111111111111111111111111111111111"},
+					}
 				case "feat/closed-only":
 					res[branch] = []pullRequestInfo{{State: "CLOSED", HeadRefName: branch, HeadRefOid: oidOf(branch)}}
 				}
@@ -444,8 +450,10 @@ func TestRun_DeleteMergedBranches(t *testing.T) {
 		}
 
 		branches := listBranches(t, repoDir)
-		if slices.Contains(branches, "feat/squash-clean") {
-			t.Errorf("expected feat/squash-clean to be deleted; remaining: %v", branches)
+		for _, deleted := range []string{"feat/squash-clean", "bot-update-reused-open"} {
+			if slices.Contains(branches, deleted) {
+				t.Errorf("expected %q to be deleted; remaining: %v", deleted, branches)
+			}
 		}
 		for _, kept := range []string{
 			"main",
@@ -647,10 +655,10 @@ if [ "$FAKE_GH_GQL_ERR" = "1" ]; then
   printf '{"data":{"repository":null},"errors":[{"message":"Could not resolve to a Repository"}]}\n'
   exit 0
 fi
-printf '{"data":{"repository":{"open0":{"totalCount":0},"merged0":{"nodes":[{"headRefOid":"abc123"}]},"open1":{"totalCount":1},"merged1":{"nodes":[{"headRefOid":"def456"}]}}}}\n'
+printf '{"data":{"repository":{"open0":{"nodes":[]},"merged0":{"nodes":[{"headRefOid":"abc123"}]},"open1":{"nodes":[{"headRefOid":"def456"}]},"merged1":{"nodes":[{"headRefOid":"def456"}]},"open2":{"nodes":[{"headRefOid":"999999"}]},"merged2":{"nodes":[{"headRefOid":"old789"}]}}}}\n'
 `)
 
-	prsByBranch, err := lookupMergedBranchPRs(t.TempDir(), "kachick/dotfiles", []string{"feat/demo", "feat/open"})
+	prsByBranch, err := lookupMergedBranchPRs(t.TempDir(), "kachick/dotfiles", []string{"feat/demo", "feat/open", "bot-update-flake-lock"})
 	if err != nil {
 		t.Fatalf("lookupMergedBranchPRs failed: %v", err)
 	}
@@ -661,11 +669,23 @@ printf '{"data":{"repository":{"open0":{"totalCount":0},"merged0":{"nodes":[{"he
 		t.Error("expected feat/demo to be deletable")
 	}
 	if shouldDeleteFromPRs("feat/open", "def456", prsByBranch["feat/open"]) {
-		t.Error("expected feat/open with openCount=1 not to be deletable")
+		t.Error("expected feat/open with matching open headRefOid not to be deletable")
+	}
+	if !shouldDeleteFromPRs("bot-update-flake-lock", "old789", prsByBranch["bot-update-flake-lock"]) {
+		t.Error("expected stale bot-update-flake-lock tip from an earlier merged PR to be deletable despite a newer open PR")
+	}
+	if shouldDeleteFromPRs("bot-update-flake-lock", "999999", prsByBranch["bot-update-flake-lock"]) {
+		t.Error("expected active open PR tip not to be deletable")
+	}
+	if shouldDeleteFromPRs("feat/unknown-open", "abc123", []pullRequestInfo{
+		{State: "OPEN", HeadRefName: "feat/unknown-open"},
+		{State: "MERGED", HeadRefName: "feat/unknown-open", HeadRefOid: "abc123"},
+	}) {
+		t.Error("expected open PR with empty headRefOid to fail closed")
 	}
 
 	logged := readTestFile(t, logPath)
-	for _, wantSubstr := range []string{"api graphql", "owner=kachick", "name=dotfiles", "b0=feat/demo", "b1=feat/open"} {
+	for _, wantSubstr := range []string{"api graphql", "owner=kachick", "name=dotfiles", "b0=feat/demo", "b1=feat/open", "b2=bot-update-flake-lock"} {
 		if !strings.Contains(logged, wantSubstr) {
 			t.Errorf("gh args %q missing %q", logged, wantSubstr)
 		}

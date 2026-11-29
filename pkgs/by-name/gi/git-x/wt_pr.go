@@ -23,7 +23,8 @@ type ghPRInfo struct {
 
 type wtPRDeps struct {
 	viewPR     func(workDir, prRef, repo string, stderr io.Writer) (ghPRInfo, error)
-	checkoutPR func(workDir, prRef, repo, branch string, stderr io.Writer) error
+	checkoutPR func(workDir, prRef, repo, branch string, force bool, stderr io.Writer) error
+	lookupPRs  prLookupFunc
 }
 
 func (d wtPRDeps) withDefaults() wtPRDeps {
@@ -32,6 +33,9 @@ func (d wtPRDeps) withDefaults() wtPRDeps {
 	}
 	if d.checkoutPR == nil {
 		d.checkoutPR = runGHPRCheckout
+	}
+	if d.lookupPRs == nil {
+		d.lookupPRs = lookupMergedBranchPRs
 	}
 	return d
 }
@@ -69,13 +73,16 @@ func runGHPRView(workDir, prRef, repo string, stderr io.Writer) (ghPRInfo, error
 	return info, nil
 }
 
-func runGHPRCheckout(workDir, prRef, repo, branch string, stderr io.Writer) error {
+func runGHPRCheckout(workDir, prRef, repo, branch string, force bool, stderr io.Writer) error {
 	args := []string{"pr", "checkout", prRef}
 	if repo != "" {
 		args = append(args, "--repo", repo)
 	}
 	if branch != "" {
 		args = append(args, "--branch", branch)
+	}
+	if force {
+		args = append(args, "--force")
 	}
 	cmd := exec.Command("gh", args...)
 	if workDir != "" {
@@ -108,19 +115,59 @@ func resolveDetachBaseRef(r *gitcmd.Runner, defaultBranch string) (string, error
 	return "", errors.New("repository has no commits to create a worktree from")
 }
 
-func newWTPRFlagSet(stderr io.Writer) (*flag.FlagSet, *string, *bool) {
+func isWorktreeClean(workDir string, stderr io.Writer) bool {
+	wtRunner := gitcmd.NewIsolated(workDir, stderr, stderr)
+	status, err := wtRunner.OutputRaw("status", "--porcelain")
+	return err == nil && len(bytes.TrimSpace(status)) == 0
+}
+
+// shouldAutoForcePRCheckout reports whether an existing local branch with the same name as a PR
+// only points to an already-merged commit and can be safely reset to the latest PR tip.
+func shouldAutoForcePRCheckout(
+	r *gitcmd.Runner,
+	workDir, defaultBranch, targetRepo, localBranch, existingWTPath string,
+	lookupPRs prLookupFunc,
+	stderr io.Writer,
+) bool {
+	localOID, err := r.Output("rev-parse", "--verify", "--quiet", "refs/heads/"+localBranch)
+	if err != nil || localOID == "" {
+		return false
+	}
+	if existingWTPath != "" && !isWorktreeClean(existingWTPath, stderr) {
+		return false
+	}
+	if targetRef := gitcmd.ResolveTargetRef(r, defaultBranch); targetRef != "" &&
+		r.Ok("merge-base", "--is-ancestor", localOID, targetRef) {
+		return true
+	}
+	if lookupPRs == nil {
+		return false
+	}
+	repo := targetRepo
+	if repo == "" {
+		repo = resolveGitHubRepo(r)
+	}
+	prsByBranch, err := lookupPRs(workDir, repo, []string{localBranch})
+	if err != nil {
+		return false
+	}
+	return shouldDeleteFromPRs(localBranch, localOID, prsByBranch[localBranch])
+}
+
+func newWTPRFlagSet(stderr io.Writer) (*flag.FlagSet, *string, *bool, *bool) {
 	fs := flag.NewFlagSet("git-x wt pr", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	repo := fs.String("repo", "", "target repository in OWNER/REPO format (passed to gh --repo)")
 	trust := fs.Bool("trust", false, "run direnv allow if .envrc exists in the target worktree")
+	force := fs.Bool("force", false, "reset an existing local branch to the latest state of the pull request")
 
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: git x wt pr [--repo <OWNER/REPO>] [--trust] <number|OWNER/REPO#number|url|branch>\n\n")
+		fmt.Fprintf(stderr, "Usage: git x wt pr [--repo <OWNER/REPO>] [--trust] [--force] <number|OWNER/REPO#number|url|branch>\n\n")
 		fmt.Fprintf(stderr, "Check out a GitHub pull request into a flat worktree without switching the current worktree.\n")
 		fmt.Fprintf(stderr, "Falls back to `gh pr checkout` in non-clean-bare repositories.\n\n")
 		fs.PrintDefaults()
 	}
-	return fs, repo, trust
+	return fs, repo, trust, force
 }
 
 func isHTTPURL(s string) bool {
@@ -164,7 +211,7 @@ func parsePRSpec(rawRef, explicitRepo string) (prRef, repo string, err error) {
 
 func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stderr io.Writer) error {
 	deps = deps.withDefaults()
-	fs, repo, trust := newWTPRFlagSet(stderr)
+	fs, repo, trust, force := newWTPRFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -186,7 +233,7 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 
 	// Non-clean-bare repositories do not use flat worktrees; delegate directly to `gh pr checkout`.
 	if !ctx.IsBare || filepath.Base(ctx.CommonDir) != ".git" {
-		return deps.checkoutPR(workDir, prRef, targetRepo, "", stderr)
+		return deps.checkoutPR(workDir, prRef, targetRepo, "", *force, stderr)
 	}
 
 	prInfo, err := deps.viewPR(workDir, prRef, targetRepo, stderr)
@@ -208,6 +255,11 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		return fmt.Errorf("invalid PR branch name: %q", localBranch)
 	}
 
+	// Prune stale worktree metadata first so a deleted worktree directory does not block checking out its branch.
+	if err := r.Stream("worktree", "prune"); err != nil {
+		return err
+	}
+
 	existing, err := gitcmd.ListWorktrees(r)
 	if err != nil {
 		return err
@@ -219,7 +271,8 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		if gitcmd.IsCleanBareDefaultWorktree(ctx, defaultBranch, wt.Path) {
 			return fmt.Errorf("branch %q is currently checked out in default worktree %s; run `wt promote` first", localBranch, wt.Path)
 		}
-		if err := deps.checkoutPR(wt.Path, prRef, targetRepo, explicitBranch, stderr); err != nil {
+		forceCheckout := *force || shouldAutoForcePRCheckout(r, workDir, defaultBranch, targetRepo, localBranch, wt.Path, deps.lookupPRs, stderr)
+		if err := deps.checkoutPR(wt.Path, prRef, targetRepo, explicitBranch, forceCheckout, stderr); err != nil {
 			return err
 		}
 		if err := maybeAllowDirenv(wt.Path, existing, *trust, nil, stderr); err != nil {
@@ -248,7 +301,8 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		return err
 	}
 
-	if err := deps.checkoutPR(targetDir, prRef, targetRepo, explicitBranch, stderr); err != nil {
+	forceCheckout := *force || shouldAutoForcePRCheckout(r, workDir, defaultBranch, targetRepo, localBranch, "", deps.lookupPRs, stderr)
+	if err := deps.checkoutPR(targetDir, prRef, targetRepo, explicitBranch, forceCheckout, stderr); err != nil {
 		_ = r.Stream("worktree", "remove", "--force", targetDir)
 		return err
 	}
