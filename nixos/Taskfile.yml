@@ -1,0 +1,12 @@
+version: '3'
+
+tasks:
+  default:
+    desc: List NixOS tasks
+    cmds:
+      - task --list --taskfile nixos/Taskfile.yml
+
+  iso:
+    desc: Build installer ISO locally, copy to MultiOS-USB, and delete ISO store path
+    cmds:
+      - './nixos/hosts/installer/copy-iso-to-usb.bash {{.CLI_ARGS}}'

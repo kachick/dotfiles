@@ -4,7 +4,7 @@ tasks:
   default:
     desc: List container tasks
     cmds:
-      - task --list-all --taskfile containers/Taskfile.yml
+      - task --list --taskfile containers/Taskfile.yml
 
   build:
     desc: Build and stream-load the layered container image into podman

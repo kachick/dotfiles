@@ -17,7 +17,7 @@ sudo partprobe /dev/sdX
 sudo mkfs.exfat -n SHARED_DATA /dev/sdX3
 
 # Build the ISO locally, copy to MultiOS-USB, and remove the ISO store path right away
-task copy-installer-iso
+task nixos:iso
 
 # Or copy an optional local PLaMo GGUF onto SHARED_DATA
 find ~/.cache -name '*plamo-3-translate-0.8b*.gguf' \

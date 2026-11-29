@@ -39,7 +39,7 @@ func tuiEntries() []tuiEntry {
 		tuiEntry{
 			label: "lint-all",
 			desc:  "Run all linters including heavy checks",
-			exec:  func(e env) error { return e.runCmd("task", "lint-all") },
+			exec:  func(e env) error { return e.runCmd("task", "lint", "--", "-all") },
 		},
 		tuiEntry{
 			label: "fmt",
@@ -52,9 +52,14 @@ func tuiEntries() []tuiEntry {
 			exec:  func(e env) error { return runCheck(nil, e) },
 		},
 		tuiEntry{
-			label: "ci-dev",
+			label: "ci:dev",
 			desc:  "Run CI devShell verification suite",
 			exec:  func(e env) error { return runCIDev(nil, e) },
+		},
+		tuiEntry{
+			label: "ci:sync-workflows",
+			desc:  "Synchronize workflow files with pkgs/list.json",
+			exec:  func(e env) error { return e.runCmd("task", "ci:sync-workflows") },
 		},
 		tuiEntry{
 			label: "apply",
@@ -62,14 +67,24 @@ func tuiEntries() []tuiEntry {
 			exec:  func(e env) error { return runApply(nil, e) },
 		},
 		tuiEntry{
+			label: "apply:nixos",
+			desc:  "Enable NixOS config for current device",
+			exec:  func(e env) error { return runNixos(nil, e) },
+		},
+		tuiEntry{
+			label: "apply:hm",
+			desc:  "Enable home-manager config for current user and device",
+			exec:  func(e env) error { return runHomeManager(nil, e) },
+		},
+		tuiEntry{
+			label: "nixos:iso",
+			desc:  "Build installer ISO locally and copy to MultiOS-USB",
+			exec:  func(e env) error { return e.runCmd("task", "nixos:iso") },
+		},
+		tuiEntry{
 			label: "update",
 			desc:  "Bump dependencies",
 			exec:  func(e env) error { return runUpdate(nil, e) },
-		},
-		tuiEntry{
-			label: "sync-workflows",
-			desc:  "Synchronize workflow files with pkgs/list.json",
-			exec:  func(e env) error { return e.runCmd("task", "sync-workflows") },
 		},
 		tuiEntry{
 			label: "container:build",

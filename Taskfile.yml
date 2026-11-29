@@ -9,12 +9,19 @@ includes:
   container:
     taskfile: ./containers/Taskfile.yml
     dir: .
+  nixos:
+    taskfile: ./nixos/Taskfile.yml
+    dir: .
 
 # Don't use negated glob patterns. They often make hashing much slower.
 tasks:
   default:
     deps:
       - help
+
+  help:
+    cmds:
+      - task --list
 
   tui:
     desc: Pick and run a task or test interactively with fzf
@@ -28,23 +35,35 @@ tasks:
     deps:
       - build-cmd
     cmds:
-      - ./dist/dot-task apply
+      - ./dist/dot-task apply {{.CLI_ARGS}}
 
-  nixos:
+  apply:nixos:
     desc: Enable NixOS config for current device
     deps:
       - build-cmd
     cmds:
-      - ./dist/dot-task nixos
+      - ./dist/dot-task nixos {{.CLI_ARGS}}
 
-  home-manager:
+  apply:hm:
     aliases:
-      - hm
+      - apply:home-manager
     desc: Enable home-manager config for current user and device
     deps:
       - build-cmd
     cmds:
-      - ./dist/dot-task home-manager
+      - ./dist/dot-task home-manager {{.CLI_ARGS}}
+
+  fmt:
+    desc: Format files with dprint
+    cmds:
+      - dprint fmt
+
+  lint:
+    desc: Run linters (pass -- -all for heavy checks)
+    deps:
+      - build-cmd
+    cmds:
+      - ./dist/lint {{.CLI_ARGS}}
 
   test:
     desc: Run tests (pass task names, --list, or --select)
@@ -53,10 +72,12 @@ tasks:
     cmds:
       - ./dist/dot-task test {{.CLI_ARGS}}
 
-  mkdir:
-    internal: true
+  check:
+    desc: Run full local verification (pass task names, --list, or --select)
+    deps:
+      - build-cmd
     cmds:
-      - mkdir -p dist/race
+      - ./dist/dot-task check {{.CLI_ARGS}}
 
   setup:
     desc: You should run this task just after cloned
@@ -70,11 +91,40 @@ tasks:
       - git config --list --local --includes --show-origin
       - git hook list pre-commit
 
-  fmt:
+  update:
+    desc: Bump dependencies
+    deps:
+      - build-cmd
     cmds:
-      - dprint fmt
+      - ./dist/dot-task update
+
+  workspace:
+    desc: Open Terminal Multiplexer that configured to maintain this repository
+    cmds:
+      - zellij --layout ./config/zellij/layouts/dotfiles.kdl
+
+  ci:dev:
+    desc: Run CI devShell verification suite
+    deps:
+      - setup
+    cmds:
+      - ./dist/dot-task ci-dev {{.CLI_ARGS}}
+
+  ci:sync-workflows:
+    aliases:
+      - ci:sync-packages
+    desc: Synchronize workflow files with pkgs/list.json
+    cmds:
+      - go run ./cmd/ci-build sync-workflows
+      - dprint fmt .github/workflows/nix.yml .github/workflows/update-local-packages.yml
+
+  mkdir:
+    internal: true
+    cmds:
+      - mkdir -p dist/race
 
   build-cmd:
+    internal: true
     deps:
       - mkdir
     sources:
@@ -85,60 +135,3 @@ tasks:
     # Checking race condition requires CGO_ENABLED=1 and gcc. See https://github.com/golang/go/issues/9918
     cmds:
       - go build -v -o dist ./...
-
-  lint:
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/lint
-
-  lint-all:
-    desc: Includes heavy linters
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/lint -all
-
-  sync-workflows:
-    aliases:
-      - sync-packages
-    desc: Synchronize workflow files with pkgs/list.json
-    cmds:
-      - go run ./cmd/ci-build sync-workflows
-      - dprint fmt .github/workflows/nix.yml .github/workflows/update-local-packages.yml
-
-  check:
-    desc: Run full local verification (pass task names, --list, or --select)
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/dot-task check {{.CLI_ARGS}}
-
-  update:
-    desc: Bump dependencies
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/dot-task update
-
-  help:
-    desc: If forgot anything
-    cmds:
-      - task --list-all
-
-  workspace:
-    desc: Open Terminal Multiplexer that configured to maintain this repository
-    cmds:
-      - zellij --layout ./config/zellij/layouts/dotfiles.kdl
-
-  copy-installer-iso:
-    desc: Build installer ISO locally, copy to MultiOS-USB, and delete ISO store path
-    cmds:
-      - './nixos/hosts/installer/copy-iso-to-usb.bash {{.CLI_ARGS}}'
-
-  ci-dev:
-    desc: Provided for CI
-    deps:
-      - setup
-    cmds:
-      - ./dist/dot-task ci-dev {{.CLI_ARGS}}
