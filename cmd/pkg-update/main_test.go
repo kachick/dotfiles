@@ -245,3 +245,76 @@ pkgs.cloudflare-warp.overrideAttrs (previousAttrs: {
 		t.Fatalf("unexpected updated package.nix:\n%s", got)
 	}
 }
+
+func TestUpdateContainerBase(t *testing.T) {
+	initial := `{
+  "imageName": "ghcr.io/kachick/ubuntu-26.04-systemd",
+  "imageDigest": "sha256:old",
+  "hash": "sha256-old",
+  "finalImageName": "ghcr.io/kachick/ubuntu-26.04-systemd",
+  "finalImageTag": "latest"
+}
+`
+
+	t.Run("skips prefetch when digest is already up to date", func(t *testing.T) {
+		baseJSON := filepath.Join(t.TempDir(), "base-image.json")
+		if err := os.WriteFile(baseJSON, []byte(initial), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var stdout bytes.Buffer
+		e := defaultUpdaterEnv()
+		e.stdout = &stdout
+		e.containerBaseJSON = baseJSON
+		e.skopeoDigest = func(_ context.Context, imageRef string) (string, error) {
+			if imageRef != "docker://ghcr.io/kachick/ubuntu-26.04-systemd:latest" {
+				t.Fatalf("unexpected imageRef %q", imageRef)
+			}
+			return "sha256:old", nil
+		}
+		e.prefetchDocker = func(_ context.Context, _, _, _, _ string) ([]byte, error) {
+			t.Fatal("prefetchDocker should not be called when already up to date")
+			return nil, nil
+		}
+
+		if err := run(context.Background(), "container-base", nil, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(stdout.String(), "already up to date") {
+			t.Fatalf("expected skip message, got %q", stdout.String())
+		}
+	})
+
+	t.Run("writes prefetched json atomically when digest changes", func(t *testing.T) {
+		baseJSON := filepath.Join(t.TempDir(), "base-image.json")
+		if err := os.WriteFile(baseJSON, []byte(initial), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		const updatedContent = "{\"imageDigest\":\"sha256:new\"}\n"
+		e := defaultUpdaterEnv()
+		e.stdout = &bytes.Buffer{}
+		e.containerBaseJSON = baseJSON
+		e.skopeoDigest = func(_ context.Context, _ string) (string, error) {
+			return "sha256:new", nil
+		}
+		e.prefetchDocker = func(_ context.Context, imageName, digest, finalName, finalTag string) ([]byte, error) {
+			if imageName != "ghcr.io/kachick/ubuntu-26.04-systemd" || digest != "sha256:new" || finalName != imageName || finalTag != "latest" {
+				t.Fatalf("unexpected prefetch args: %q %q %q %q", imageName, digest, finalName, finalTag)
+			}
+			return []byte(updatedContent), nil
+		}
+
+		if err := run(context.Background(), "container-base", nil, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		got, err := os.ReadFile(baseJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != updatedContent {
+			t.Fatalf("base-image.json = %q, want %q", string(got), updatedContent)
+		}
+	})
+}

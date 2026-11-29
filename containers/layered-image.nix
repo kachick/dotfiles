@@ -20,39 +20,38 @@ let
 
   baseImage = pkgs.dockerTools.pullImage (pkgs.lib.importJSON ./base-image.json);
 
-  updateScript = pkgs.writeShellApplication {
-    name = "update-container-base";
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.nix-prefetch-docker
-      pkgs.skopeo
+  updateScript = pkgs.buildGo127Module {
+    pname = "update-container-base";
+    version = "0.0.1";
+
+    __structuredAttrs = true;
+
+    vendorHash = null;
+    src =
+      with pkgs.lib.fileset;
+      toSource {
+        root = ../.;
+        fileset = unions [
+          ../go.mod
+          ../cmd/pkg-update
+        ];
+      };
+
+    subPackages = [
+      "cmd/pkg-update"
     ];
-    text = ''
-      base_json="containers/base-image.json"
-      image_name="$(jq -r '.imageName' "$base_json")"
-      current_digest="$(jq -r '.imageDigest' "$base_json")"
-      final_image_name="$(jq -r '.finalImageName' "$base_json")"
-      final_image_tag="$(jq -r '.finalImageTag' "$base_json")"
 
-      latest_digest="$(skopeo --override-os linux --override-arch amd64 --insecure-policy inspect "docker://''${image_name}:''${final_image_tag}" | jq -r '.Digest')"
-      if [[ "$latest_digest" == "$current_digest" ]]; then
-        echo "Base image is already up to date: ''${current_digest}"
-        exit 0
-      fi
+    env.CGO_ENABLED = 0;
 
-      tmp_json="$(mktemp)"
-      trap 'rm -f "$tmp_json"' EXIT
-      nix-prefetch-docker \
-        --quiet \
-        --json \
-        --image-name "$image_name" \
-        --image-digest "$latest_digest" \
-        --final-image-name "$final_image_name" \
-        --final-image-tag "$final_image_tag" \
-        > "$tmp_json"
-      mv "$tmp_json" "$base_json"
-      echo "Updated ''${base_json}: ''${current_digest} -> ''${latest_digest}"
-    '';
+    ldflags = [
+      "-s"
+      "-w"
+      "-X main.defaultTarget=container-base"
+      "-X main.skopeoBin=${pkgs.lib.getExe pkgs.skopeo}"
+      "-X main.nixPrefetchDockerBin=${pkgs.lib.getExe pkgs.nix-prefetch-docker}"
+    ];
+
+    meta.mainProgram = "pkg-update";
   };
 
   nixSettings = (import ../nixos/nix.nix).nix.settings;

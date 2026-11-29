@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,16 +19,20 @@ import (
 
 // Overridden at Nix build time with -ldflags.
 var (
-	defaultTarget = ""
-	nixBin        = "nix"
+	defaultTarget        = ""
+	nixBin               = "nix"
+	skopeoBin            = "skopeo"
+	nixPrefetchDockerBin = "nix-prefetch-docker"
 )
 
 type updaterEnv struct {
-	stdout     io.Writer
-	stderr     io.Writer
-	httpClient *http.Client
-	getenv     func(string) string
-	prefetch   func(ctx context.Context, rawURL string) (string, error)
+	stdout         io.Writer
+	stderr         io.Writer
+	httpClient     *http.Client
+	getenv         func(string) string
+	prefetch       func(ctx context.Context, rawURL string) (string, error)
+	skopeoDigest   func(ctx context.Context, imageRef string) (string, error)
+	prefetchDocker func(ctx context.Context, imageName, digest, finalName, finalTag string) ([]byte, error)
 
 	antigravityCLIBaseURL  string
 	antigravityHubManifest string
@@ -37,15 +42,18 @@ type updaterEnv struct {
 	antigravityCLIPackage  string
 	antigravityHubPackage  string
 	cloudflareWarpPackage  string
+	containerBaseJSON      string
 }
 
 func defaultUpdaterEnv() updaterEnv {
 	return updaterEnv{
-		stdout:     os.Stdout,
-		stderr:     os.Stderr,
-		httpClient: &http.Client{Timeout: 60 * time.Second},
-		getenv:     os.Getenv,
-		prefetch:   nixPrefetchSHA256,
+		stdout:         os.Stdout,
+		stderr:         os.Stderr,
+		httpClient:     &http.Client{Timeout: 60 * time.Second},
+		getenv:         os.Getenv,
+		prefetch:       nixPrefetchSHA256,
+		skopeoDigest:   inspectDockerDigest,
+		prefetchDocker: runNixPrefetchDocker,
 
 		antigravityCLIBaseURL:  "https://storage.googleapis.com/antigravity-public/antigravity-cli",
 		antigravityHubManifest: "https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest",
@@ -55,6 +63,7 @@ func defaultUpdaterEnv() updaterEnv {
 		antigravityCLIPackage:  "pkgs/by-name/an/antigravity-cli/package.nix",
 		antigravityHubPackage:  "pkgs/by-name/an/antigravity-hub/package.nix",
 		cloudflareWarpPackage:  "pkgs/by-name/cl/cloudflare-warp/package.nix",
+		containerBaseJSON:      "containers/base-image.json",
 	}
 }
 
@@ -466,13 +475,111 @@ func updateCloudflareWarp(ctx context.Context, targetVersion string, e updaterEn
 	return nil
 }
 
+func inspectDockerDigest(ctx context.Context, imageRef string) (string, error) {
+	cmd := exec.CommandContext(ctx, skopeoBin, "--override-os", "linux", "--override-arch", "amd64", "--insecure-policy", "inspect", imageRef)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("running skopeo inspect on %s: %w", imageRef, err)
+	}
+	var res struct {
+		Digest string `json:"Digest"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		return "", fmt.Errorf("parsing skopeo output: %w", err)
+	}
+	if res.Digest == "" {
+		return "", fmt.Errorf("skopeo returned empty Digest for %s", imageRef)
+	}
+	return res.Digest, nil
+}
+
+func runNixPrefetchDocker(ctx context.Context, imageName, digest, finalName, finalTag string) ([]byte, error) {
+	cmd := exec.CommandContext(
+		ctx,
+		nixPrefetchDockerBin,
+		"--quiet",
+		"--json",
+		"--image-name", imageName,
+		"--image-digest", digest,
+		"--final-image-name", finalName,
+		"--final-image-tag", finalTag,
+	)
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("running nix-prefetch-docker: %w", err)
+	}
+	return out, nil
+}
+
+func updateContainerBase(ctx context.Context, e updaterEnv) error {
+	raw, err := os.ReadFile(e.containerBaseJSON)
+	if err != nil {
+		return err
+	}
+	var cfg struct {
+		ImageName      string `json:"imageName"`
+		ImageDigest    string `json:"imageDigest"`
+		FinalImageName string `json:"finalImageName"`
+		FinalImageTag  string `json:"finalImageTag"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return fmt.Errorf("parsing %s: %w", e.containerBaseJSON, err)
+	}
+	if cfg.ImageName == "" || cfg.FinalImageTag == "" {
+		return fmt.Errorf("%s missing imageName or finalImageTag", e.containerBaseJSON)
+	}
+
+	imageRef := fmt.Sprintf("docker://%s:%s", cfg.ImageName, cfg.FinalImageTag)
+	latestDigest, err := e.skopeoDigest(ctx, imageRef)
+	if err != nil {
+		return err
+	}
+	if latestDigest == cfg.ImageDigest {
+		fmt.Fprintf(e.stdout, "Base image is already up to date: %s\n", cfg.ImageDigest)
+		return nil
+	}
+
+	prefetched, err := e.prefetchDocker(ctx, cfg.ImageName, latestDigest, cfg.FinalImageName, cfg.FinalImageTag)
+	if err != nil {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(e.containerBaseJSON), "base-image-*.json")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+
+	if _, err := tmp.Write(prefetched); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, e.containerBaseJSON); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(e.stdout, "Updated %s: %s -> %s\n", e.containerBaseJSON, cfg.ImageDigest, latestDigest)
+	return nil
+}
+
 func run(ctx context.Context, target string, args []string, e updaterEnv) error {
 	if target == "" {
 		if len(args) < 1 {
-			return errors.New("usage: pkg-update <antigravity-cli|antigravity-hub|cloudflare-warp> [version]")
+			return errors.New("usage: pkg-update <antigravity-cli|antigravity-hub|cloudflare-warp|container-base> [version]")
 		}
 		target = args[0]
 		args = args[1:]
+	}
+	if target == "container-base" {
+		if len(args) > 0 {
+			return errors.New("container-base does not accept extra arguments")
+		}
+		return updateContainerBase(ctx, e)
 	}
 	if len(args) > 1 {
 		return fmt.Errorf("too many arguments for %s", target)
