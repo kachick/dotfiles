@@ -154,17 +154,7 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "mount-workspace" ''
-        set -eu
-        for tag_file in /sys/bus/virtio/devices/*/mount_tag; do
-          [ -r "$tag_file" ] || continue
-          if [ "$(${pkgs.coreutils}/bin/tr -d '\0' < "$tag_file")" = "workspace" ]; then
-            ${pkgs.coreutils}/bin/mkdir -p /home/visitor/workspace
-            ${pkgs.util-linux}/bin/mount -t 9p -o trans=virtio,version=9p2000.L,msize=104857600 workspace /home/visitor/workspace
-            exit 0
-          fi
-        done
-      '';
+      ExecStart = "${lib.getExe pkgs.local.nixos-helper} sandbox-mount-workspace --mount ${pkgs.util-linux}/bin/mount";
       StandardOutput = "journal+console";
       StandardError = "journal+console";
     };
@@ -183,26 +173,7 @@
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = pkgs.writeShellScript "sync-user-uid" ''
-        set -eu
-        if ${pkgs.util-linux}/bin/mountpoint -q /home/visitor/workspace; then
-          TARGET_DIR="/home/visitor/workspace"
-        else
-          TARGET_DIR="/home/visitor/repos/github.com/kachick"
-        fi
-        if [ -d "$TARGET_DIR" ]; then
-          TARGET_UID=$(${pkgs.coreutils}/bin/stat -c '%u' "$TARGET_DIR")
-          CURRENT_UID=$(${pkgs.coreutils}/bin/id -u visitor)
-          if [ -n "$TARGET_UID" ] && [ "$TARGET_UID" -ne 0 ] && [ "$TARGET_UID" -ne "$CURRENT_UID" ]; then
-            echo "Synchronizing sandbox user UID from $CURRENT_UID to $TARGET_UID to match host directory ownership"
-            ${pkgs.gnused}/bin/sed -i "s/^visitor:x:[0-9]*:/visitor:x:$TARGET_UID:/" /etc/passwd
-            ${pkgs.coreutils}/bin/chown -h "$TARGET_UID" /home/visitor /home/visitor/repos || true
-            if [ -d /home/visitor/.local ]; then
-              ${pkgs.coreutils}/bin/chown -R "$TARGET_UID" /home/visitor/.local
-            fi
-          fi
-        fi
-      '';
+      ExecStart = "${lib.getExe pkgs.local.nixos-helper} sandbox-sync-user-uid --mountpoint ${pkgs.util-linux}/bin/mountpoint";
       StandardOutput = "journal+console";
       StandardError = "journal+console";
     };
@@ -216,68 +187,23 @@
   # at the top. Redirecting gateway port 53 to 5354 in guest OUTPUT bypasses that hijack
   # while probing the runtime default gateway avoids hardcoded subnets and keeps DHCP DNS
   # untouched on hosts without the proxy.
-  systemd.services."sandbox-host-dns" =
-    let
-      proxyPort = 5354;
-      probePort = pkgs.writeShellScript "probe-dns-proxy" ''
-        exec 3<>"/dev/tcp/$1/${toString proxyPort}"
-        exec 3>&-
-      '';
-    in
-    {
-      description = "Prefer host DNS proxy at default gateway when available";
-      wantedBy = [ "multi-user.target" ];
-      after = [
-        "systemd-networkd.service"
-        "systemd-resolved.service"
-      ];
-      wants = [
-        "systemd-networkd.service"
-        "systemd-resolved.service"
-      ];
-      path = [
-        pkgs.iproute2
-        pkgs.iptables
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-      };
-      script = ''
-        set -eu
-        for _ in $(seq 1 50); do
-          gw=""
-          dev=""
-          while read -r -a tokens; do
-            [ "''${tokens[0]:-}" = "default" ] || continue
-            gw=""
-            dev=""
-            for ((i = 1; i < ''${#tokens[@]}; i++)); do
-              case "''${tokens[i]}" in
-                via) gw="''${tokens[i + 1]:-}" ;;
-                dev) dev="''${tokens[i + 1]:-}" ;;
-              esac
-            done
-            if [ -n "$gw" ] && [ -n "$dev" ]; then
-              break
-            fi
-          done < <(ip -4 route show default)
-
-          if [ -n "$gw" ] && [ -n "$dev" ]; then
-            if timeout 1 ${probePort} "$gw" 2>/dev/null; then
-              for proto in udp tcp; do
-                if ! iptables -t nat -C OUTPUT -d "$gw" -p "$proto" --dport 53 -j DNAT --to-destination "$gw:${toString proxyPort}" 2>/dev/null; then
-                  iptables -t nat -A OUTPUT -d "$gw" -p "$proto" --dport 53 -j DNAT --to-destination "$gw:${toString proxyPort}"
-                fi
-              done
-              resolvectl dns "$dev" "$gw"
-            fi
-            exit 0
-          fi
-          sleep 0.1
-        done
-      '';
+  systemd.services."sandbox-host-dns" = {
+    description = "Prefer host DNS proxy at default gateway when available";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "systemd-networkd.service"
+      "systemd-resolved.service"
+    ];
+    wants = [
+      "systemd-networkd.service"
+      "systemd-resolved.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${lib.getExe pkgs.local.nixos-helper} sandbox-host-dns --ip ${pkgs.iproute2}/bin/ip --iptables ${pkgs.iptables}/bin/iptables --resolvectl ${pkgs.systemd}/bin/resolvectl --proxy-port 5354";
     };
+  };
 
   # Normal user account in sandbox without hardcoded UID
   users.users.visitor = {
