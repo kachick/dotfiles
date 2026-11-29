@@ -52,7 +52,7 @@ flowchart TD
 
     subgraph Runtime ["3. Podman Runtime (sandbox.bash / test.bash)"]
         local_img -->|"--local (default)"| podman_run["podman run --detach --rm (PID 1: systemd --system -> nix-daemon.socket)"]
-        ghcr_img -->|"--ghcr <TAG> / task ghcr"| podman_run
+        ghcr_img -->|"--ghcr <TAG> / task container:ghcr"| podman_run
 
         podman_run -->|"containers/test.bash"| smoke["Smoke Tests (podman exec --user=visitor): PATH (fd), no setlocale warnings, LANG=ja_JP.UTF-8, nix store info --store daemon"]
         podman_run -->|"containers/sandbox.bash"| shell["Login Shell (podman exec --user=visitor): /home/visitor/.nix-profile/bin/bash --login"]
@@ -68,17 +68,17 @@ flowchart TD
 nix run .#container-layered.passthru.updateScript
 
 # Build and stream-load into podman
-task build-container
+task container:build
 
 # Or build the compressed tarball and load with progress
 nix build .#container-layered
 pv result | podman load
 
 # Run smoke tests
-task test-container
+task container:test
 
 # Start an interactive login shell
-task sandbox
+task container:sandbox
 
 # Start with the current repo mounted read-only at /workspace/dotfiles
 ./containers/sandbox.bash --live

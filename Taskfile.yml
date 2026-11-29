@@ -5,11 +5,23 @@ version: '3'
 
 silent: false
 
+includes:
+  container:
+    taskfile: ./containers/Taskfile.yml
+    dir: .
+
 # Don't use negated glob patterns. They often make hashing much slower.
 tasks:
   default:
     deps:
       - help
+
+  tui:
+    desc: Pick and run a task or test interactively with fzf
+    deps:
+      - build-cmd
+    cmds:
+      - ./dist/dot-task tui
 
   apply:
     desc: Shorthand to rebuild NixOS or home-manager
@@ -118,41 +130,6 @@ tasks:
     desc: Open Terminal Multiplexer that configured to maintain this repository
     cmds:
       - zellij --layout ./config/zellij/layouts/dotfiles.kdl
-
-  sandbox:
-    desc: Run container
-    cmds:
-      - ./containers/sandbox.bash
-
-  ghcr:
-    # It looks like no paging and sorting API. So keep feawest than last 50 images
-    # Now it is cared in deployment workflow (container.yml) via reusable cleanup-ghcr workflow
-    desc: Run container with selecting the tag with fuzzy finder
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/dot-task ghcr
-
-  ghcr-*:
-    desc: Run container which is built and registered via GitHub Actions
-    vars:
-      TAG: '{{index .MATCH 0}}'
-    cmds:
-      - './containers/sandbox.bash --ghcr {{.TAG}}'
-
-  build-container:
-    aliases:
-      - load-container-layered
-    desc: Build and stream-load the layered container image into podman
-    cmds:
-      - './containers/build.bash'
-
-  test-container:
-    desc: Run container smoke tests against local or GHCR image
-    vars:
-      IMAGE: '{{.IMAGE | default "localhost/home:latest"}}'
-    cmds:
-      - './containers/test.bash {{.IMAGE}}'
 
   copy-installer-iso:
     desc: Build installer ISO locally, copy to MultiOS-USB, and delete ISO store path

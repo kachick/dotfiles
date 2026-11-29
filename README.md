@@ -20,7 +20,7 @@ Start a sandbox:
 microvm-sandbox
 
 # Pre-built container
-task ghcr
+task container:ghcr
 ```
 
 ## Bootstrapping

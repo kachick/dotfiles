@@ -84,7 +84,7 @@ type ghcrManifestCache struct {
 
 func runGHCR(args []string, e env) error {
 	if len(args) > 0 {
-		return errors.New("usage: task ghcr")
+		return errors.New("usage: task container:ghcr")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

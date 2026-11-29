@@ -1,0 +1,40 @@
+version: '3'
+
+tasks:
+  default:
+    desc: List container tasks
+    cmds:
+      - task --list-all --taskfile containers/Taskfile.yml
+
+  build:
+    desc: Build and stream-load the layered container image into podman
+    cmds:
+      - './containers/build.bash'
+
+  test:
+    desc: Run container smoke tests against local or GHCR image
+    vars:
+      IMAGE: '{{.IMAGE | default "localhost/home:latest"}}'
+    cmds:
+      - './containers/test.bash {{.IMAGE}}'
+
+  sandbox:
+    desc: Run container
+    cmds:
+      - './containers/sandbox.bash'
+
+  ghcr:
+    # It looks like no paging and sorting API. So keep feawest than last 50 images
+    # Now it is cared in deployment workflow (container.yml) via reusable cleanup-ghcr workflow
+    desc: Run container with selecting the tag with fuzzy finder
+    deps:
+      - ':build-cmd'
+    cmds:
+      - ./dist/dot-task ghcr
+
+  ghcr-*:
+    desc: Run container which is built and registered via GitHub Actions
+    vars:
+      TAG: '{{index .MATCH 0}}'
+    cmds:
+      - './containers/sandbox.bash --ghcr {{.TAG}}'
