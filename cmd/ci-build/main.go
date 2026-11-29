@@ -588,14 +588,21 @@ func fetchGHAOIDCToken(ctx context.Context, reqURL, reqToken, audience string) (
 func runPush(args []string) error {
 	fs := flag.NewFlagSet("push", flag.ContinueOnError)
 	fromDir := fs.String("from-dir", "", "Directory containing recorded output path files")
-	pinName := fs.String("pin", "", "Name of the pin to create for the pushed store path (single path only)")
+	storePath := fs.String("store-path", "", "Single store path or profile symlink to push")
+	pinName := fs.String("pin", "", "Name of the pin to create for the pushed store path")
+	pinFlakeAttr := fs.String("pin-flake-attr", "", "Flake attribute to evaluate and pin after pushing closures")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
+	rawPaths := fs.Args()
+	if *storePath != "" {
+		rawPaths = append(rawPaths, *storePath)
+	}
+
 	if *fromDir != "" {
-		if *pinName != "" {
-			return errors.New("--pin cannot be used with --from-dir")
+		if *pinName != "" && *pinFlakeAttr == "" {
+			return errors.New("--pin cannot be used with --from-dir without --pin-flake-attr")
 		}
 		paths, err := readRecordedOutPaths(*fromDir)
 		if err != nil {
@@ -603,50 +610,83 @@ func runPush(args []string) error {
 		}
 		if len(paths) == 0 {
 			fmt.Printf("No recorded output paths found in %s, skipping niks3 push\n", *fromDir)
-			return nil
+		} else if err := maybePushToNiks3("recorded-paths", true, paths); err != nil {
+			return err
 		}
-		return maybePushToNiks3("recorded-paths", true, paths)
-	}
+	} else if len(rawPaths) > 0 {
+		if *pinName != "" && *pinFlakeAttr == "" && len(rawPaths) > 1 {
+			return errors.New("--pin requires exactly one store path")
+		}
 
-	if fs.NArg() < 1 {
+		paths := make([]string, 0, len(rawPaths))
+		for _, rawPath := range rawPaths {
+			resolved, err := resolveStorePath(rawPath)
+			if err != nil {
+				return err
+			}
+			paths = append(paths, resolved)
+		}
+
+		if err := maybePushToNiks3("manual-push", true, paths); err != nil {
+			return err
+		}
+
+		if *pinName != "" && *pinFlakeAttr == "" {
+			if err := createPinFromEnv(*pinName, paths[0]); err != nil {
+				return err
+			}
+		}
+	} else if *pinFlakeAttr == "" {
 		return fmt.Errorf("at least one path or --from-dir is required")
 	}
 
-	rawPaths := fs.Args()
-	if *pinName != "" && len(rawPaths) > 1 {
-		return errors.New("--pin requires exactly one store path")
-	}
-
-	paths := make([]string, 0, len(rawPaths))
-	for _, rawPath := range rawPaths {
-		resolved, err := resolveStorePath(rawPath)
-		if err != nil {
-			return err
-		}
-		paths = append(paths, resolved)
-	}
-
-	if err := maybePushToNiks3("manual-push", true, paths); err != nil {
-		return err
-	}
-
-	if *pinName != "" {
-		serverURL := os.Getenv("NIKS3_SERVER_URL")
-		if serverURL == "" {
-			return errors.New("NIKS3_SERVER_URL not set")
-		}
-		token, err := getNiks3OIDCToken()
-		if err != nil {
-			return fmt.Errorf("getting OIDC token for pin: %w", err)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := createPin(ctx, serverURL, token, *pinName, paths[0]); err != nil {
-			return err
-		}
+	if *pinFlakeAttr != "" && *pinName != "" {
+		return pinEvaluatedFlakeAttr(*pinName, *pinFlakeAttr, evalFlakeAttrRaw, os.Stat, createPinFromEnv)
 	}
 
 	return nil
+}
+
+func evalFlakeAttrRaw(attr string) (string, error) {
+	out, err := exec.Command("nix", "eval", "--raw", attr).Output()
+	if err != nil {
+		return "", fmt.Errorf("evaluating flake attribute %s: %w", attr, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func createPinFromEnv(pinName, storePath string) error {
+	serverURL := os.Getenv("NIKS3_SERVER_URL")
+	if serverURL == "" {
+		return errors.New("NIKS3_SERVER_URL not set")
+	}
+	token, err := getNiks3OIDCToken()
+	if err != nil {
+		return fmt.Errorf("getting OIDC token for pin: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return createPin(ctx, serverURL, token, pinName, storePath)
+}
+
+func pinEvaluatedFlakeAttr(
+	pinName, flakeAttr string,
+	evalAttr func(string) (string, error),
+	stat func(string) (os.FileInfo, error),
+	pinFn func(name, path string) error,
+) error {
+	targetPath, err := evalAttr(flakeAttr)
+	if err != nil {
+		return err
+	}
+	if _, err := stat(targetPath); err != nil {
+		if os.IsNotExist(err) {
+			fmt.Printf("Skipping pin %q: target path %q is not built in local store\n", pinName, targetPath)
+			return nil
+		}
+		return fmt.Errorf("checking pin target %s: %w", targetPath, err)
+	}
+	return pinFn(pinName, targetPath)
 }
 
 func runPin(args []string) error {

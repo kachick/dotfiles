@@ -51,21 +51,9 @@ runs:
         STORE_PATH: ${{ inputs.store-path }}
         PIN_NAME: ${{ inputs.pin-name }}
         PIN_FLAKE_ATTR: ${{ inputs.pin-flake-attr }}
-      run: |
-        if [ -n "$FROM_DIR" ]; then
-          go run ./cmd/ci-build push --from-dir "$FROM_DIR"
-        elif [ -n "$STORE_PATH" ]; then
-          if [ -n "$PIN_NAME" ]; then
-            go run ./cmd/ci-build push --pin "$PIN_NAME" "$STORE_PATH"
-          else
-            go run ./cmd/ci-build push "$STORE_PATH"
-          fi
-        fi
-        if [ -n "$PIN_FLAKE_ATTR" ] && [ -n "$PIN_NAME" ]; then
-          target_path=$(nix eval --raw "$PIN_FLAKE_ATTR")
-          if [ -e "$target_path" ]; then
-            go run ./cmd/ci-build pin "$PIN_NAME" "$target_path"
-          else
-            echo "Skipping pin '$PIN_NAME': target path '$target_path' is not built in local store"
-          fi
-        fi
+      run: >-
+        go run ./cmd/ci-build push
+        --from-dir "$FROM_DIR"
+        --store-path "$STORE_PATH"
+        --pin "$PIN_NAME"
+        --pin-flake-attr "$PIN_FLAKE_ATTR"
