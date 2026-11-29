@@ -26,7 +26,7 @@ func allGitXSubcommands() []gitXSubcommand {
 	return []gitXSubcommand{
 		{
 			name:        "menu",
-			description: "Unified interactive fzf/gum launcher for worktrees, branches, logs, tags, and repos",
+			description: "Unified interactive fzf/gum launcher for worktrees, branches, logs, tags, PRs, and repos",
 			newFlags: func(stderr io.Writer) *flag.FlagSet {
 				fs, _ := newMenuFlagSet(stderr)
 				return fs

@@ -131,7 +131,7 @@ func TestCompleteArgsMatchesCommandDefinitions(t *testing.T) {
 				name:          "menu --mode values",
 				args:          []string{"menu", "--mode", ""},
 				wantDirective: completionDirectiveNone,
-				wantAll:       []string{"worktrees", "branches", "commits", "tags", "repos"},
+				wantAll:       []string{"worktrees", "branches", "commits", "tags", "prs", "repos"},
 			},
 			{
 				name:          "menu --mode= prefix",
@@ -304,7 +304,7 @@ func TestBashCompletionBehavior(t *testing.T) {
 			name:    "menu --mode values",
 			words:   `("` + binPath + `" "menu" "--mode" "")`,
 			cword:   3,
-			wantAll: []string{"worktrees", "branches", "commits", "tags", "repos"},
+			wantAll: []string{"worktrees", "branches", "commits", "tags", "prs", "repos"},
 		},
 		{
 			name:    "menu --mode= prefix values",

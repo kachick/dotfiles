@@ -115,12 +115,51 @@ func newWTPRFlagSet(stderr io.Writer) (*flag.FlagSet, *string, *bool) {
 	trust := fs.Bool("trust", false, "run direnv allow if .envrc exists in the target worktree")
 
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: git x wt pr [--repo <OWNER/REPO>] [--trust] <number|url|branch>\n\n")
+		fmt.Fprintf(stderr, "Usage: git x wt pr [--repo <OWNER/REPO>] [--trust] <number|OWNER/REPO#number|url|branch>\n\n")
 		fmt.Fprintf(stderr, "Check out a GitHub pull request into a flat worktree without switching the current worktree.\n")
 		fmt.Fprintf(stderr, "Falls back to `gh pr checkout` in non-clean-bare repositories.\n\n")
 		fs.PrintDefaults()
 	}
 	return fs, repo, trust
+}
+
+func isHTTPURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parsePRSpec(rawRef, explicitRepo string) (prRef, repo string, err error) {
+	trimmed := strings.TrimSpace(rawRef)
+	repo = strings.TrimSpace(explicitRepo)
+
+	if isHTTPURL(trimmed) {
+		// Let gh resolve the repository from the URL directly instead of duplicating --repo.
+		return trimmed, "", nil
+	}
+
+	if left, right, found := strings.Cut(trimmed, "#"); found && left != "" && isAllDigits(right) {
+		owner, name, ok := strings.Cut(left, "/")
+		if ok && owner != "" && name != "" && !strings.Contains(name, "/") && !strings.ContainsAny(left, " \t:") {
+			return right, owner + "/" + name, nil
+		}
+	}
+
+	prRef = strings.TrimPrefix(trimmed, "#")
+	if prRef == "" || strings.HasPrefix(prRef, "-") {
+		return "", "", fmt.Errorf("invalid pull request reference: %q", rawRef)
+	}
+	return prRef, repo, nil
 }
 
 func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stderr io.Writer) error {
@@ -135,9 +174,9 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		return fmt.Errorf("expected 1 pull request argument, got %d", len(remaining))
 	}
 
-	prRef := strings.TrimPrefix(strings.TrimSpace(remaining[0]), "#")
-	if prRef == "" || strings.HasPrefix(prRef, "-") {
-		return fmt.Errorf("invalid pull request reference: %q", remaining[0])
+	prRef, targetRepo, err := parsePRSpec(remaining[0], *repo)
+	if err != nil {
+		return err
 	}
 
 	ctx, err := gitcmd.DetectRepoContext(workDir, stderr, stderr)
@@ -147,10 +186,10 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 
 	// Non-clean-bare repositories do not use flat worktrees; delegate directly to `gh pr checkout`.
 	if !ctx.IsBare || filepath.Base(ctx.CommonDir) != ".git" {
-		return deps.checkoutPR(workDir, prRef, *repo, "", stderr)
+		return deps.checkoutPR(workDir, prRef, targetRepo, "", stderr)
 	}
 
-	prInfo, err := deps.viewPR(workDir, prRef, *repo, stderr)
+	prInfo, err := deps.viewPR(workDir, prRef, targetRepo, stderr)
 	if err != nil {
 		return err
 	}
@@ -180,7 +219,7 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		if gitcmd.IsCleanBareDefaultWorktree(ctx, defaultBranch, wt.Path) {
 			return fmt.Errorf("branch %q is currently checked out in default worktree %s; run `wt promote` first", localBranch, wt.Path)
 		}
-		if err := deps.checkoutPR(wt.Path, prRef, *repo, explicitBranch, stderr); err != nil {
+		if err := deps.checkoutPR(wt.Path, prRef, targetRepo, explicitBranch, stderr); err != nil {
 			return err
 		}
 		if err := maybeAllowDirenv(wt.Path, existing, *trust, nil, stderr); err != nil {
@@ -209,7 +248,7 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 		return err
 	}
 
-	if err := deps.checkoutPR(targetDir, prRef, *repo, explicitBranch, stderr); err != nil {
+	if err := deps.checkoutPR(targetDir, prRef, targetRepo, explicitBranch, stderr); err != nil {
 		_ = r.Stream("worktree", "remove", "--force", targetDir)
 		return err
 	}

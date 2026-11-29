@@ -24,6 +24,7 @@ const (
 	menuModeBranches  menuMode = "branches"
 	menuModeCommits   menuMode = "commits"
 	menuModeTags      menuMode = "tags"
+	menuModePRs       menuMode = "prs"
 	menuModeRepos     menuMode = "repos"
 )
 
@@ -33,13 +34,14 @@ func menuModeNames() []string {
 		string(menuModeBranches),
 		string(menuModeCommits),
 		string(menuModeTags),
+		string(menuModePRs),
 		string(menuModeRepos),
 	}
 }
 
 const (
-	menuSwitchKeys = "ctrl-w,ctrl-b,ctrl-l,ctrl-t,ctrl-r"
-	menuNavHeader  = "^W: worktrees | ^B: branches | ^L: commits | ^T: tags | ^R: repos"
+	menuSwitchKeys = "ctrl-w,ctrl-b,ctrl-l,ctrl-t,ctrl-p,ctrl-r"
+	menuNavHeader  = "^W: worktrees | ^B: branches | ^L: commits | ^T: tags | ^P: prs | ^R: repos"
 
 	menuActionRefresh            = "Refresh default branch (git x refresh)"
 	menuActionDeleteMerged       = "Delete merged branches (git x delete-merged-branches)"
@@ -59,9 +61,10 @@ const (
 )
 
 type menuStepResult struct {
-	nextMode  menuMode
-	commitDir string
-	done      bool
+	nextMode     menuMode
+	commitDir    string
+	togglePRRepo bool
+	done         bool
 }
 
 type menuBranchEntry struct {
@@ -93,8 +96,11 @@ type menuInteractiveUI struct {
 	runRefresh       func(workDir string, stderr io.Writer) error
 	runDeleteMerged  func(pr bool, workDir string, stderr io.Writer) error
 	runWTPR          func(spec, workDir string, stdout, stderr io.Writer) error
+	runWTPRInRepo    func(spec, repo, workDir string, stdout, stderr io.Writer) error
 	runWTPromote     func(workDir string, stdout, stderr io.Writer) error
 	runRepoClone     func(spec string, stdout, stderr io.Writer) error
+	listPRs          func(workDir, repo string, stderr io.Writer) ([]byte, error)
+	browsePR         func(workDir, repo, prRef string, stderr io.Writer) error
 	showRevDetail    func(workDir, rev string, stderr io.Writer) error
 	browseRev        func(workDir, rev string, stderr io.Writer) error
 	revertRev        func(workDir, rev string, stderr io.Writer) error
@@ -150,6 +156,20 @@ func (ui menuInteractiveUI) withDefaults() menuInteractiveUI {
 			return wtRunPRWithDeps([]string{spec}, workDir, wtPRDeps{}, stdout, stderr)
 		}
 	}
+	if ui.runWTPRInRepo == nil {
+		ui.runWTPRInRepo = func(spec, repo, workDir string, stdout, stderr io.Writer) error {
+			if repo == "" {
+				return ui.runWTPR(spec, workDir, stdout, stderr)
+			}
+			return wtRunPRWithDeps([]string{"--repo", repo, spec}, workDir, wtPRDeps{}, stdout, stderr)
+		}
+	}
+	if ui.listPRs == nil {
+		ui.listPRs = runGHPRList
+	}
+	if ui.browsePR == nil {
+		ui.browsePR = openGHPRInBrowser
+	}
 	if ui.runWTPromote == nil {
 		ui.runWTPromote = func(workDir string, stdout, stderr io.Writer) error {
 			return wtRunPromote(nil, workDir, stdout, stderr)
@@ -196,10 +216,12 @@ func parseMenuMode(raw string) (menuMode, error) {
 		return menuModeCommits, nil
 	case "tag", "tags":
 		return menuModeTags, nil
+	case "pr", "prs", "pull-requests":
+		return menuModePRs, nil
 	case "repo", "repos", "repositories":
 		return menuModeRepos, nil
 	default:
-		return "", fmt.Errorf("unknown menu mode %q (expected worktrees, branches, commits, tags, or repos)", raw)
+		return "", fmt.Errorf("unknown menu mode %q (expected worktrees, branches, commits, tags, prs, or repos)", raw)
 	}
 }
 
@@ -213,6 +235,8 @@ func modeFromSwitchKey(key string) (menuMode, bool) {
 		return menuModeCommits, true
 	case "ctrl-t":
 		return menuModeTags, true
+	case "ctrl-p":
+		return menuModePRs, true
 	case "ctrl-r":
 		return menuModeRepos, true
 	default:
@@ -756,7 +780,7 @@ func handleMenuWorktreesStep(
 		case menuActionWTCommits:
 			return menuStepResult{nextMode: menuModeCommits, commitDir: wt.Path}, nil
 		case menuActionWTPR:
-			spec, err := ui.inputText("PR number, URL, or branch: ", "123", stderr)
+			spec, err := ui.inputText("PR number, OWNER/REPO#number, URL, or branch: ", "123 or URL", stderr)
 			if err != nil {
 				if errors.Is(err, gitcmd.ErrSelectionCanceled) {
 					return menuStepResult{done: true}, nil
@@ -1134,16 +1158,16 @@ func resolveAutoMenuMode(workDir string, hasRepo bool, stderr io.Writer) menuMod
 }
 
 func printMenuUsage(w io.Writer) {
-	fmt.Fprintf(w, "Usage: git x menu [--mode <worktrees|branches|commits|tags|repos>] [<query>]\n\n")
-	fmt.Fprintf(w, "Unified interactive fzf/gum launcher for worktrees, branches, commits, tags, and repositories.\n")
-	fmt.Fprintf(w, "Switch views inside fzf with Ctrl-W (worktrees), Ctrl-B (branches), Ctrl-L (commits), Ctrl-T (tags), or Ctrl-R (repos).\n")
+	fmt.Fprintf(w, "Usage: git x menu [--mode <worktrees|branches|commits|tags|prs|repos>] [<query>]\n\n")
+	fmt.Fprintf(w, "Unified interactive fzf/gum launcher for worktrees, branches, commits, tags, pull requests, and repositories.\n")
+	fmt.Fprintf(w, "Switch views inside fzf with Ctrl-W (worktrees), Ctrl-B (branches), Ctrl-L (commits), Ctrl-T (tags), Ctrl-P (prs), or Ctrl-R (repos).\n")
 	fmt.Fprintf(w, "Press Ctrl-X for context and maintenance actions (clone, PR checkout, promote, refresh, delete-merged-branches).\n")
 }
 
 func newMenuFlagSet(stderr io.Writer) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet("git-x menu", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	modeFlag := fs.String("mode", "", "initial view: worktrees, branches, commits, tags, or repos")
+	modeFlag := fs.String("mode", "", "initial view: worktrees, branches, commits, tags, prs, or repos")
 	fs.Usage = func() {
 		printMenuUsage(stderr)
 	}
@@ -1163,6 +1187,11 @@ func runMenuWithUI(args []string, workDir string, ui menuInteractiveUI, stdout, 
 				return nil
 			}
 			return renderTagPreview(workDir, args[1], stdout, stderr)
+		case "_preview-pr":
+			if len(args) < 4 {
+				return nil
+			}
+			return renderPRPreview(args[1], args[2], args[3], stdout, stderr)
 		case "_preview-commit":
 			if len(args) < 4 {
 				return nil
@@ -1209,6 +1238,7 @@ func runMenuWithUI(args []string, workDir string, ui menuInteractiveUI, stdout, 
 	}
 
 	commitDir := ""
+	prUseUpstream := false
 	for {
 		var (
 			res     menuStepResult
@@ -1223,6 +1253,8 @@ func runMenuWithUI(args []string, workDir string, ui menuInteractiveUI, stdout, 
 			res, stepErr = handleMenuCommitsStep(selfExe, query, workDir, commitDir, hasRepo, ctx, ui, stderr)
 		case menuModeTags:
 			res, stepErr = handleMenuTagsStep(selfExe, query, workDir, hasRepo, ctx, ui, stderr)
+		case menuModePRs:
+			res, stepErr = handleMenuPRsStep(selfExe, query, workDir, hasRepo, ctx, prUseUpstream, ui, stdout, stderr)
 		case menuModeRepos:
 			res, stepErr = handleMenuReposStep(query, workDir, hasRepo, ui, stdout, stderr)
 		default:
@@ -1237,6 +1269,9 @@ func runMenuWithUI(args []string, workDir string, ui menuInteractiveUI, stdout, 
 		// Clear initial query when switching views via keybindings so the new view starts unfiltered.
 		query = ""
 		mode = res.nextMode
+		if res.togglePRRepo {
+			prUseUpstream = !prUseUpstream
+		}
 		if mode == menuModeCommits {
 			commitDir = res.commitDir
 		} else {

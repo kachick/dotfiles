@@ -321,4 +321,54 @@ func TestRunWT_PR(t *testing.T) {
 			t.Errorf("expected empty stdout on fallback, got %q", stdout.String())
 		}
 	})
+
+	t.Run("parses OWNER/REPO#number and PR URL specs", func(t *testing.T) {
+		tests := []struct {
+			raw          string
+			explicitRepo string
+			wantRef      string
+			wantRepo     string
+			wantErr      bool
+		}{
+			{
+				raw:          "NixOS/nixpkgs#571550",
+				explicitRepo: "kachick/nixpkgs",
+				wantRef:      "571550",
+				wantRepo:     "NixOS/nixpkgs",
+			},
+			{
+				raw:          "https://github.com/NixOS/nixpkgs/pull/571550",
+				explicitRepo: "kachick/nixpkgs",
+				wantRef:      "https://github.com/NixOS/nixpkgs/pull/571550",
+				wantRepo:     "",
+			},
+			{
+				raw:          "#42",
+				explicitRepo: "owner/repo",
+				wantRef:      "42",
+				wantRepo:     "owner/repo",
+			},
+			{
+				raw:     "-bad",
+				wantErr: true,
+			},
+		}
+
+		for _, tc := range tests {
+			gotRef, gotRepo, err := parsePRSpec(tc.raw, tc.explicitRepo)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("parsePRSpec(%q, %q) expected error, got (%q, %q)", tc.raw, tc.explicitRepo, gotRef, gotRepo)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("parsePRSpec(%q, %q) unexpected error: %v", tc.raw, tc.explicitRepo, err)
+				continue
+			}
+			if gotRef != tc.wantRef || gotRepo != tc.wantRepo {
+				t.Errorf("parsePRSpec(%q, %q) = (%q, %q), want (%q, %q)", tc.raw, tc.explicitRepo, gotRef, gotRepo, tc.wantRef, tc.wantRepo)
+			}
+		}
+	})
 }

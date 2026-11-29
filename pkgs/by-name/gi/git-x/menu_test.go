@@ -451,4 +451,99 @@ func TestRunMenu_ModeSwitchingAndActions(t *testing.T) {
 			t.Errorf("fzf branch filter output = %q, want [remote-preview origin/feat/remote-preview]", lines)
 		}
 	})
+
+	t.Run("prs mode defaults to origin, toggles to upstream with alt-r, and checks out PR worktree", func(t *testing.T) {
+		isolateEnv(t)
+		_, defaultWT := setupCleanBareRepo(t, "main", nil, "")
+		runGit(t, defaultWT, "remote", "set-url", "origin", "https://github.com/kachick/nixpkgs.git")
+		runGit(t, defaultWT, "remote", "add", "upstream", "https://github.com/NixOS/nixpkgs.git")
+
+		var listedRepos []string
+		var checkedOutSpec, checkedOutRepo string
+		ui := menuInteractiveUI{
+			listPRs: func(_, repo string, _ io.Writer) ([]byte, error) {
+				listedRepos = append(listedRepos, repo)
+				return []byte("\nShowing 1 of 1 open pull request in " + repo + "\n\nID\tTITLE\n#571550\tUpdate foo\n"), nil
+			},
+			selectMenuItem: func(mode menuMode, fzfArgs []string, _ io.Reader, _ io.Writer) (selectChoice, error) {
+				if mode != menuModePRs {
+					t.Fatalf("unexpected mode %q", mode)
+				}
+				if len(listedRepos) == 1 {
+					if !slices.Contains(fzfArgs, "--header-lines=4") {
+						t.Errorf("expected --header-lines=4 in fzfArgs: %v", fzfArgs)
+					}
+					return selectChoice{Key: "alt-r"}, nil
+				}
+				return selectChoice{Key: "", Path: "#571550"}, nil
+			},
+			runWTPRInRepo: func(spec, repo, _ string, stdout, _ io.Writer) error {
+				checkedOutSpec = spec
+				checkedOutRepo = repo
+				_, _ = io.WriteString(stdout, "/tmp/wt-571550\n")
+				return nil
+			},
+		}
+
+		var stdout, stderr bytes.Buffer
+		if err := runMenuWithUI([]string{"--mode", "prs"}, defaultWT, ui, &stdout, &stderr); err != nil {
+			t.Fatalf("prs mode failed: %v, stderr: %s", err, stderr.String())
+		}
+
+		wantListed := []string{"kachick/nixpkgs", "NixOS/nixpkgs"}
+		if !slices.Equal(listedRepos, wantListed) {
+			t.Errorf("listedRepos = %v, want %v", listedRepos, wantListed)
+		}
+		if checkedOutSpec != "571550" || checkedOutRepo != "NixOS/nixpkgs" {
+			t.Errorf("checkout = (%q, %q), want (571550, NixOS/nixpkgs)", checkedOutSpec, checkedOutRepo)
+		}
+		if got := strings.TrimSpace(stdout.String()); got != "/tmp/wt-571550" {
+			t.Errorf("stdout = %q, want /tmp/wt-571550", got)
+		}
+	})
+
+	t.Run("prs ctrl-x manual checkout passes URL or spec through to wt pr", func(t *testing.T) {
+		isolateEnv(t)
+		_, defaultWT := setupCleanBareRepo(t, "main", nil, "")
+		runGit(t, defaultWT, "remote", "set-url", "origin", "https://github.com/kachick/nixpkgs.git")
+
+		var gotSpec, gotRepo string
+		ui := menuInteractiveUI{
+			listPRs: func(_, _ string, _ io.Writer) ([]byte, error) {
+				return nil, nil
+			},
+			selectMenuItem: func(mode menuMode, _ []string, _ io.Reader, _ io.Writer) (selectChoice, error) {
+				if mode != menuModePRs {
+					t.Fatalf("unexpected mode %q", mode)
+				}
+				return selectChoice{Key: "ctrl-x"}, nil
+			},
+			chooseAction: func(_ string, options []string, _ io.Writer) (string, error) {
+				if !slices.Contains(options, menuActionPRCheckoutManual) {
+					t.Fatalf("missing manual PR checkout action in %v", options)
+				}
+				return menuActionPRCheckoutManual, nil
+			},
+			inputText: func(_, _ string, _ io.Writer) (string, error) {
+				return "https://github.com/NixOS/nixpkgs/pull/571550", nil
+			},
+			runWTPRInRepo: func(spec, repo, _ string, stdout, _ io.Writer) error {
+				gotSpec = spec
+				gotRepo = repo
+				_, _ = io.WriteString(stdout, "/tmp/wt-nixpkgs\n")
+				return nil
+			},
+		}
+
+		var stdout, stderr bytes.Buffer
+		if err := runMenuWithUI([]string{"--mode", "prs"}, defaultWT, ui, &stdout, &stderr); err != nil {
+			t.Fatalf("prs manual checkout failed: %v, stderr: %s", err, stderr.String())
+		}
+		if gotSpec != "https://github.com/NixOS/nixpkgs/pull/571550" || gotRepo != "kachick/nixpkgs" {
+			t.Errorf("manual checkout = (%q, %q)", gotSpec, gotRepo)
+		}
+		if got := strings.TrimSpace(stdout.String()); got != "/tmp/wt-nixpkgs" {
+			t.Errorf("stdout = %q, want /tmp/wt-nixpkgs", got)
+		}
+	})
 }

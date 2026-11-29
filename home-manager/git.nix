@@ -251,7 +251,6 @@ in
 
     extensions = with pkgs.local; [
       gh-actions-lock
-      gh-prs
     ];
   };
 }

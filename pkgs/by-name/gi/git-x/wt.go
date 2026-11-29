@@ -842,7 +842,7 @@ func allWTSubcommands() []wtSubcommand {
 		},
 		{
 			name:        "pr",
-			usage:       "pr [--repo <OWNER/REPO>] [--trust] <number|url|branch>",
+			usage:       "pr [--repo <OWNER/REPO>] [--trust] <number|OWNER/REPO#number|url|branch>",
 			description: "Check out a GitHub PR into a flat worktree",
 			newFlags: func(stderr io.Writer) *flag.FlagSet {
 				fs, _, _ := newWTPRFlagSet(stderr)
