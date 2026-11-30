@@ -74,14 +74,22 @@
     {
       self,
       nixpkgs,
-      home-manager,
       kanata-tray,
       ghadiag,
       iets,
       ...
-    }@inputs:
+    }@upstreamInputs:
     let
       inherit (self) outputs;
+
+      # Temporary patch for the home-manager 26.11 vs nixpkgs 27.05 mismatch
+      home-manager = import ./home-manager/patched.nix {
+        inherit nixpkgs;
+        home-manager = upstreamInputs.home-manager;
+      };
+      inputs = upstreamInputs // {
+        inherit home-manager;
+      };
 
       overlays = import ./overlays {
         inherit
