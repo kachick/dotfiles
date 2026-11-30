@@ -12,8 +12,8 @@
 }:
 
 let
-  version = "1.5.20";
-  buildId = "6722198040346624";
+  version = "1.5.21";
+  buildId = "5042421164277760";
   wholeVersion = "${version}-${buildId}";
 
   throwSystem = throw "Unsupported system: ${stdenvNoCC.hostPlatform.system}";
@@ -21,15 +21,15 @@ let
   sourceData = {
     x86_64-linux = fetchurl {
       url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/${wholeVersion}/linux-x64/cli_linux_x64.tar.gz";
-      hash = "sha256-einVWf7YlkcahG4GcCPu6E5L7WBlTx3QyeAPcGcVZes=";
+      hash = "sha256-vYNU7acOxEdAa93pu8NhiKdnbAYn/kzZnCZvQ80gf9I=";
     };
     aarch64-linux = fetchurl {
       url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/${wholeVersion}/linux-arm/cli_linux_arm64.tar.gz";
-      hash = "sha256-VhaUcVZX/40+eQ/XI94KXovmJOlfi4OfFxy6/fM0q5s=";
+      hash = "sha256-3rHXZloG4N+sEFfqriu2qlX/4bqxvtqG/8k5WKoszCQ=";
     };
     aarch64-darwin = fetchurl {
       url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/${wholeVersion}/darwin-arm/cli_mac_arm64.tar.gz";
-      hash = "sha256-NhsmsUJYkAIuU9OMitV0T+dp6th8weyBxyLyyNHufS4=";
+      hash = "sha256-MBQ+0Ru/Q9wKMK92JFaVqj+FCQw4vYd3UL36WCeq56g=";
     };
   };
 
