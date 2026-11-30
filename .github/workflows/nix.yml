@@ -356,6 +356,9 @@ jobs:
           go-version-file: 'go.mod'
           cache: true
       - uses: $/.github/actions/setup-nix
+        with:
+          # No downstream job reads this, but PR reruns after a failure should not rebuild the heavy NixOS layer
+          hestia-read-only: 'false'
       - name: Warm up
         id: warmup
         run: go run ./cmd/ci-build warmup nixos
