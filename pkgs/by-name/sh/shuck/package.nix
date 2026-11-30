@@ -11,7 +11,7 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "shuck";
-  version = "0.2.11";
+  version = "0.2.12";
 
   __structuredAttrs = true;
 
@@ -19,10 +19,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
     owner = "ewhauser";
     repo = "shuck";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-6nHcnmosQgT3d+9Vuk4cjuz2EhaUaanmCrY471/UyEA=";
+    hash = "sha256-FV6uOkMBL4CQ8EttmhhwMrdpXKLo5IBAXShdephsZvg=";
   };
 
-  cargoHash = "sha256-y+Mbjz+s1eXBDjPvTUFmAAG9BD/Roliu9FZvs9uYTlc=";
+  cargoHash = "sha256-lmuYjXZL04Y/0tJKzS9x53x4UgYoIaR0xpzXu5PgNPo=";
 
   cargoBuildFlags = [
     "--package"
