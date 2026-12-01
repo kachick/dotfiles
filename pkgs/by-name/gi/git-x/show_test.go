@@ -211,7 +211,7 @@ func TestInjectTranslationLayout(t *testing.T) {
 		if idxSep == -1 || idxDiff == -1 || idxSep > idxDiff {
 			t.Errorf("expected side-by-side block above diff, got:\n%s", got)
 		}
-		// Verify left column alignment across rows (120 cols -> sepWidth 3 -> leftWidth 58).
+		// Verify left column alignment across rows (120 cols -> leftMargin 2, sepWidth 3 -> leftWidth 57, before sep = 59).
 		for line := range strings.SplitSeq(got, "\n") {
 			if !strings.Contains(line, "│") {
 				continue
@@ -222,8 +222,8 @@ func TestInjectTranslationLayout(t *testing.T) {
 				t.Errorf("missing padded separator in line %q", clean)
 				continue
 			}
-			if w := displayWidth(before); w != 58 {
-				t.Errorf("left column display width = %d, want 58 in line %q", w, clean)
+			if w := displayWidth(before); w != 59 {
+				t.Errorf("left column display width = %d, want 59 in line %q", w, clean)
 			}
 		}
 	})
@@ -440,5 +440,37 @@ func TestInjectSideBySideTranslation_ParagraphAndListAlignment(t *testing.T) {
 	fallback := injectSideBySideTranslation(gitShow, "翻訳待機中 (PLaMo-3)...", 120)
 	if !strings.Contains(fallback, "翻訳待機中 (PLaMo-3)...") || !strings.Contains(fallback, "Second bullet item.") {
 		t.Errorf("fallback layout lost content:\n%s", fallback)
+	}
+}
+
+func TestInjectSideBySideTranslation_IndentsMessageLinesForDiffParsers(t *testing.T) {
+	gitShow := strings.Join([]string{
+		"commit 534beff12328cc0b7a241bbe32cc9b070ac59a02",
+		"Author: Test <test@example.com>",
+		"Date:   2026-12-01 19:50:46 +0900",
+		"",
+		"    Unwrap commit lines",
+		"",
+		"    Join wrapped English prose before sending",
+		"    commit messages to PLaMo-3.",
+		"    --- divider line",
+		"    @@ not a hunk",
+	}, "\n")
+	jaText := strings.Join([]string{
+		"行折り返しを解除",
+		"",
+		"翻訳テキスト。",
+	}, "\n")
+
+	got := injectSideBySideTranslation(gitShow, jaText, 120)
+
+	for line := range strings.SplitSeq(got, "\n") {
+		if !strings.Contains(line, "│") {
+			continue
+		}
+		clean := ansiRegex.ReplaceAllString(line, "")
+		if !strings.HasPrefix(clean, "  ") {
+			t.Errorf("side-by-side message row must stay indented to avoid diff/header misdetection by riff and bat, got: %q", clean)
+		}
 	}
 }

@@ -615,8 +615,13 @@ func injectSideBySideTranslation(gitShowOutput, translationText string, columns 
 		origLines[i] = strings.TrimPrefix(clean, "    ")
 	}
 
-	const sepWidth = 3 // " │ "
-	usable := columns - sepWidth
+	// Keep a leading indent on message rows so riff and bat do not treat
+	// words like "commit " or "--- " as git commit or diff headers.
+	const (
+		leftMargin = "  "
+		sepWidth   = 3 // " │ "
+	)
+	usable := columns - len(leftMargin) - sepWidth
 	leftWidth := usable / 2
 	rightWidth := usable - leftWidth
 
@@ -639,6 +644,7 @@ func injectSideBySideTranslation(gitShowOutput, translationText string, columns 
 		}
 		pad := max(leftWidth-displayWidth(left), 0)
 		var row strings.Builder
+		row.WriteString(leftMargin)
 		row.WriteString(left)
 		row.WriteString(strings.Repeat(" ", pad))
 		row.WriteString(sep)
