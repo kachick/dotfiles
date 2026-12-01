@@ -40,18 +40,18 @@
     "**/*-lock.json"
   ],
   "plugins": [
-    "npm:@dprint/typescript@0.96.1",
-    "npm:@dprint/json@0.25.2",
-    "npm:@dprint/markdown@0.28.0",
-    "npm:@dprint/toml@0.9.0",
-    "npm:@dprint/dockerfile@0.7.0",
-    "npm:@dprint/ruff@0.11.2",
-    "npm:dprint-plugin-markup@0.27.6",
+    "npm:@dprint/typescript@0.101.0",
+    "npm:@dprint/json@0.26.0",
+    "npm:@dprint/markdown@0.29.0",
+    "npm:@dprint/toml@0.10.0",
+    "npm:@dprint/dockerfile@0.8.0",
+    "npm:@dprint/ruff@0.12.3",
+    "npm:dprint-plugin-markup@0.28.0",
     "npm:dprint-plugin-yaml@0.6.0",
-    "npm:@dprint/nix@0.1.2",
-    "npm:@dprint/shuck@0.2.2",
-    "npm:@dprint/typstyle@0.5.3",
-    "npm:@dprint/kdl@0.4.3",
+    "npm:@dprint/nix@0.2.0",
+    "npm:@dprint/shuck@0.2.7",
+    "npm:@dprint/typstyle@0.6.1",
+    "npm:@dprint/kdl@0.5.0",
     "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20"
   ]
 }
