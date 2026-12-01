@@ -7,13 +7,8 @@
         "flakes"
       ];
 
-      # `trusted-users = root` by default on NixOS 26.05
-      # Setting another helps us to use binary cache substituters in flake.nix
-      # Only using `--accept-flake-config` is not enough
-      trusted-users = [
-        "root"
-        "@wheel"
-      ];
+      # Keep NixOS default `trusted-users = [ "root" ]` because trusted users can bypass sudo
+      # and get root via nix-daemon. Register needed binary caches below instead.
 
       # Enabled by default on https://github.com/DeterminateSystems/nix-installer/releases/tag/v3.8.5
       # Therefore enable also on NixOS to keep consistency against other Linux distros

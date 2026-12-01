@@ -10,7 +10,7 @@ in
 {
   users.users.${username} = mkUser {
     extraGroups = [
-      "wheel" # Required by sudo and Nix trusted-users
+      "wheel" # Required by sudo
       "libvirtd" # GUI VM management
       "wireshark"
     ];
