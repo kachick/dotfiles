@@ -252,6 +252,26 @@ func TestRunMenu_ModeSwitchingAndActions(t *testing.T) {
 			t.Errorf("promoteCalled=%v stdout=%q", promoteCalled, stdout.String())
 		}
 
+		// Commits ctrl-x -> commit from shell history returns shell control token.
+		var sawCommitFromHistory bool
+		commitHistUI := menuInteractiveUI{
+			selectMenuItem: func(_ menuMode, _ []string, _ io.Reader, _ io.Writer) (selectChoice, error) {
+				return selectChoice{Key: "ctrl-x", Path: "HEAD"}, nil
+			},
+			chooseAction: func(_ string, options []string, _ io.Writer) (string, error) {
+				sawCommitFromHistory = slices.Contains(options, menuActionCommitFromHistory)
+				return menuActionCommitFromHistory, nil
+			},
+		}
+		stdout.Reset()
+		stderr.Reset()
+		if err := runMenuWithUI([]string{"--mode", "commits"}, defaultWT, commitHistUI, &stdout, &stderr); err != nil {
+			t.Fatalf("commits ctrl-x commit-from-history failed: %v, stderr: %s", err, stderr.String())
+		}
+		if !sawCommitFromHistory || strings.TrimSpace(stdout.String()) != menuShellActionCommitFromHistory {
+			t.Errorf("sawCommitFromHistory=%v stdout=%q", sawCommitFromHistory, stdout.String())
+		}
+
 		// Repos ctrl-a -> clone via git x get.
 		var clonedSpec string
 		cloneUI := menuInteractiveUI{

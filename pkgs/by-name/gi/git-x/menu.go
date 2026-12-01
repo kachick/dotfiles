@@ -54,10 +54,14 @@ const (
 	menuActionCommitDetail       = "Show commit details"
 	menuActionCommitBrowse       = "Open in browser (gh browse)"
 	menuActionCommitRevert       = "Revert commit (git revert)"
+	menuActionCommitFromHistory  = "Commit from shell history (git x commit-from-history)"
 	menuActionTagShow            = "Show tag commit details"
 	menuActionTagBrowse          = "Open in browser (gh browse)"
 	menuActionRepoSwitch         = "Switch to repository (cd)"
 	menuActionRepoClone          = "Clone repository (git x get)"
+
+	// Control token printed to stdout so the parent shell wrapper (gx) runs fc lazily.
+	menuShellActionCommitFromHistory = ":commit-from-history"
 )
 
 type menuStepResult struct {
@@ -881,7 +885,7 @@ func handleMenuCommitsStep(
 	hasRepo bool,
 	ctx gitcmd.RepoContext,
 	ui menuInteractiveUI,
-	stderr io.Writer,
+	stdout, stderr io.Writer,
 ) (menuStepResult, error) {
 	if !hasRepo {
 		fmt.Fprintln(stderr, "Not inside a git repository; switching to repositories view.")
@@ -948,6 +952,9 @@ func handleMenuCommitsStep(
 			header = fmt.Sprintf("Action for commit %s", rev)
 			options = append(options, menuActionCommitDetail, menuActionCommitBrowse, menuActionCommitRevert)
 		}
+		if commitDir == "" && isInsideWorkTree(workDir, stderr) {
+			options = append(options, menuActionCommitFromHistory)
+		}
 		options = append(options, menuActionRefresh, menuActionDeleteMerged, menuActionDeleteMergedWithPR)
 
 		picked, err := ui.chooseAction(header, options, stderr)
@@ -967,6 +974,9 @@ func handleMenuCommitsStep(
 			return menuStepResult{done: true}, ui.browseRev(gitDir, rev, stderr)
 		case menuActionCommitRevert:
 			return menuStepResult{done: true}, ui.revertRev(gitDir, rev, stderr)
+		case menuActionCommitFromHistory:
+			fmt.Fprintln(stdout, menuShellActionCommitFromHistory)
+			return menuStepResult{done: true}, nil
 		default:
 			return menuStepResult{done: true}, fmt.Errorf("unexpected action selection: %q", picked)
 		}
@@ -1250,7 +1260,7 @@ func runMenuWithUI(args []string, workDir string, ui menuInteractiveUI, stdout, 
 		case menuModeBranches:
 			res, stepErr = handleMenuBranchesStep(selfExe, query, workDir, hasRepo, ctx, ui, stdout, stderr)
 		case menuModeCommits:
-			res, stepErr = handleMenuCommitsStep(selfExe, query, workDir, commitDir, hasRepo, ctx, ui, stderr)
+			res, stepErr = handleMenuCommitsStep(selfExe, query, workDir, commitDir, hasRepo, ctx, ui, stdout, stderr)
 		case menuModeTags:
 			res, stepErr = handleMenuTagsStep(selfExe, query, workDir, hasRepo, ctx, ui, stderr)
 		case menuModePRs:
