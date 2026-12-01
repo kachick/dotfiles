@@ -8,7 +8,7 @@ import (
 
 func TestLoadPackagesConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "list.json")
-	content := `{"packages":{"git-x":{"build":true,"test":true,"update":false,"note":"local"}}}`
+	content := `{"packages":{"git-x":{"build":true,"test":true,"update":false,"note":"local"},"cloudflare-warp":{"build":true,"test":true,"update":true,"unfree":true}}}`
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write temp list.json: %v", err)
 	}
@@ -22,8 +22,16 @@ func TestLoadPackagesConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("expected git-x in packages")
 	}
-	if !cfg.Build || !cfg.Test || cfg.Update || cfg.Note != "local" {
+	if !cfg.Build || !cfg.Test || cfg.Update || cfg.Unfree || cfg.Note != "local" {
 		t.Errorf("unexpected git-x config: %+v", cfg)
+	}
+
+	warpCfg, ok := pf.Packages["cloudflare-warp"]
+	if !ok {
+		t.Fatal("expected cloudflare-warp in packages")
+	}
+	if !warpCfg.Build || !warpCfg.Test || !warpCfg.Update || !warpCfg.Unfree {
+		t.Errorf("unexpected cloudflare-warp config: %+v", warpCfg)
 	}
 }
 

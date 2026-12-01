@@ -64,10 +64,33 @@ let
       ) "packages.${system}.${entry.name} uses Go ${pkgGoMinor}, but go.mod uses Go ${goModMinor}"
     ) localGoPackages);
 
-  missingPackages = lib.pipe ./pkgs/list.json [
-    lib.importJSON
-    (json: builtins.attrNames json.packages)
-    (builtins.filter (name: !(systemPackages ? ${name})))
+  pkgsList = (lib.importJSON ./pkgs/list.json).packages;
+
+  missingPackages = lib.filter (name: !(systemPackages ? ${name})) (builtins.attrNames pkgsList);
+
+  isPackageFree =
+    drv:
+    let
+      license = drv.meta.license or { };
+    in
+    lib.all (entry: entry.free or true) (lib.toList license);
+
+  unfreeSyncErrors = lib.pipe pkgsList [
+    (lib.mapAttrsToList (
+      name: cfg:
+      if !(systemPackages ? ${name}) then
+        null
+      else
+        let
+          declaredUnfree = cfg.unfree or false;
+          actualUnfree = !(isPackageFree systemPackages.${name});
+        in
+        if declaredUnfree != actualUnfree then
+          "${name}: pkgs/list.json unfree=${lib.boolToString declaredUnfree}, but meta.license unfree=${lib.boolToString actualUnfree}"
+        else
+          null
+    ))
+    (builtins.filter (err: err != null))
   ];
 in
 {
@@ -75,6 +98,11 @@ in
     lib.throwIf (missingPackages != [ ])
       "pkgs/list.json references unknown packages: ${lib.concatStringsSep ", " missingPackages}"
       (pkgs.runCommandLocal "check-pkgs-list-exists" { } "touch $out");
+
+  pkgs-list-unfree-sync =
+    lib.throwIf (unfreeSyncErrors != [ ])
+      "pkgs/list.json unfree mismatch:\n- ${lib.concatStringsSep "\n- " unfreeSyncErrors}"
+      (pkgs.runCommandLocal "check-pkgs-list-unfree-sync" { } "touch $out");
 
   go-toolchain-sync =
     lib.throwIf (goVersionErrors != [ ])

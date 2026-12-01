@@ -1,0 +1,81 @@
+name: 🔒 Unfree
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/unfree.yml'
+      - '.github/actions/clean-disk/**'
+      - '.github/actions/setup-nix/**'
+      - 'cmd/ci-build/**'
+      - 'config/cloudflare-warp/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nixos/modules/allow-unfree.nix'
+      - 'nixos/modules/cloudflare-warp.nix'
+      - 'overlays/**'
+      - 'packages.nix'
+      - 'pkgs/list.json'
+      - 'pkgs/by-name/an/antigravity-cli/**'
+      - 'pkgs/by-name/an/antigravity-hub/**'
+      - 'pkgs/by-name/cl/cloudflare-warp/**'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/unfree.yml'
+      - '.github/actions/clean-disk/**'
+      - '.github/actions/setup-nix/**'
+      - 'cmd/ci-build/**'
+      - 'config/cloudflare-warp/**'
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nixos/modules/allow-unfree.nix'
+      - 'nixos/modules/cloudflare-warp.nix'
+      - 'overlays/**'
+      - 'packages.nix'
+      - 'pkgs/list.json'
+      - 'pkgs/by-name/an/antigravity-cli/**'
+      - 'pkgs/by-name/an/antigravity-hub/**'
+      - 'pkgs/by-name/cl/cloudflare-warp/**'
+  workflow_dispatch:
+
+# Keep permissions read-only with no OIDC or cache write access so unfree
+# packages never upload to niks3 or Hestia caches.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+env:
+  NIX_ABORT_ON_WARN: '1'
+
+jobs:
+  packages:
+    name: 🔒 Unfree Packages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: $/.github/actions/clean-disk
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - uses: $/.github/actions/setup-nix
+        with:
+          hestia-read-only: 'true'
+      - parallel:
+          # BEGIN MANAGED PACKAGES
+          - name: antigravity-cli
+            run: go run ./cmd/ci-build package antigravity-cli
+
+          - name: antigravity-hub
+            run: go run ./cmd/ci-build package antigravity-hub
+
+          - name: cloudflare-warp
+            run: go run ./cmd/ci-build package cloudflare-warp
+          # END MANAGED PACKAGES

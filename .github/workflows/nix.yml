@@ -182,12 +182,6 @@ jobs:
         run: go run ./cmd/ci-build warmup packages
       - parallel:
           # BEGIN MANAGED PACKAGES
-          - name: antigravity-cli
-            run: go run ./cmd/ci-build package antigravity-cli
-
-          - name: antigravity-hub
-            run: go run ./cmd/ci-build package antigravity-hub
-
           - name: conoha-cli
             run: go run ./cmd/ci-build package conoha-cli
 

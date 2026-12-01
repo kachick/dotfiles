@@ -1,8 +1,8 @@
 {
   "packages": {
-    "antigravity-cli": { "build": true, "test": true, "update": true },
-    "antigravity-hub": { "build": true, "test": true, "update": true },
-    "cloudflare-warp": { "build": false, "test": false, "update": true },
+    "antigravity-cli": { "build": true, "test": true, "update": true, "unfree": true },
+    "antigravity-hub": { "build": true, "test": true, "update": true, "unfree": true },
+    "cloudflare-warp": { "build": true, "test": true, "update": true, "unfree": true },
     "conoha-cli": { "build": true, "test": true, "update": true },
     "diceware": { "build": true, "test": true, "update": false },
     "dot-writable-sync": { "build": true, "test": true, "update": false },

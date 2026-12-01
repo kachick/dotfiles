@@ -15,6 +15,7 @@ type PackageConfig struct {
 	Build  bool   `json:"build"`
 	Test   bool   `json:"test"`
 	Update bool   `json:"update"`
+	Unfree bool   `json:"unfree,omitempty"`
 	Note   string `json:"note,omitempty"`
 }
 
@@ -46,7 +47,7 @@ func runSyncWorkflows(args []string) error {
 		return fmt.Errorf("loading pkgs/list.json: %w", err)
 	}
 
-	// 1. Generate nix.yml parallel steps
+	// 1. Generate nix.yml (free) and unfree.yml (unfree) parallel steps
 	sortedNames := make([]string, 0, len(packagesFile.Packages))
 	for name := range packagesFile.Packages {
 		sortedNames = append(sortedNames, name)
@@ -54,6 +55,7 @@ func runSyncWorkflows(args []string) error {
 	sort.Strings(sortedNames)
 
 	var packageLinuxEntries []string
+	var unfreePackageEntries []string
 	for _, name := range sortedNames {
 		cfg := packagesFile.Packages[name]
 		if !cfg.Build {
@@ -64,9 +66,14 @@ func runSyncWorkflows(args []string) error {
 			cmd += " --skip-tests"
 		}
 		entry := fmt.Sprintf("          - name: %s\n            run: %s", name, cmd)
-		packageLinuxEntries = append(packageLinuxEntries, entry)
+		if cfg.Unfree {
+			unfreePackageEntries = append(unfreePackageEntries, entry)
+		} else {
+			packageLinuxEntries = append(packageLinuxEntries, entry)
+		}
 	}
 	packageLinuxBlock := strings.Join(packageLinuxEntries, "\n\n")
+	unfreePackageBlock := strings.Join(unfreePackageEntries, "\n\n")
 
 	// 2. Generate update-local-packages.yml matrix entries
 	var updateEntries []string
@@ -84,6 +91,7 @@ func runSyncWorkflows(args []string) error {
 		content string
 	}{
 		{relPath: ".github/workflows/nix.yml", content: packageLinuxBlock},
+		{relPath: ".github/workflows/unfree.yml", content: unfreePackageBlock},
 		{relPath: ".github/workflows/update-local-packages.yml", content: updateBlock},
 	}
 

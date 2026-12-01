@@ -117,7 +117,7 @@ tasks:
     desc: Synchronize workflow files with pkgs/list.json
     cmds:
       - go run ./cmd/ci-build sync-workflows
-      - dprint fmt .github/workflows/nix.yml .github/workflows/update-local-packages.yml
+      - dprint fmt .github/workflows/nix.yml .github/workflows/unfree.yml .github/workflows/update-local-packages.yml
 
   mkdir:
     internal: true
