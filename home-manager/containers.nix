@@ -19,18 +19,6 @@
     ];
   };
 
-  programs = {
-    bash.initExtra = ''
-      source "${pkgs.podman}/share/bash-completion/completions/podman"
-      source "${pkgs.kubectl}/share/bash-completion/completions/kubectl.bash"
-    '';
-
-    zsh.initContent = lib.mkOrder 1001 ''
-      source "${pkgs.podman}/share/zsh/site-functions/_podman"
-      source "${pkgs.kubectl}/share/zsh/site-functions/_kubectl"
-    '';
-  };
-
   systemd.user = {
     services.podman = {
       Unit = {

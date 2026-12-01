@@ -4,9 +4,21 @@
   pkgs,
   ...
 }:
+let
+  # Pre-generate bash init scripts at build time to avoid spawning starship and zoxide on every shell start.
+  # Clear PATH when generating starship's script so it embeds its Nix store path instead of a PATH lookup.
+  starshipBashInit = pkgs.runCommand "starship-init.bash" { } ''
+    HOME="$TMPDIR" PATH="" ${lib.getExe pkgs.starship} init bash --print-full-init > "$out"
+  '';
+
+  zoxideBashInit = pkgs.runCommand "zoxide-init.bash" { } ''
+    ${lib.getExe pkgs.zoxide} init bash > "$out"
+  '';
+in
 {
-  programs.starship.enableBashIntegration = true;
-  programs.zoxide.enableBashIntegration = true;
+  # Sourced from static build-time scripts below instead of Home Manager's runtime `eval "$(...)"`.
+  programs.starship.enableBashIntegration = false;
+  programs.zoxide.enableBashIntegration = false;
   programs.fzf.enableBashIntegration = false; # GH-1192: Don't enable fzf integrations, they make shell startup slower. Load only key-bindings if required.
   programs.zellij.enableBashIntegration = false; # Intentionally disabled for keeping stable bash
 
@@ -62,7 +74,9 @@
       "checkjobs"
     ];
 
-    enableCompletion = true;
+    # Lazy-loaded below via `complete -D` when not already sourced (e.g. brush skips /etc/bashrc).
+    # Eagerly parsing bash-completion (~3.8k lines) adds ~13ms in bash and ~28ms in brush.
+    enableCompletion = false;
 
     historySize = 100000;
     historyFile = "${config.xdg.stateHome}/bash/history";
@@ -105,6 +119,19 @@
           delegate_to_zsh "${lib.getExe pkgs.zsh}" "${lib.getExe' pkgs.procps "ps"}"
           unset -f delegate_to_zsh
 
+          # Lazy-load bash-completion on first <Tab> when not already loaded (e.g. brush skips /etc/bashrc).
+          if [[ ! -v BASH_COMPLETION_VERSINFO ]] && shopt -q progcomp; then
+            _lazy_bash_completion() {
+              unset -f _lazy_bash_completion
+              complete -r -D
+              if [[ -r "${pkgs.bash-completion}/etc/profile.d/bash_completion.sh" ]]; then
+                . "${pkgs.bash-completion}/etc/profile.d/bash_completion.sh"
+              fi
+              return 124
+            }
+            complete -D -F _lazy_bash_completion
+          fi
+
           # Workaround for issues likely https://github.com/reubeno/brush/issues/380
           # Don't use the "command -v", it makes it much slower. (+50ms on bash). Prefer https://github.com/reubeno/brush/pull/531 instead
           if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
@@ -113,7 +140,9 @@
           fi
 
           # Disable `Ctrl + S(no output tty)`
-          ${lib.getExe' pkgs.coreutils "stty"} stop undef
+          if [[ -t 0 ]]; then
+            ${lib.getExe' pkgs.coreutils "stty"} stop undef
+          fi
 
           source "${pkgs.local.posix_shared_functions}"
 
@@ -137,6 +166,16 @@
         if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]] && shopt -q login_shell && [[ -r ~/.brushrc ]]; then
           source ~/.brushrc
         fi
+      '')
+      # Keep order: ~/.brushrc (1500) -> direnv (1510 in dev.nix) -> starship (1520) -> zoxide (1530)
+      # so direnv updates env vars before starship renders the prompt.
+      (lib.mkOrder 1520 ''
+        if [[ "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
+          source "${starshipBashInit}"
+        fi
+      '')
+      (lib.mkOrder 1530 ''
+        source "${zoxideBashInit}"
       '')
     ];
 

@@ -2,7 +2,12 @@
 # Inherits essential CLI/Server configurations and adds full dev toolchains.
 
 { pkgs, lib, ... }:
-
+let
+  # Pre-generate direnv bash hook at build time to avoid spawning direnv on every shell start.
+  direnvBashHook = pkgs.runCommand "direnv-hook.bash" { } ''
+    ${lib.getExe pkgs.direnv} hook bash > "$out"
+  '';
+in
 {
   imports = [
     ./essential.nix
@@ -109,10 +114,16 @@
   };
 
   programs = {
-    bash.initExtra = ''
-      source "${pkgs.local.posix_dev_functions}"
-      bind -x '"\C-g": gx'
-    '';
+    bash.initExtra = lib.mkMerge [
+      ''
+        source "${pkgs.local.posix_dev_functions}"
+        bind -x '"\C-g": gx'
+      ''
+      # Run before starship (1520 in bash.nix) so direnv updates env vars before prompt rendering.
+      (lib.mkOrder 1510 ''
+        source "${direnvBashHook}"
+      '')
+    ];
 
     zsh.initContent = lib.mkOrder 1001 ''
       source_sh "${pkgs.local.posix_dev_functions}"
@@ -143,7 +154,8 @@
     direnv = {
       enable = true;
 
-      enableBashIntegration = true;
+      # Sourced from a static build-time script above instead of Home Manager's runtime `eval "$(...)"`.
+      enableBashIntegration = false;
       enableZshIntegration = true;
 
       config.global = {

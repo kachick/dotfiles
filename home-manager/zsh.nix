@@ -268,7 +268,9 @@ in
           }
 
           # Disable `Ctrl + S(no output tty)`
-          ${lib.getExe' pkgs.coreutils "stty"} stop undef
+          if [[ -t 0 ]]; then
+            ${lib.getExe' pkgs.coreutils "stty"} stop undef
+          fi
 
           # https://unix.stackexchange.com/a/3449
           source_sh () {
