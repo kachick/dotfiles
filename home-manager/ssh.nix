@@ -74,25 +74,21 @@ in
             #   - https://developer.atlassian.com/cloud/bitbucket/rest/api-group-ssh/#api-users-selected-user-ssh-keys-get
             "bitbucket.org" = gitHostingService;
 
-            # For WSL2 instances like default Ubuntu and podman-machine
-            "localhost" = gitHostingService // {
-              forwardAgent = true;
+            # For local VM/container SSH port forwards such as WSL2 and podman-machine.
+            # Keep forwardAgent disabled and do not inherit gitHostingService (which sets user = "git").
+            "localhost" = {
               StrictHostKeyChecking = "ask";
               UserKnownHostsFile = "/dev/null";
             };
           };
 
         domains = {
-          # mDNS via avahi.
+          # mDNS via avahi. Do not enable forwardAgent or accept-new for unauthenticated
+          # wildcard "*.local" hosts; configure trusted hosts per host in ~/.ssh/config.local.
           "*.local" = lib.hm.dag.entryAfter (builtins.attrNames hosts) {
-            forwardAgent = true;
-
             # Avoid connection hangs caused by missing IPv6 scope ID on link-local (fe80::)
             # and unstable dual-stack SLAAC privacy addresses on local mDNS hosts
             addressFamily = "inet";
-
-            # NixOS rebuilds change the host key
-            StrictHostKeyChecking = "accept-new";
           };
 
           # Do not enable forwardAgent for wildcard "*.ts.net" here.
