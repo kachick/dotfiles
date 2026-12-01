@@ -8,7 +8,6 @@ Unified CLI combining local Git and GitHub helper subcommands.
 flowchart LR
     subgraph Shell ["Shell Functions & Keybinds (posix_dev_functions / dev.nix)"]
         gx_fn["gx (Ctrl-G)"]
-        gch["gch"]
     end
 
     subgraph Aliases ["Git Aliases (home-manager/git.nix)"]
@@ -60,7 +59,7 @@ flowchart LR
     end
 
     gx_fn --> cmd_menu
-    gch --> cmd_hist
+    gx_fn -->|"--commit-from-history"| cmd_hist
 
     git_x --> Subcommands
     git_all --> cmd_refresh
@@ -106,7 +105,7 @@ flowchart LR
 | Worktree & Branch   | `reset-branch [--remote <name>] [--dry-run] [branch]`              | `git x reset-branch`                      | Rename local branch to `backup-<branch>-<uuid>` and recreate it from remote                                         |
 | Log & Review        | `show [--ja] [git-show-args...]`                                   | `git x show`, `git x menu`                | Run `git show` through `riff` (`--ja` injects Japanese translation via local `llama-server`)                        |
 | Log & Review        | `resolve-conflict`                                                 | `git x resolve-conflict`                  | Find `<<<<<< HEAD` markers in unmerged files with `rg` and open them in Helix (`hx --hsplit`)                       |
-| Log & Review        | `commit-from-history`                                              | `gch`                                     | Pick a shell history line via `fzf` and commit all changes with `` `<command>` ``                                   |
+| Log & Review        | `commit-from-history`                                              | `gx --commit-from-history`                | Pick a shell history line via `fzf` and commit all changes with `` `<command>` ``                                   |
 | Hooks               | `hooks pre-push <subcommand>`                                      | Git `hook.*` config                       | Run `betterleaks`, `typos-commits`, or `typos-branch` before pushing                                                |
 | Shell               | `completion <bash\|zsh>`                                           | Nix `installShellCompletion` (`git-x`)    | Print shell completion wrappers backed by `git-x __complete`                                                        |
 
