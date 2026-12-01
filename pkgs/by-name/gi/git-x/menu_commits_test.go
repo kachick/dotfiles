@@ -218,6 +218,10 @@ func TestMenuCommitPipelineHelperProcess(t *testing.T) {
 		os.Exit(130)
 	case "consumer-fail":
 		os.Exit(2)
+	case "emit-wide-side-by-side":
+		line := strings.Repeat("a", 58) + " \033[90m│\033[0m \033[36m" + strings.Repeat("あ", 29) + "x\033[0m\n"
+		_, _ = os.Stdout.WriteString(line)
+		os.Exit(0)
 	default:
 		os.Exit(99)
 	}
@@ -283,5 +287,35 @@ func TestRunMenuCommitPipelineConsumerError(t *testing.T) {
 			_ = consumer.Process.Kill()
 		}
 		t.Fatal("runMenuCommitPipeline() deadlocked after consumer failed")
+	}
+}
+
+func TestBatPreviewArgs(t *testing.T) {
+	if got := batPreviewArgs(0); slices.ContainsFunc(got, func(arg string) bool {
+		return strings.HasPrefix(arg, "--terminal-width=")
+	}) {
+		t.Errorf("batPreviewArgs(0) = %v, should omit --terminal-width", got)
+	}
+	if got := batPreviewArgs(140); !slices.Contains(got, "--terminal-width=140") {
+		t.Errorf("batPreviewArgs(140) = %v, want --terminal-width=140", got)
+	}
+}
+
+func TestRenderCmdPipelinePreservesWideSideBySideLine(t *testing.T) {
+	if _, err := exec.LookPath("riff"); err != nil {
+		t.Skip("riff not in PATH")
+	}
+	if _, err := exec.LookPath("bat"); err != nil {
+		t.Skip("bat not in PATH")
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := renderCmdPipeline(helperPipeCommand(t, "emit-wide-side-by-side"), 120, &stdout, &stderr); err != nil {
+		t.Fatalf("renderCmdPipeline() failed: %v (stderr=%q)", err, stderr.String())
+	}
+
+	gotLines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
+	if len(gotLines) != 1 {
+		t.Fatalf("renderCmdPipeline() wrapped a 120-column side-by-side line into %d lines:\n%s", len(gotLines), stdout.String())
 	}
 }

@@ -107,7 +107,17 @@ func checkPlamoHealth(serverURL string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func renderCmdPipeline(cmd1 *exec.Cmd, stdout, stderr io.Writer) error {
+func batPreviewArgs(columns int) []string {
+	args := []string{"--language=gitlog", "--color=always", "--style=plain", "--wrap=character"}
+	if columns > 0 {
+		// Without an explicit width, bat defaults to 80 columns on non-TTY outputs
+		// (fzf previews and cache files) and wraps wide side-by-side translation rows.
+		args = append(args, "--terminal-width="+strconv.Itoa(columns))
+	}
+	return args
+}
+
+func renderCmdPipeline(cmd1 *exec.Cmd, columns int, stdout, stderr io.Writer) error {
 	riffPath, errRiff := exec.LookPath("riff")
 	batPath, errBat := exec.LookPath("bat")
 
@@ -118,7 +128,7 @@ func renderCmdPipeline(cmd1 *exec.Cmd, stdout, stderr io.Writer) error {
 	}
 
 	cmd2 := exec.Command(riffPath, "--color=on")
-	cmd3 := exec.Command(batPath, "--language=gitlog", "--color=always", "--style=plain", "--wrap=character")
+	cmd3 := exec.Command(batPath, batPreviewArgs(columns)...)
 
 	r1, w1 := io.Pipe()
 	r2, w2 := io.Pipe()
@@ -179,7 +189,7 @@ func renderCommitInDir(selfExe, workDir, rev, placeholder string, columns int, s
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
-	return renderCmdPipeline(cmd, stdout, stderr)
+	return renderCmdPipeline(cmd, columns, stdout, stderr)
 }
 
 func envPreviewColumns() int {

@@ -288,7 +288,7 @@ func renderPlainCommitInDir(workDir, revRaw string, stdout, stderr io.Writer) er
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
-	return renderCmdPipeline(cmd, stdout, stderr)
+	return renderCmdPipeline(cmd, envPreviewColumns(), stdout, stderr)
 }
 
 func renderTagPreview(workDir, tag string, stdout, stderr io.Writer) error {
@@ -300,7 +300,7 @@ func renderTagPreview(workDir, tag string, stdout, stderr io.Writer) error {
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
-	return renderCmdPipeline(cmd, stdout, stderr)
+	return renderCmdPipeline(cmd, envPreviewColumns(), stdout, stderr)
 }
 
 func collectMenuBranches(r *gitcmd.Runner, defaultBranch, currentBranch string) ([]menuBranchEntry, error) {
