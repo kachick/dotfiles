@@ -137,13 +137,6 @@
       # Don't set another locale such as time here, it results in unstable behavior even if I set it in environment.d
       # So if you require them, they should be specified in each shell's rc file. See GH-1116 for details
     };
-
-    # Prefer this rather than adding wrapped script to make zsh possible to complete
-    # Take care if you add nushell to the Unix dependencies again
-    shellAliases = {
-      # https://www.reddit.com/r/NixOS/comments/yr3jje/comment/ivswbex/
-      "sudoc" = "sudo --preserve-env=PATH env";
-    };
   };
 
   # Let Home Manager install and manage itself.

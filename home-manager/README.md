@@ -31,8 +31,8 @@ bash
 nix run 'github:kachick/dotfiles#home-manager' -- switch -b backup --flake 'github:kachick/dotfiles#visitor@wsl-ubuntu'
 
 # System-level config (https://github.com/kachick/dotfiles/commit/2e47c6655dc74a4a56495fdcbebb9d15b0b57313)
-sudoc nix run 'github:kachick/dotfiles#apply-system'
-sudoc tailscale up --ssh
+sudo "$(command -v nix)" run 'github:kachick/dotfiles#apply-system'
+sudo "$(command -v tailscale)" up --ssh
 ```
 
 ### Podman on Ubuntu

@@ -1,7 +1,5 @@
 # Required for sourcing even if empty
 
-alias sudoc = sudo --preserve-env=PATH env
-
 # Keep --commit-from-history alongside the Ctrl-X menu action while evaluating the menu flow.
 # Why the menu returns a token instead of reading shell history upfront:
 # Dumping shell history before `git x menu` would run on every normal `gx` / Ctrl-G launch even when unused.
