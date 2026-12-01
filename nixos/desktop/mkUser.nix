@@ -8,12 +8,11 @@ assert lib.assertMsg (
 ) "mkUser: use standard extraGroups instead of additionalGroups";
 
 let
-  # Keep privileged groups (wheel, libvirtd) opt-in per user so ephemeral
-  # accounts cannot escalate via sudo, Nix trusted-users, or libvirt.
+  # Keep privileged groups (wheel, libvirtd, input, uinput) out of defaults so
+  # normal and ephemeral accounts cannot escalate via sudo, libvirt, or raw input devices.
+  # Keyboard remapping runs via the isolated services.kanata systemd unit instead.
   defaultGroups = [
     "networkmanager"
-    "input" # Finger print in GDM
-    "uinput" # Added in GH-1156. Required by keyboard remappers. This will be unassigned when `hardware.uinput.enable = false`.
     "scanner"
     "lp" # Scanner
   ];

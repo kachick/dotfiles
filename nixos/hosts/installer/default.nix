@@ -68,7 +68,7 @@ in
   };
 
   # Set up the 'nixos' user using the project's standard mkUser helper.
-  # This ensures consistency with owner/ephemeral users, including group memberships like uinput.
+  # This keeps default group memberships consistent with owner and ephemeral users.
   users.users.nixos = mkUser {
     description = "NixOS Live User";
     extraGroups = [

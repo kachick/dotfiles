@@ -1,7 +1,6 @@
 {
   lib,
   pkgs,
-  config,
   ...
 }:
 
@@ -139,12 +138,6 @@ in
     enable = true;
   };
 
-  xdg.configFile."kanata/kanata.kbd".source = ../config/keyboards/kanata.kbd;
-  xdg.configFile."kanata-tray/kanata-tray.toml".source = ../config/keyboards/kanata-tray.toml;
-
-  xdg.cacheFile."kanata-tray/.keep".text =
-    "kanata-tray exits if the specified directory does not exist";
-
   # xdg.userDirs creates GUI folders like ~/Desktop and ~/Music.
   # Keep this in desktop.nix because CUI environments (VPS, containers) do not need them.
   #
@@ -188,31 +181,15 @@ in
     '';
 
     packages = with pkgs; [
-      kanata # Don't require kanata-with-cmd for now
-      pinned.kanata-tray
       local.ibus-engine-selector
       local.mozc-config
       # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/pkgs/by-name/iw/iw/package.nix
       iw # replacement of wireless-tools(iwconfig)
     ];
 
-    sessionVariables = {
-      # https://github.com/rszyma/kanata-tray/pull/68
-      # https://github.com/NixOS/nixpkgs/pull/458994#discussion_r2506875784
-      KANATA_TRAY_LOG_DIR = "${config.xdg.cacheHome}/kanata-tray";
-    };
-
     shellAliases = {
       # https://github.com/NixOS/nixpkgs/pull/344193
       "zed" = "zeditor";
     };
-  };
-
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/misc/xdg-autostart.nix
-  xdg.autostart = {
-    enable = true;
-    entries = [
-      ../config/keyboards/kanata-tray.desktop
-    ];
   };
 }
