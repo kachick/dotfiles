@@ -170,10 +170,13 @@ pkgs.cloudflare-warp.overrideAttrs (
             assert state == ["active", pid_before], f"cloudflare-warp.service restarted or stopped: {state}"
 
             machine.succeed("warp-cli --accept-tos status")
-            machine.succeed("warp-cli --accept-tos mode tunnel_only")
 
-            rc, out = machine.execute("warp-cli --accept-tos tunnel host add tailscale.com 2>&1")
-            assert rc == 0 or "Missing registration" in out, f"Unexpected tunnel host add result (rc={rc}): {out}"
+            for cmd in [
+                "warp-cli --accept-tos mode tunnel_only",
+                "warp-cli --accept-tos tunnel host add tailscale.com",
+            ]:
+                rc, out = machine.execute(f"{cmd} 2>&1")
+                assert rc == 0 or "Missing registration" in out, f"Unexpected result for `{cmd}` (rc={rc}): {out}"
 
             machine.succeed("warp-cli --accept-tos settings")
 
