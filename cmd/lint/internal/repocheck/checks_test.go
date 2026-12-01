@@ -190,3 +190,62 @@ func TestCheckZizmorIgnores(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckBashHeaders(t *testing.T) {
+	writeFile := func(t *testing.T, root, rel, content string) {
+		t.Helper()
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	t.Run("valid bash files", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "scripts/run.bash", "#!/usr/bin/env bash\n# shellcheck source=/dev/null\nsource /tmp/foo\n")
+		writeFile(t, root, "home-manager/init.bash", "# shellcheck disable=SC2016\necho '$HOME'\n")
+		if err := CheckBashHeaders(root); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	disallowedCases := []struct {
+		name    string
+		rel     string
+		content string
+	}{
+		{
+			name:    "shell=bash directive in non-script",
+			rel:     "home-manager/init.bash",
+			content: "# shellcheck shell=bash\necho hi\n",
+		},
+		{
+			name:    "shell=bash combined with other directive in script",
+			rel:     "scripts/run.bash",
+			content: "#!/usr/bin/env bash\n# shellcheck disable=SC2016 shell=bash\necho '$HOME'\n",
+		},
+		{
+			name:    "shebang outside scripts",
+			rel:     "pkgs/by-name/fo/foo/foo.bash",
+			content: "#!/usr/bin/env bash\necho hi\n",
+		},
+		{
+			name:    "missing shebang in scripts",
+			rel:     "scripts/run.bash",
+			content: "echo hi\n",
+		},
+	}
+
+	for _, tc := range disallowedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, root, tc.rel, tc.content)
+			if err := CheckBashHeaders(root); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}

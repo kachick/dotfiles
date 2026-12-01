@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/kachick/dotfiles/cmd/lint/internal/fileutils"
 )
 
 func RunAll(root string) error {
@@ -19,6 +21,7 @@ func RunAll(root string) error {
 		CheckGoAndDprintVersions(root),
 		CheckByNamePrefixes(root),
 		CheckZizmorIgnores(root),
+		CheckBashHeaders(root),
 	)
 }
 
@@ -329,6 +332,62 @@ func CheckZizmorIgnores(root string) error {
 	})
 	if walkErr != nil {
 		errs = append(errs, fmt.Errorf("walking %s: %w", githubDir, walkErr))
+	}
+
+	return errors.Join(errs...)
+}
+
+var shellcheckShellDirectiveRe = regexp.MustCompile(`^\s*#\s*shellcheck\b.*\bshell=`)
+
+// CheckBashHeaders enforces `.bash` file header rules:
+//   - No `# shellcheck shell=...` directives (`.bash` extension already tells shellcheck the shell,
+//     and files joined or sourced via Nix should not carry extra directives).
+//   - Only directly run `scripts/*.bash` files may (and must) start with a shebang.
+func CheckBashHeaders(root string) error {
+	walker, err := fileutils.GetWalkerIn(root)
+	if err != nil {
+		return fmt.Errorf("walking %s: %w", root, err)
+	}
+
+	var errs []error
+	for _, path := range walker.GetAllBash() {
+		if filepath.Ext(path) != ".bash" {
+			continue
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("reading %s: %w", path, err))
+			continue
+		}
+
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			rel = path
+		}
+		slashRel := filepath.ToSlash(rel)
+
+		content := string(data)
+		firstLine, _, _ := strings.Cut(content, "\n")
+		hasShebang := strings.HasPrefix(firstLine, "#!")
+		inScripts := strings.HasPrefix(slashRel, "scripts/")
+
+		if inScripts && !hasShebang {
+			errs = append(errs, fmt.Errorf("%s: scripts/*.bash must start with a shebang", slashRel))
+		} else if !inScripts && hasShebang {
+			errs = append(errs, fmt.Errorf("%s:1: shebang is only allowed in scripts/*.bash", slashRel))
+		}
+
+		lineNum := 0
+		for line := range strings.SplitSeq(content, "\n") {
+			lineNum++
+			if shellcheckShellDirectiveRe.MatchString(line) {
+				errs = append(errs, fmt.Errorf(
+					"%s:%d: disallowed shellcheck shell= directive (the .bash extension is enough): %s",
+					slashRel, lineNum, strings.TrimSpace(line),
+				))
+			}
+		}
 	}
 
 	return errors.Join(errs...)

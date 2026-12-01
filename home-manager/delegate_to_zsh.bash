@@ -1,4 +1,3 @@
-# shellcheck shell=bash
 # Auto-switch interactive top-level, login, or zellij bash sessions to zsh.
 # Inspired by Arch Wiki's Fish setup:
 # https://wiki.archlinux.org/title/fish#Setting_fish_as_interactive_shell_only

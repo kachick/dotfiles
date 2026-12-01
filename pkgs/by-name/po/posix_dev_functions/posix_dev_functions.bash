@@ -1,4 +1,3 @@
-# shellcheck shell=bash
 # Shared between bash and zsh for development environments; see posix_shared_functions.bash for conventions.
 
 # Keep --commit-from-history alongside the Ctrl-X menu action while evaluating the menu flow.

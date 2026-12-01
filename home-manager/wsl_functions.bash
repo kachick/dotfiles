@@ -1,4 +1,3 @@
-# shellcheck shell=bash
 # Shared between bash and zsh for WSL environments; see posix_shared_functions.bash for conventions.
 
 cdwin() {

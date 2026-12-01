@@ -1,7 +1,5 @@
-# shellcheck shell=bash
-# This file should keep compatibility for both bash and zsh even if specified only the `shell=bash`.
-# However shellcheck does not support multiple specifier for the directive.
-# Additionally both .sh and .dash does not cover the modern shell features.
+# Keep compatibility with both bash and zsh even though the `.bash` extension tells shellcheck to lint as bash.
+# Shellcheck does not support targeting multiple shells, and `.sh` or `.dash` do not cover modern shell features.
 
 # How to stop blinking cursor in Linux console?
 # => https://web.archive.org/web/20220318101402/https://nutr1t07.github.io/post/disable-cursor-blinking-on-linux-console/
