@@ -14,15 +14,6 @@ adjust_to_linux_vt() {
 	disable_blinking_cursor
 }
 
-cdwin() {
-	if ! command -v wslpath &>/dev/null; then
-		# TODO: Consider inject only in WSL environment
-		echo "This command works only in WSL2"
-	fi
-
-	cd "$(wslpath "$1")" || return 1
-}
-
 # Why diceware instead of gopass pwgen:
 # Use the local zero-dependency diceware binary so essential/server shells get readable temp directory names without pulling in encryption tools.
 cdtemp() {

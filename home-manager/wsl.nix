@@ -5,6 +5,16 @@ let
 in
 
 {
+  programs = {
+    bash.initExtra = ''
+      source "${./wsl_functions.bash}"
+    '';
+
+    zsh.initContent = lib.mkOrder 1001 ''
+      source_sh "${./wsl_functions.bash}"
+    '';
+  };
+
   # https://github.com/nix-community/home-manager/blob/release-26.05/modules/systemd.nix#L287-L299
   # Originally "system" should be better than "user", but it is not a home-manager role
   systemd.user = commonSystemd.systemd.user // {
