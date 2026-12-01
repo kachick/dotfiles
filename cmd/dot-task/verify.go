@@ -32,7 +32,7 @@ func allVerifyTasks() map[string]verifyTask {
 		{
 			name: "lint-all",
 			desc: "Run all linters including heavy checks",
-			cmd:  runner.Cmd{Name: "lint-all", Path: "./dist/lint", Args: []string{"-all"}},
+			cmd:  runner.Cmd{Name: "lint-all", Path: "./dist/lint", Args: []string{"--all"}},
 		},
 		{
 			name: "home-session-vars",
@@ -164,10 +164,9 @@ func runVerifySuite(suite verifySuite, args []string, e env) error {
 	fs.SetOutput(io.Discard)
 	listFlag := fs.Bool("list", false, "list available tasks")
 	selectFlag := fs.Bool("select", false, "select a task interactively with fzf")
-	interactiveFlag := fs.Bool("i", false, "shorthand for --select")
 
 	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("usage: dot-task %s [--list|--select|-i] [task...]", suite.name)
+		return fmt.Errorf("usage: dot-task %s [--list|--select] [task...]", suite.name)
 	}
 
 	if *listFlag {
@@ -178,7 +177,7 @@ func runVerifySuite(suite verifySuite, args []string, e env) error {
 	}
 
 	selectedNames := fs.Args()
-	if *selectFlag || *interactiveFlag {
+	if *selectFlag {
 		if len(selectedNames) > 0 {
 			return fmt.Errorf("--select cannot be combined with explicit task names")
 		}

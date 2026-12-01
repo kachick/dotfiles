@@ -247,9 +247,8 @@ func completeArgs(tree cliCommandSpec, args []string) completionResult {
 	}
 
 	if !stopOpts && strings.HasPrefix(cur, "-") {
-		items := make([]completionItem, 0, 2+len(node.flags))
+		items := make([]completionItem, 0, 1+len(node.flags))
 		items = append(items,
-			completionItem{value: "-h", description: "Show help"},
 			completionItem{value: "--help", description: "Show help"},
 		)
 		for _, f := range node.flags {

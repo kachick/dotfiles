@@ -147,7 +147,7 @@ func TestRunVerifySelectCanceledReturnsNil(t *testing.T) {
 		},
 	}
 
-	if err := run([]string{"test", "-i"}, e); err != nil {
+	if err := run([]string{"test", "--select"}, e); err != nil {
 		t.Fatalf("expected nil on canceled selection, got %v", err)
 	}
 	if ran {

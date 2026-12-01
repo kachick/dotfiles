@@ -39,7 +39,7 @@ func tuiEntries() []tuiEntry {
 		tuiEntry{
 			label: "lint-all",
 			desc:  "Run all linters including heavy checks",
-			exec:  func(e env) error { return e.runCmd("task", "lint", "--", "-all") },
+			exec:  func(e env) error { return e.runCmd("task", "lint", "--", "--all") },
 		},
 		tuiEntry{
 			label: "fmt",

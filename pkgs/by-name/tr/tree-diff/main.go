@@ -24,10 +24,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var showAll bool
 	fs := flag.NewFlagSet("tree-diff", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.BoolVar(&showAll, "a", false, "include hidden entries starting with '.'")
 	fs.BoolVar(&showAll, "all", false, "include hidden entries starting with '.'")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: tree-diff [-a|--all] <dirA> <dirB>\n\n")
+		fmt.Fprintf(stderr, "Usage: tree-diff [--all] <dirA> <dirB>\n\n")
 		fmt.Fprintf(stderr, "Compare directory trees with a normalized diff-friendly layout.\n\n")
 		fs.PrintDefaults()
 	}

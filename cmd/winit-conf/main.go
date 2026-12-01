@@ -19,8 +19,8 @@ const usage = `Usage: winit-conf [SUB] [OPTIONS]
 
 Windows initialization to apply my settings for some apps
 
-$ winit-conf.exe generate -list-path
-$ winit-conf.exe generate -path="config/powershell/Profile.ps1" > "$PROFILE"
+$ winit-conf.exe generate --list-path
+$ winit-conf.exe generate --path="config/powershell/Profile.ps1" > "$PROFILE"
 $ winit-conf.exe run
 `
 
@@ -227,7 +227,7 @@ func main() {
 
 		p := *pathFlag
 		if (*listPathFlag && p != "") || (!*listPathFlag && p == "") {
-			fmt.Printf("Specify one of -list-path or -path flag, not both: list-path: %+v path: %s\n", *listPathFlag, p)
+			fmt.Printf("Specify one of --list-path or --path flag, not both: list-path: %+v path: %s\n", *listPathFlag, p)
 			flag.Usage()
 			os.Exit(1)
 		}

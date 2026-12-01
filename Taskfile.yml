@@ -59,7 +59,7 @@ tasks:
       - dprint fmt
 
   lint:
-    desc: Run linters (pass -- -all for heavy checks)
+    desc: Run linters (pass -- --all for heavy checks)
     deps:
       - build-cmd
     cmds:
