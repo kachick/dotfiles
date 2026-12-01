@@ -32,7 +32,7 @@
 # - The autoPatchelfHook and buildInputs in nixpkgs are tested for Noble binaries.
 #   Changing distro names brings risk of ABI and shared library mismatches during patching.
 let
-  version = "2026.8.2115.0";
+  version = "2026.9.3927.0";
 
   # Pin expected Debian metadata and installed integration files so upstream packaging
   # changes fail fast instead of silently breaking the NixOS module on auto-updates.
@@ -68,7 +68,7 @@ pkgs.cloudflare-warp.overrideAttrs (
     src = fetchurl {
       name = "cloudflare-warp_${version}_amd64.deb";
       url = "https://downloads.cloudflareclient.com/v1/download/noble-intel/version/${version}";
-      hash = "sha256-AgkQeGDDxoUamrj9A2kBIaPeoxmbCE+Bl2IAcsZxzWg=";
+      hash = "sha256-G9Hb0wtbWboX3VEjQO5KJJ1Oo3BJHvsbIl2rQ7Ew/2M=";
     };
 
     # Upstream nixpkgs patches warp-dex against `${libpcap}/lib/libpcap.so`,
