@@ -228,3 +228,217 @@ func TestInjectTranslationLayout(t *testing.T) {
 		}
 	})
 }
+
+func TestUnwrapCommitMessageForTranslation(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name: "wrapped English paragraph and list continuations",
+			input: strings.Join([]string{
+				"Improve translation line wrapping",
+				"",
+				"When commit messages follow the 50/72 rule, sentences are",
+				"often wrapped in the middle of a clause. Local models",
+				"handle unwrapped paragraphs much better.",
+				"",
+				"- Unwrap wrapped lines in plain English paragraphs before",
+				"  sending them to PLaMo-3.",
+				"- Keep code blocks and trailers untouched.",
+				"1. Ordered list items also join their",
+				"   wrapped continuation lines.",
+				"",
+				"Resolves #123",
+				"Co-authored-by: Alice <alice@example.com>",
+				"Assisted-by: Antigravity:gemini-4-neon",
+			}, "\n"),
+			want: strings.Join([]string{
+				"Improve translation line wrapping",
+				"",
+				"When commit messages follow the 50/72 rule, sentences are often wrapped in the middle of a clause. Local models handle unwrapped paragraphs much better.",
+				"",
+				"- Unwrap wrapped lines in plain English paragraphs before sending them to PLaMo-3.",
+				"- Keep code blocks and trailers untouched.",
+				"1. Ordered list items also join their wrapped continuation lines.",
+				"",
+				"Resolves #123",
+				"Co-authored-by: Alice <alice@example.com>",
+				"Assisted-by: Antigravity:gemini-4-neon",
+			}, "\n"),
+		},
+		{
+			name: "subject without blank line stays separate",
+			input: strings.Join([]string{
+				"Fix parser edge case",
+				"This body starts on line two",
+				"and continues on line three.",
+			}, "\n"),
+			want: strings.Join([]string{
+				"Fix parser edge case",
+				"This body starts on line two and continues on line three.",
+			}, "\n"),
+		},
+		{
+			name: "fenced code, indented code, quotes, headings, and URLs stay intact",
+			input: strings.Join([]string{
+				"Keep structural blocks intact",
+				"",
+				"# Details",
+				"> Quoted line one",
+				"> Quoted line two",
+				"",
+				"    indented code line 1",
+				"    indented code line 2",
+				"",
+				"```go",
+				"func a() {}",
+				"",
+				"func b() {}",
+				"```",
+				"",
+				"https://example.com/one",
+				"https://example.com/two",
+			}, "\n"),
+			want: strings.Join([]string{
+				"Keep structural blocks intact",
+				"",
+				"# Details",
+				"> Quoted line one",
+				"> Quoted line two",
+				"",
+				"    indented code line 1",
+				"    indented code line 2",
+				"",
+				"```go",
+				"func a() {}",
+				"",
+				"func b() {}",
+				"```",
+				"",
+				"https://example.com/one",
+				"https://example.com/two",
+			}, "\n"),
+		},
+		{
+			name: "deeply indented line under list item is not joined",
+			input: strings.Join([]string{
+				"Keep nested code under list",
+				"",
+				"- Run the command:",
+				"    git status",
+			}, "\n"),
+			want: strings.Join([]string{
+				"Keep nested code under list",
+				"",
+				"- Run the command:",
+				"    git status",
+			}, "\n"),
+		},
+		{
+			name: "Japanese lines are left untouched",
+			input: strings.Join([]string{
+				"翻訳の改行処理を改善",
+				"",
+				"英文のハードラップを解除する。",
+				"日本語の行はスペース結合しない。",
+			}, "\n"),
+			want: strings.Join([]string{
+				"翻訳の改行処理を改善",
+				"",
+				"英文のハードラップを解除する。",
+				"日本語の行はスペース結合しない。",
+			}, "\n"),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := unwrapCommitMessageForTranslation(tt.input)
+			if got != tt.want {
+				t.Errorf("unwrapCommitMessageForTranslation() mismatch\ngot:\n%s\n\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInjectSideBySideTranslation_ParagraphAndListAlignment(t *testing.T) {
+	gitShow := strings.Join([]string{
+		"commit 1234567",
+		"Author: John",
+		"Date: 2026-01-01",
+		"",
+		"    Improve wrapping",
+		"",
+		"    First paragraph line one",
+		"    first paragraph line two",
+		"    first paragraph line three.",
+		"",
+		"    - First bullet wrapped",
+		"      onto a second line.",
+		"    - Second bullet item.",
+		"",
+		"    Assisted-by: Antigravity:gemini-4-neon",
+	}, "\n")
+
+	jaText := strings.Join([]string{
+		"折り返しを改善",
+		"",
+		"最初の段落の翻訳。",
+		"",
+		"- 1つ目の箇条書き。",
+		"- 2つ目の箇条書き。",
+		"",
+		"Assisted-by: Antigravity:gemini-4-neon",
+	}, "\n")
+
+	got := injectSideBySideTranslation(gitShow, jaText, 120)
+
+	var leftRows, rightRows []string
+	for line := range strings.SplitSeq(got, "\n") {
+		if !strings.Contains(line, "│") {
+			continue
+		}
+		clean := ansiRegex.ReplaceAllString(line, "")
+		before, after, ok := strings.Cut(clean, " │ ")
+		if !ok {
+			t.Fatalf("missing separator in row: %q", clean)
+		}
+		leftRows = append(leftRows, strings.TrimSpace(before))
+		rightRows = append(rightRows, strings.TrimSpace(after))
+	}
+
+	findRow := func(rows []string, prefix string) int {
+		for i, r := range rows {
+			if strings.HasPrefix(r, prefix) {
+				return i
+			}
+		}
+		return -1
+	}
+
+	pairs := [][2]string{
+		{"Improve wrapping", "折り返しを改善"},
+		{"First paragraph line one", "最初の段落の翻訳。"},
+		{"- First bullet wrapped", "- 1つ目の箇条書き。"},
+		{"- Second bullet item.", "- 2つ目の箇条書き。"},
+		{"Assisted-by:", "Assisted-by:"},
+	}
+	for _, p := range pairs {
+		li := findRow(leftRows, p[0])
+		ri := findRow(rightRows, p[1])
+		if li == -1 || ri == -1 {
+			t.Fatalf("expected pair (%q, %q) in output, got rows:\nleft=%v\nright=%v", p[0], p[1], leftRows, rightRows)
+		}
+		if li != ri {
+			t.Errorf("pair (%q, %q) misaligned: left row %d != right row %d\nleft=%v\nright=%v", p[0], p[1], li, ri, leftRows, rightRows)
+		}
+	}
+
+	// Mismatched block counts (e.g. single-line placeholder) fall back without dropping lines.
+	fallback := injectSideBySideTranslation(gitShow, "翻訳待機中 (PLaMo-3)...", 120)
+	if !strings.Contains(fallback, "翻訳待機中 (PLaMo-3)...") || !strings.Contains(fallback, "Second bullet item.") {
+		t.Errorf("fallback layout lost content:\n%s", fallback)
+	}
+}

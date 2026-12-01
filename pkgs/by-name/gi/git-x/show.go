@@ -27,7 +27,14 @@ const (
 	sideBySideMinColumns = 100
 )
 
-var diffHeaderRegex = regexp.MustCompile(`^(\x1b\[[0-9;]*m)?diff --git`)
+var (
+	diffHeaderRegex      = regexp.MustCompile(`^(\x1b\[[0-9;]*m)?diff --git`)
+	hyphenTrailerRegex   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+:\s+\S`)
+	keywordTrailerRegex  = regexp.MustCompile(`^(?i)(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs?|see|link|bug|issue|upstream|revert):\s+\S`)
+	issueRefLineRegex    = regexp.MustCompile(`^(?i)(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs?|see)\s+#\d+`)
+	standaloneURLRegex   = regexp.MustCompile(`^https?://\S+$`)
+	orderedListLineRegex = regexp.MustCompile(`^\d+[.)] +\S`)
+)
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -269,6 +276,336 @@ func splitGitShowSections(gitShowOutput string) (header, message, diff []string)
 	return header, message, diff
 }
 
+type logicalLineKind int
+
+const (
+	logicalLineStandalone logicalLineKind = iota
+	logicalLineProse
+	logicalLineListItem
+)
+
+type logicalLineGroup struct {
+	lines             []string
+	kind              logicalLineKind
+	listItemIndent    int
+	listContentIndent int
+	isBlankSeparator  bool
+}
+
+func containsCJK(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) {
+			return true
+		}
+	}
+	return false
+}
+
+func leadingSpaces(s string) (count int, hasTab bool) {
+	for i := range len(s) {
+		switch s[i] {
+		case ' ':
+			count++
+		case '\t':
+			return count, true
+		default:
+			return count, false
+		}
+	}
+	return count, false
+}
+
+func fenceMarker(trimmed string) (byte, bool) {
+	if strings.HasPrefix(trimmed, "```") {
+		return '`', true
+	}
+	if strings.HasPrefix(trimmed, "~~~") {
+		return '~', true
+	}
+	return 0, false
+}
+
+func isClosingFence(trimmed string, marker byte) bool {
+	if len(trimmed) < 3 {
+		return false
+	}
+	for i := range len(trimmed) {
+		if trimmed[i] != marker {
+			return false
+		}
+	}
+	return true
+}
+
+func isHeadingLine(trimmed string) bool {
+	i := 0
+	for i < len(trimmed) && i < 6 && trimmed[i] == '#' {
+		i++
+	}
+	return i > 0 && i < len(trimmed) && trimmed[i] == ' '
+}
+
+func isTrailerLine(trimmed string) bool {
+	return hyphenTrailerRegex.MatchString(trimmed) ||
+		keywordTrailerRegex.MatchString(trimmed) ||
+		issueRefLineRegex.MatchString(trimmed) ||
+		standaloneURLRegex.MatchString(trimmed)
+}
+
+func listMarkerInfo(line string) (itemIndent, contentIndent int, ok bool) {
+	lead, hasTab := leadingSpaces(line)
+	if hasTab {
+		return 0, 0, false
+	}
+	rest := line[lead:]
+	if len(rest) >= 3 && (rest[0] == '-' || rest[0] == '*' || rest[0] == '+') && rest[1] == ' ' {
+		i := 1
+		for i < len(rest) && rest[i] == ' ' {
+			i++
+		}
+		if i < len(rest) {
+			return lead, lead + i, true
+		}
+	}
+	if orderedListLineRegex.MatchString(rest) {
+		i := 0
+		for i < len(rest) && rest[i] >= '0' && rest[i] <= '9' {
+			i++
+		}
+		i++ // '.' or ')'
+		for i < len(rest) && rest[i] == ' ' {
+			i++
+		}
+		if i < len(rest) {
+			return lead, lead + i, true
+		}
+	}
+	return 0, 0, false
+}
+
+// groupCommitMessageLines groups 50/72 hard-wrapped English prose and list-item
+// continuation lines into logical lines while keeping structural lines intact.
+func groupCommitMessageLines(lines []string) []logicalLineGroup {
+	var groups []logicalLineGroup
+	var activeFence byte
+
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if activeFence != 0 {
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			if isClosingFence(trimmed, activeFence) {
+				activeFence = 0
+			}
+			continue
+		}
+
+		if marker, ok := fenceMarker(trimmed); ok {
+			activeFence = marker
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			continue
+		}
+
+		if trimmed == "" {
+			groups = append(groups, logicalLineGroup{
+				lines:            []string{""},
+				isBlankSeparator: true,
+			})
+			continue
+		}
+
+		// Keep the commit subject line separate even if the body starts without a blank line.
+		if i == 0 {
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			continue
+		}
+
+		if strings.HasPrefix(trimmed, ">") || isHeadingLine(trimmed) || isTrailerLine(trimmed) {
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			continue
+		}
+
+		if itemIndent, contentIndent, ok := listMarkerInfo(line); ok {
+			kind := logicalLineStandalone
+			if !containsCJK(line) {
+				kind = logicalLineListItem
+			}
+			groups = append(groups, logicalLineGroup{
+				lines:             []string{line},
+				kind:              kind,
+				listItemIndent:    itemIndent,
+				listContentIndent: contentIndent,
+			})
+			continue
+		}
+
+		lead, hasTab := leadingSpaces(line)
+		hasCJK := containsCJK(line)
+
+		if lead > 0 || hasTab {
+			// Join wrapped continuation lines of an English list item only when indented
+			// to the list content column (deeper indents may be nested code blocks).
+			if !hasTab && !hasCJK && len(groups) > 0 {
+				prev := &groups[len(groups)-1]
+				if prev.kind == logicalLineListItem && lead > prev.listItemIndent && lead <= prev.listContentIndent {
+					prev.lines = append(prev.lines, line)
+					continue
+				}
+			}
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			continue
+		}
+
+		if hasCJK {
+			groups = append(groups, logicalLineGroup{lines: []string{line}})
+			continue
+		}
+
+		if len(groups) > 0 && groups[len(groups)-1].kind == logicalLineProse {
+			groups[len(groups)-1].lines = append(groups[len(groups)-1].lines, line)
+			continue
+		}
+
+		groups = append(groups, logicalLineGroup{
+			lines: []string{line},
+			kind:  logicalLineProse,
+		})
+	}
+
+	return groups
+}
+
+func unwrapCommitMessageForTranslation(msg string) string {
+	normalized := strings.ReplaceAll(msg, "\r\n", "\n")
+	groups := groupCommitMessageLines(strings.Split(normalized, "\n"))
+	out := make([]string, 0, len(groups))
+	for _, g := range groups {
+		if len(g.lines) == 1 {
+			out = append(out, g.lines[0])
+			continue
+		}
+		var b strings.Builder
+		b.WriteString(strings.TrimRight(g.lines[0], " \t"))
+		for _, cont := range g.lines[1:] {
+			b.WriteByte(' ')
+			b.WriteString(strings.TrimSpace(cont))
+		}
+		out = append(out, b.String())
+	}
+	return strings.Join(out, "\n")
+}
+
+func splitCommitBlocks(groups []logicalLineGroup) [][]logicalLineGroup {
+	var blocks [][]logicalLineGroup
+	var current []logicalLineGroup
+	for _, g := range groups {
+		if g.isBlankSeparator {
+			if len(current) > 0 {
+				blocks = append(blocks, current)
+				current = nil
+			}
+			continue
+		}
+		current = append(current, g)
+	}
+	if len(current) > 0 {
+		blocks = append(blocks, current)
+	}
+	return blocks
+}
+
+func splitRawBlocks(lines []string) [][]string {
+	var blocks [][]string
+	var current []string
+	var activeFence byte
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if activeFence != 0 {
+			current = append(current, line)
+			if isClosingFence(trimmed, activeFence) {
+				activeFence = 0
+			}
+			continue
+		}
+		if marker, ok := fenceMarker(trimmed); ok {
+			activeFence = marker
+			current = append(current, line)
+			continue
+		}
+		if trimmed == "" {
+			if len(current) > 0 {
+				blocks = append(blocks, current)
+				current = nil
+			}
+			continue
+		}
+		current = append(current, line)
+	}
+	if len(current) > 0 {
+		blocks = append(blocks, current)
+	}
+	return blocks
+}
+
+func appendAlignedRows(leftOut, rightOut *[]string, leftLines, rightLines []string) {
+	n := max(len(leftLines), len(rightLines))
+	for i := range n {
+		var l, r string
+		if i < len(leftLines) {
+			l = leftLines[i]
+		}
+		if i < len(rightLines) {
+			r = rightLines[i]
+		}
+		*leftOut = append(*leftOut, l)
+		*rightOut = append(*rightOut, r)
+	}
+}
+
+func alignSideBySideLines(origLines, rightLines []string, leftWidth, rightWidth int) (leftWrapped, rightWrapped []string) {
+	leftBlocks := splitCommitBlocks(groupCommitMessageLines(origLines))
+	rightBlocks := splitRawBlocks(rightLines)
+
+	if len(leftBlocks) == 0 || len(leftBlocks) != len(rightBlocks) {
+		return wrapLinesToWidth(origLines, leftWidth), wrapLinesToWidth(rightLines, rightWidth)
+	}
+
+	for bi := range leftBlocks {
+		if bi > 0 {
+			leftWrapped = append(leftWrapped, "")
+			rightWrapped = append(rightWrapped, "")
+		}
+		lb := leftBlocks[bi]
+		rb := rightBlocks[bi]
+
+		if len(lb) == len(rb) {
+			for gi := range lb {
+				appendAlignedRows(
+					&leftWrapped,
+					&rightWrapped,
+					wrapLinesToWidth(lb[gi].lines, leftWidth),
+					wrapLineToWidth(rb[gi], rightWidth),
+				)
+			}
+			continue
+		}
+
+		var flatLeft []string
+		for _, g := range lb {
+			flatLeft = append(flatLeft, g.lines...)
+		}
+		appendAlignedRows(
+			&leftWrapped,
+			&rightWrapped,
+			wrapLinesToWidth(flatLeft, leftWidth),
+			wrapLinesToWidth(rb, rightWidth),
+		)
+	}
+
+	return leftWrapped, rightWrapped
+}
+
 func injectSideBySideTranslation(gitShowOutput, translationText string, columns int) string {
 	header, rawMessage, diff := splitGitShowSections(gitShowOutput)
 
@@ -283,8 +620,8 @@ func injectSideBySideTranslation(gitShowOutput, translationText string, columns 
 	leftWidth := usable / 2
 	rightWidth := usable - leftWidth
 
-	leftWrapped := wrapLinesToWidth(origLines, leftWidth)
-	rightWrapped := wrapLinesToWidth(strings.Split(translationText, "\n"), rightWidth)
+	rightLines := strings.Split(strings.ReplaceAll(translationText, "\r\n", "\n"), "\n")
+	leftWrapped, rightWrapped := alignSideBySideLines(origLines, rightLines, leftWidth, rightWidth)
 
 	rowCount := max(len(leftWrapped), len(rightWrapped))
 	var result []string
@@ -443,6 +780,7 @@ func loadCommitTranslationInput(rev, workDir string) (msg, commitContext, system
 	if msg == "" {
 		return "", "", "", fmt.Errorf("commit message for '%s' is empty", rev)
 	}
+	msg = unwrapCommitMessageForTranslation(msg)
 
 	commitContext = buildCommitContext(rev, workDir)
 	systemPrompt = buildSystemPrompt(commitContext)
