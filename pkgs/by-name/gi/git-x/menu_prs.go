@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/gitcmd"
 )
@@ -16,6 +18,12 @@ const (
 	menuActionPRCheckout       = "Check out PR worktree (git x wt pr)"
 	menuActionPRBrowse         = "Open PR in browser (gh pr view --web)"
 	menuActionPRCheckoutManual = "Check out PR by number/URL (git x wt pr)"
+
+	// TTY `gh pr list` emits 4 header lines before the first PR row.
+	// Keeping --header-lines fixed at 4 lets fzf start immediately while gh runs,
+	// and keeps short empty/error notices in the non-selectable header area.
+	menuPRHeaderLines  = 4
+	menuPRLoadingGhost = "Loading pull requests..."
 )
 
 type menuPRRepoInfo struct {
@@ -38,13 +46,15 @@ func detectMenuPRRepos(r *gitcmd.Runner) menuPRRepoInfo {
 	return info
 }
 
-func runGHPRList(workDir, repo string, stderr io.Writer) ([]byte, error) {
+func runGHPRListContext(ctx context.Context, workDir, repo string) ([]byte, error) {
 	// Keep `gh pr list` TTY output instead of `--json --template` so draft and state colors stay intact.
 	args := []string{"pr", "list", "--state", "open"}
 	if repo != "" {
 		args = append(args, "--repo", repo)
 	}
-	cmd := exec.Command("gh", args...)
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	// Bound pipe wait on cancel so grandchild helpers (e.g. wrappers or credential helpers) cannot stall view switching.
+	cmd.WaitDelay = 100 * time.Millisecond
 	if workDir != "" {
 		cmd.Dir = workDir
 		cmd.Env = append(gitcmd.IsolatedEnv(os.Environ()), "GH_FORCE_TTY=100%")
@@ -58,9 +68,14 @@ func runGHPRList(workDir, repo string, stderr io.Writer) ([]byte, error) {
 	if err := cmd.Run(); err != nil {
 		detail := strings.TrimSpace(errBuf.String())
 		if detail != "" {
-			fmt.Fprintln(stderr, detail)
+			return nil, fmt.Errorf("gh pr list: %s (%w)", detail, err)
 		}
 		return nil, fmt.Errorf("gh pr list: %w", err)
+	}
+	if len(bytes.TrimSpace(out.Bytes())) == 0 {
+		if detail := strings.TrimSpace(errBuf.String()); detail != "" {
+			return []byte("\n" + detail + "\n"), nil
+		}
 	}
 	return out.Bytes(), nil
 }
@@ -109,16 +124,23 @@ func openGHPRInBrowser(workDir, repo, rawPR string, stderr io.Writer) error {
 	return cmd.Run()
 }
 
-func ghPRListHeaderLines(raw []byte) int {
-	trimmed := bytes.TrimRight(raw, "\r\n")
-	if len(trimmed) == 0 {
-		return 0
+func formatMenuPRLoadError(targetRepo string, err error) string {
+	title := "Failed to load pull requests"
+	if targetRepo != "" {
+		title = fmt.Sprintf("Failed to load pull requests (%s)", targetRepo)
 	}
-	// TTY `gh pr list` emits 4 header lines before the first PR row.
-	if bytes.Count(trimmed, []byte{'\n'})+1 > 4 {
-		return 4
+	detail := "unknown error"
+	if err != nil {
+		if collapsed := strings.Join(strings.Fields(err.Error()), " "); collapsed != "" {
+			detail = collapsed
+		}
 	}
-	return 0
+	// Keep error text within menuPRHeaderLines (4 lines) so no error line enters the selectable list.
+	return fmt.Sprintf(
+		"\n\x1b[1;31m%s\x1b[0m\n%s\n\x1b[2mSwitch views (^W/^B/^L/^T/^R), press ^X for manual checkout, or Esc to close.\x1b[0m\n",
+		title,
+		detail,
+	)
 }
 
 func menuPRBorderLabel(targetRepo string, canToggleRepo, useUpstream bool) string {
@@ -134,7 +156,31 @@ func menuPRBorderLabel(targetRepo string, canToggleRepo, useUpstream bool) strin
 	return "🔀 Pull Requests (Ctrl-G)"
 }
 
-func menuPRFzfArgs(selfExe, workDir, targetRepo string, canToggleRepo, useUpstream bool, headerLines int, query string) []string {
+func menuPRLoadingBorderLabel(targetRepo string, canToggleRepo, useUpstream bool) string {
+	if targetRepo != "" && canToggleRepo {
+		if useUpstream {
+			return fmt.Sprintf("⏳ Loading PRs — upstream (%s) (Ctrl-G)", targetRepo)
+		}
+		return fmt.Sprintf("⏳ Loading PRs — origin (%s) (Ctrl-G)", targetRepo)
+	}
+	if targetRepo != "" {
+		return fmt.Sprintf("⏳ Loading PRs (%s) (Ctrl-G)", targetRepo)
+	}
+	return "⏳ Loading PRs (Ctrl-G)"
+}
+
+func fzfActionWithArg(action, arg string) string {
+	// Avoid (...) because border labels contain parentheses such as (Ctrl-G), which breaks fzf bind parsing.
+	for _, pair := range [][2]string{{"[", "]"}, {"{", "}"}, {"<", ">"}, {"~", "~"}} {
+		if !strings.Contains(arg, pair[0]) && !strings.Contains(arg, pair[1]) {
+			return action + pair[0] + arg + pair[1]
+		}
+	}
+	sanitized := strings.NewReplacer("[", "(", "]", ")").Replace(arg)
+	return action + "[" + sanitized + "]"
+}
+
+func menuPRFzfArgs(selfExe, workDir, targetRepo string, canToggleRepo, useUpstream bool, query string) []string {
 	previewCmd := fmt.Sprintf(
 		"%s menu _preview-pr %s %s {1}",
 		shellQuote(selfExe),
@@ -153,20 +199,87 @@ func menuPRFzfArgs(selfExe, workDir, targetRepo string, canToggleRepo, useUpstre
 		browseBind = fmt.Sprintf("ctrl-o:execute-silent(gh pr view {1} --repo %s --web)", shellQuote(targetRepo))
 	}
 
-	args := menuCommonFzfStyleArgs(menuPRBorderLabel(targetRepo, canToggleRepo, useUpstream), header, expect, query)
+	loadingLabel := menuPRLoadingBorderLabel(targetRepo, canToggleRepo, useUpstream)
+	normalLabel := menuPRBorderLabel(targetRepo, canToggleRepo, useUpstream)
+	loadBind := fmt.Sprintf("load:%s+change-ghost()", fzfActionWithArg("change-border-label", normalLabel))
+
+	args := menuCommonFzfStyleArgs(loadingLabel, header, expect, query)
 	args = append(args,
 		"--ansi",
 		"--nth=2..",
 		"--accept-nth=1",
+		"--ghost="+menuPRLoadingGhost,
+		fmt.Sprintf("--header-lines=%d", menuPRHeaderLines),
 		"--preview="+previewCmd,
 		"--preview-window=down",
 		"--preview-border=line",
 		"--bind="+browseBind,
+		"--bind="+loadBind,
 	)
-	if headerLines > 0 {
-		args = append(args, fmt.Sprintf("--header-lines=%d", headerLines))
-	}
 	return args
+}
+
+func runMenuPRPipeline(
+	ctx context.Context,
+	fzfCmd *exec.Cmd,
+	targetRepo string,
+	listFn func(context.Context) ([]byte, error),
+) (selectChoice, error) {
+	prCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Use os.Pipe so fzfCmd.Stdin receives an *os.File and Wait returns right away on early exit
+	// instead of waiting for Go's internal stdin copy goroutine while gh is still running.
+	r, w, err := os.Pipe()
+	if err != nil {
+		return selectChoice{}, fmt.Errorf("failed to create PR list pipe: %w", err)
+	}
+	fzfCmd.Stdin = r
+
+	var out bytes.Buffer
+	fzfCmd.Stdout = &out
+
+	if err := fzfCmd.Start(); err != nil {
+		_ = r.Close()
+		_ = w.Close()
+		return selectChoice{}, fmt.Errorf("failed to start fzf: %w", err)
+	}
+	_ = r.Close()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer w.Close()
+
+		rawList, listErr := listFn(prCtx)
+		if prCtx.Err() != nil {
+			return
+		}
+		if listErr != nil {
+			_, _ = io.WriteString(w, formatMenuPRLoadError(targetRepo, listErr))
+			return
+		}
+		_, _ = w.Write(rawList)
+	}()
+
+	fzfErr := fzfCmd.Wait()
+	cancel()
+	<-done
+
+	return parseFzfCommandResult(fzfErr, out.String())
+}
+
+func selectMenuPRStreaming(
+	workDir, targetRepo string,
+	fzfArgs []string,
+	listFn func(context.Context, string, string) ([]byte, error),
+	stderr io.Writer,
+) (selectChoice, error) {
+	fzfCmd := exec.Command("fzf", fzfArgs...)
+	fzfCmd.Stderr = stderr
+	return runMenuPRPipeline(context.Background(), fzfCmd, targetRepo, func(ctx context.Context) ([]byte, error) {
+		return listFn(ctx, workDir, targetRepo)
+	})
 }
 
 func handleMenuPRsStep(
@@ -194,14 +307,8 @@ func handleMenuPRsStep(
 		targetRepo = repos.upstream
 	}
 
-	rawList, err := ui.listPRs(workDir, targetRepo, stderr)
-	if err != nil {
-		return menuStepResult{done: true}, err
-	}
-
-	headerLines := ghPRListHeaderLines(rawList)
-	fzfArgs := menuPRFzfArgs(selfExe, workDir, targetRepo, canToggleRepo, useUpstream, headerLines, query)
-	choice, err := ui.selectMenuItem(menuModePRs, fzfArgs, bytes.NewReader(rawList), stderr)
+	fzfArgs := menuPRFzfArgs(selfExe, workDir, targetRepo, canToggleRepo, useUpstream, query)
+	choice, err := ui.selectPRItem(workDir, targetRepo, fzfArgs, stderr)
 	if err != nil {
 		if errors.Is(err, gitcmd.ErrSelectionCanceled) {
 			return menuStepResult{done: true}, nil

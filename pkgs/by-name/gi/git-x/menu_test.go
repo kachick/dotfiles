@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -564,6 +565,43 @@ func TestRunMenu_ModeSwitchingAndActions(t *testing.T) {
 		}
 		if got := strings.TrimSpace(stdout.String()); got != "/tmp/wt-nixpkgs" {
 			t.Errorf("stdout = %q, want /tmp/wt-nixpkgs", got)
+		}
+	})
+
+	t.Run("prs load error stays inside fzf and allows switching to another view", func(t *testing.T) {
+		isolateEnv(t)
+		_, defaultWT := setupCleanBareRepo(t, "main", nil, "")
+		runGit(t, defaultWT, "remote", "set-url", "origin", "https://github.com/kachick/dotfiles.git")
+
+		var visitedModes []menuMode
+		var prErrorText string
+		ui := menuInteractiveUI{
+			listPRs: func(_, _ string, _ io.Writer) ([]byte, error) {
+				return nil, errors.New("network unreachable")
+			},
+			selectMenuItem: func(mode menuMode, _ []string, input io.Reader, _ io.Writer) (selectChoice, error) {
+				visitedModes = append(visitedModes, mode)
+				raw, _ := io.ReadAll(input)
+				if mode == menuModePRs {
+					prErrorText = string(raw)
+					return selectChoice{Key: "ctrl-w"}, nil
+				}
+				return selectChoice{}, gitcmd.ErrSelectionCanceled
+			},
+		}
+
+		var stdout, stderr bytes.Buffer
+		if err := runMenuWithUI([]string{"--mode", "prs"}, defaultWT, ui, &stdout, &stderr); err != nil {
+			t.Fatalf("prs load error flow failed: %v, stderr: %s", err, stderr.String())
+		}
+
+		wantModes := []menuMode{menuModePRs, menuModeWorktrees}
+		if !slices.Equal(visitedModes, wantModes) {
+			t.Errorf("visitedModes = %v, want %v", visitedModes, wantModes)
+		}
+		if !strings.Contains(prErrorText, "Failed to load pull requests (kachick/dotfiles)") ||
+			!strings.Contains(prErrorText, "network unreachable") {
+			t.Errorf("unexpected PR error header text:\n%s", prErrorText)
 		}
 	})
 }

@@ -95,6 +95,7 @@ type menuInteractiveUI struct {
 	wtUI             wtInteractiveUI
 	selectMenuItem   func(mode menuMode, fzfArgs []string, input io.Reader, stderr io.Writer) (selectChoice, error)
 	selectCommitItem func(gitDir string, fzfArgs []string, stderr io.Writer) (selectChoice, error)
+	selectPRItem     func(workDir, targetRepo string, fzfArgs []string, stderr io.Writer) (selectChoice, error)
 	chooseAction     func(header string, options []string, stderr io.Writer) (string, error)
 	inputText        func(prompt, placeholder string, stderr io.Writer) (string, error)
 	runRefresh       func(workDir string, stderr io.Writer) error
@@ -168,8 +169,35 @@ func (ui menuInteractiveUI) withDefaults() menuInteractiveUI {
 			return wtRunPRWithDeps([]string{"--repo", repo, spec}, workDir, wtPRDeps{}, stdout, stderr)
 		}
 	}
-	if ui.listPRs == nil {
-		ui.listPRs = runGHPRList
+	if ui.selectPRItem == nil {
+		if customSelectMenuItem {
+			selectFn := ui.selectMenuItem
+			listFn := ui.listPRs
+			ui.selectPRItem = func(workDir, targetRepo string, fzfArgs []string, stderr io.Writer) (selectChoice, error) {
+				var rawList []byte
+				var err error
+				if listFn != nil {
+					rawList, err = listFn(workDir, targetRepo, stderr)
+				} else {
+					rawList, err = runGHPRListContext(context.Background(), workDir, targetRepo)
+				}
+				if err != nil {
+					rawList = []byte(formatMenuPRLoadError(targetRepo, err))
+				}
+				return selectFn(menuModePRs, fzfArgs, bytes.NewReader(rawList), stderr)
+			}
+		} else {
+			listFn := runGHPRListContext
+			if ui.listPRs != nil {
+				legacyList := ui.listPRs
+				listFn = func(_ context.Context, workDir, repo string) ([]byte, error) {
+					return legacyList(workDir, repo, io.Discard)
+				}
+			}
+			ui.selectPRItem = func(workDir, targetRepo string, fzfArgs []string, stderr io.Writer) (selectChoice, error) {
+				return selectMenuPRStreaming(workDir, targetRepo, fzfArgs, listFn, stderr)
+			}
+		}
 	}
 	if ui.browsePR == nil {
 		ui.browsePR = openGHPRInBrowser
@@ -248,28 +276,32 @@ func modeFromSwitchKey(key string) (menuMode, bool) {
 	}
 }
 
-func selectMenuItemWithFzf(_ menuMode, fzfArgs []string, input io.Reader, stderr io.Writer) (selectChoice, error) {
-	cmd := exec.Command("fzf", fzfArgs...)
-	cmd.Stdin = input
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+func parseFzfCommandResult(fzfErr error, rawOut string) (selectChoice, error) {
+	if fzfErr != nil {
+		if exitErr, ok := errors.AsType[*exec.ExitError](fzfErr); ok {
 			switch exitErr.ExitCode() {
 			case 130:
 				return selectChoice{}, gitcmd.ErrSelectionCanceled
 			case 1:
-				choice := parseFzfSelectOutput(out.String())
+				choice := parseFzfSelectOutput(rawOut)
 				if choice.Query == "" && choice.Key == "" && choice.Path == "" {
 					return selectChoice{}, gitcmd.ErrSelectionCanceled
 				}
 				return choice, nil
 			}
 		}
-		return selectChoice{}, fmt.Errorf("fzf failed: %w", err)
+		return selectChoice{}, fmt.Errorf("fzf failed: %w", fzfErr)
 	}
-	return parseFzfSelectOutput(out.String()), nil
+	return parseFzfSelectOutput(rawOut), nil
+}
+
+func selectMenuItemWithFzf(_ menuMode, fzfArgs []string, input io.Reader, stderr io.Writer) (selectChoice, error) {
+	cmd := exec.Command("fzf", fzfArgs...)
+	cmd.Stdin = input
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = stderr
+	return parseFzfCommandResult(cmd.Run(), out.String())
 }
 
 func chooseMenuActionWithGum(header string, options []string, stderr io.Writer) (string, error) {
