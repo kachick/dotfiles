@@ -1,5 +1,4 @@
 {
-  bashInteractive,
   bat,
   betterleaks,
   buildGo127Module,
@@ -31,13 +30,6 @@ buildGo127Module (finalAttrs: {
     makeWrapper
   ];
 
-  nativeCheckInputs = [
-    bashInteractive
-    direnv
-    fzf
-    gitMinimal
-  ];
-
   wrapperPath = lib.makeBinPath [
     bat
     betterleaks
@@ -62,6 +54,23 @@ buildGo127Module (finalAttrs: {
   postFixup = ''
     wrapProgram $out/bin/${finalAttrs.meta.mainProgram} \
       --prefix PATH : "${finalAttrs.wrapperPath}"
+  '';
+
+  # Full unit and integration tests run in devShell (`go test ./...` / `task ci:dev`).
+  # Running them again in checkPhase (before wrapProgram) duplicates slow fork-heavy git tests.
+  # Verify the wrapped binary and wrapperPath integration in installCheckPhase instead.
+  doCheck = false;
+
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    "$out/bin/git-x" help >/dev/null
+    tmp="$(mktemp -d)"
+    ${gitMinimal}/bin/git init --bare --initial-branch=main "$tmp/repo/.git" >/dev/null
+    worktree="$(env -i HOME="$tmp" "$out/bin/git-x" init-clean-bare "$tmp/repo")"
+    test "$worktree" = "$tmp/repo/main"
+    test -d "$worktree"
+    runHook postInstallCheck
   '';
 
   vendorHash = null;
