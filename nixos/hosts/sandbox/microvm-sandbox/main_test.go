@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -418,6 +420,42 @@ func TestListRunningInstances(t *testing.T) {
 	}
 }
 
+// Why re-exec the test binary instead of writing a temporary shell script?
+// Writing an executable file and running it immediately under t.Parallel() hits Linux ETXTBSY
+// ("text file busy") when another goroutine forks while the write descriptor is still open
+// (https://github.com/golang/go/issues/22315).
+func TestPickInstanceWithFzfHelperProcess(t *testing.T) {
+	mode := os.Getenv("GO_WANT_FZF_HELPER_PROCESS")
+	if mode == "" {
+		return
+	}
+	switch mode {
+	case "select-second":
+		raw, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			os.Exit(1)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+		if len(lines) >= 2 {
+			fmt.Println(lines[1])
+		}
+		os.Exit(0)
+	case "cancel":
+		os.Exit(130)
+	default:
+		os.Exit(2)
+	}
+}
+
+func fakeFzfCommandFactory(mode string) func(args ...string) *exec.Cmd {
+	return func(args ...string) *exec.Cmd {
+		cmdArgs := append([]string{"-test.run=^TestPickInstanceWithFzfHelperProcess$", "--"}, args...)
+		cmd := exec.Command(os.Args[0], cmdArgs...)
+		cmd.Env = append(os.Environ(), "GO_WANT_FZF_HELPER_PROCESS="+mode)
+		return cmd
+	}
+}
+
 func TestPickInstanceWithFzf(t *testing.T) {
 	t.Parallel()
 
@@ -430,17 +468,11 @@ func TestPickInstanceWithFzf(t *testing.T) {
 
 	t.Run("returns selected instance name from fzf output", func(t *testing.T) {
 		t.Parallel()
-		fakeFzf := filepath.Join(t.TempDir(), "fzf")
-		script := "#!/bin/sh\nsed -n '2p'\n"
-		if err := os.WriteFile(fakeFzf, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-
 		instances := []instanceInfo{
 			{name: "alpha", running: true, pid: 1001, port: 2221},
 			{name: "work-1", running: false, port: 2222},
 		}
-		got, err := pickInstanceWithFzf(instances, "down> ", fakeFzf)
+		got, err := pickInstanceWithCommand(instances, "down> ", fakeFzfCommandFactory("select-second"))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -451,16 +483,10 @@ func TestPickInstanceWithFzf(t *testing.T) {
 
 	t.Run("propagates fzf cancel exit code", func(t *testing.T) {
 		t.Parallel()
-		fakeFzf := filepath.Join(t.TempDir(), "fzf")
-		script := "#!/bin/sh\nexit 130\n"
-		if err := os.WriteFile(fakeFzf, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-
 		instances := []instanceInfo{
 			{name: "alpha", running: true, pid: 1001, port: 2221},
 		}
-		_, err := pickInstanceWithFzf(instances, "exec> ", fakeFzf)
+		_, err := pickInstanceWithCommand(instances, "exec> ", fakeFzfCommandFactory("cancel"))
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 130 {
 			t.Fatalf("got err=%v, want ExitError with code 130", err)

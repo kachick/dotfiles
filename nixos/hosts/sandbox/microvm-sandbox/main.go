@@ -636,6 +636,12 @@ func formatInstanceRow(inst instanceInfo) string {
 }
 
 func pickInstanceWithFzf(instances []instanceInfo, prompt, fzfBin string) (string, error) {
+	return pickInstanceWithCommand(instances, prompt, func(args ...string) *exec.Cmd {
+		return exec.Command(fzfBin, args...)
+	})
+}
+
+func pickInstanceWithCommand(instances []instanceInfo, prompt string, makeCmd func(args ...string) *exec.Cmd) (string, error) {
 	if len(instances) == 0 {
 		return "", errors.New("no microvm-sandbox instances")
 	}
@@ -647,7 +653,7 @@ func pickInstanceWithFzf(instances []instanceInfo, prompt, fzfBin string) (strin
 	}
 
 	header := fmt.Sprintf("%-20s %-10s %-10s %s", "NAME", "STATE", "PID", "PORT")
-	cmd := exec.Command(fzfBin, "--reverse", "--prompt", prompt, "--header", header)
+	cmd := makeCmd("--reverse", "--prompt", prompt, "--header", header)
 	cmd.Stdin = strings.NewReader(input.String())
 	cmd.Stderr = os.Stderr
 

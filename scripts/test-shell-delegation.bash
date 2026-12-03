@@ -133,31 +133,45 @@ assert_log_line "nix develop style bash --rcfile" "RESULT=bash:3"
 # 8. Real herdr E2E (shell_mode = "login", launched with SHLVL=1) -> zsh --login
 reset_log
 cat >"$WORKDIR/run_herdr.bash" <<'EOF'
-herdr server >/dev/null 2>&1 &
+herdr_log="$WORKDIR/herdr-server.log"
+herdr server >"$herdr_log" 2>&1 &
 srv_pid=$!
+trap 'herdr server stop >/dev/null 2>&1 || kill "$srv_pid" 2>/dev/null || true; wait "$srv_pid" 2>/dev/null || true' EXIT
 # herdr status exits 0 even when the server is not running; match its output line instead.
-for _ in $(seq 1 50); do
-	if herdr status server 2>/dev/null | grep -Fxq 'status: running'; then break; fi
+ready=0
+for _ in $(seq 1 200); do
+	if herdr status server 2>/dev/null | grep -Fxq 'status: running'; then
+		ready=1
+		break
+	fi
+	if ! kill -0 "$srv_pid" 2>/dev/null; then
+		echo "herdr server exited before becoming ready:" >&2
+		cat "$herdr_log" >&2
+		exit 1
+	fi
 	sleep 0.1
 done
+if [[ "$ready" -ne 1 ]]; then
+	echo "herdr server did not become ready within timeout:" >&2
+	cat "$herdr_log" >&2
+	exit 1
+fi
 herdr workspace create --label e2e >/dev/null
-for _ in $(seq 1 50); do
+for _ in $(seq 1 100); do
 	if grep -q "^RESULT=" "$TEST_LOG" 2>/dev/null; then break; fi
 	sleep 0.1
 done
-herdr server stop >/dev/null 2>&1 || kill "$srv_pid" 2>/dev/null || true
-wait "$srv_pid" 2>/dev/null || true
 EOF
-env -i HOME="$TEST_HOME" XDG_CONFIG_HOME="$TEST_HOME/.config" PATH="$PATH" TERM=xterm-256color SHELL="$BASH_BIN" SHLVL=1 TEST_LOG="$TEST_LOG" \
+env -i HOME="$TEST_HOME" XDG_CONFIG_HOME="$TEST_HOME/.config" PATH="$PATH" TERM=xterm-256color SHELL="$BASH_BIN" SHLVL=1 TEST_LOG="$TEST_LOG" WORKDIR="$WORKDIR" \
 	"$BASH_BIN" "$WORKDIR/run_herdr.bash"
 assert_log_line "herdr login pane" "RESULT=zsh:login:2"
 
 # 9. Real zellij E2E (no default_shell, launched with SHLVL=1) -> zsh nonlogin
 reset_log
 cat >"$WORKDIR/run_zellij.bash" <<'EOF'
-script -qefc "timeout 5 zellij --config-dir \"$HOME/.config/zellij\" -s e2e-test" /dev/null >/dev/null 2>&1 &
+script -qefc "timeout 15 zellij --config-dir \"$HOME/.config/zellij\" -s e2e-test" /dev/null >/dev/null 2>&1 &
 z_pid=$!
-for _ in $(seq 1 50); do
+for _ in $(seq 1 100); do
 	if grep -q "^RESULT=" "$TEST_LOG" 2>/dev/null; then break; fi
 	sleep 0.1
 done
