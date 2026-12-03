@@ -163,12 +163,9 @@ in
         hide_env_diff = true;
       };
 
-      # Replacement of `programs.direnv.enableNixDirenvIntegration = true;`
-      #
-      # Make much faster, but I may add nix_direnv_watch_file in several repositories when it has `.ruby-version`
-      # See following reference
-      #   - https://github.com/nix-community/nix-direnv/blob/ed2cb75553b4864e3c931a48e3a2cd43b93152c5/README.md?plain=1#L368-L373
-      #   - https://github.com/kachick/ruby-ulid/pull/410
+      # Keep nix-direnv enabled for `use nix`.
+      # `use flake` is overridden by `direnv/lib/zz-iets.sh` below, which loads after
+      # Home Manager's `direnv/lib/hm-nix-direnv.sh`.
       nix-direnv = {
         enable = true;
       };
@@ -187,6 +184,11 @@ in
   xdg.configFile."nushell/env.nu".source = ../config/nushell/env.nu;
   xdg.configFile."nushell/config.nu".source = ../config/nushell/config.nu;
   xdg.configFile."nushell/unix_config.nu".source = ../config/nushell/unix_config.nu;
+
+  # Load after Home Manager's `direnv/lib/hm-nix-direnv.sh` instead of `programs.direnv.stdlib`
+  # (direnv reads `direnvrc` before `lib/*.sh`), so `use flake` runs `iets print-dev-env` and
+  # auto-watches evaluated files via `iets cache paths`.
+  xdg.configFile."direnv/lib/zz-iets.sh".source = pkgs.pinned.iets.passthru.direnvrc;
 
   xdg.configFile."rumdl/rumdl.toml".source = ../config/rumdl/rumdl.toml;
   xdg.configFile."fastfetch/config.jsonc".source = ../config/fastfetch/config.jsonc;

@@ -19,7 +19,12 @@ in
 
     ghadiag = ghadiag.packages.${system}.default;
 
-    iets = iets.packages.${system}.default;
+    # Expose upstream nix/direnvrc in passthru without changing the derivation hash.
+    iets = iets.packages.${system}.default.overrideAttrs (old: {
+      passthru = (old.passthru or { }) // {
+        direnvrc = "${iets}/nix/direnvrc";
+      };
+    });
 
     inherit (_prev)
       # See GH-1085, GH-1134, and GH-1402
