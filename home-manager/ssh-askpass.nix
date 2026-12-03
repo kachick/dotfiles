@@ -7,7 +7,7 @@
 }:
 
 let
-  keyPath = "${config.home.homeDirectory}/.ssh/id_ed25519";
+  keyPath = "${config.home.homeDirectory}/.ssh/id_mldsa44_ed25519";
 in
 {
   home.sessionVariables = {

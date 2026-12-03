@@ -104,6 +104,11 @@ in
 
             # https://serverfault.com/a/1109184/112217
             checkHostIP = false;
+
+            # OpenSSH 10.6 lists ssh-mldsa44-ed25519 last by default; prepend it so
+            # post-quantum hybrid auth is chosen whenever the server supports it.
+            HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+            PubkeyAcceptedAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
           };
         };
       in

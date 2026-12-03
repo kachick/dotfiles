@@ -112,9 +112,17 @@
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
     enable = lib.mkDefault true;
+    # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
+    hostKeys = [
+      {
+        path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+        type = "mldsa44-ed25519";
+      }
+    ];
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "no";
+      PubkeyAcceptedAlgorithms = "ssh-mldsa44-ed25519";
     };
   };
 
