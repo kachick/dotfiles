@@ -61,7 +61,13 @@ func executeNixos(dryRun bool, e env) error {
 
 	if dryRun {
 		// Prefer "build" rather than "test" and "dry-reactivate" for speed and not requiring root permissions.
-		return e.runCmd("nixos-rebuild", "build", "--flake", ".#"+target, "--show-trace")
+		if err := e.runCmd("nixos-rebuild", "build", "--flake", ".#"+target, "--show-trace"); err != nil {
+			return err
+		}
+		if e.fileExists(nixosCurrentSystemPath) && e.fileExists("result") {
+			return runIetsDiff(e, "--closure", nixosCurrentSystemPath, "result")
+		}
+		return nil
 	}
 	return e.runCmd("sudo", "nixos-rebuild", "switch", "--flake", ".#"+target, "--show-trace")
 }

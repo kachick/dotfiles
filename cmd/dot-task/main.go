@@ -157,7 +157,7 @@ func main() {
 
 func run(args []string, e env) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|container-build|container-test|test|check|ci-dev|tui|update|ghcr> [args]")
+		return fmt.Errorf("usage: dot-task <apply|diff|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|container-build|container-test|test|check|ci-dev|tui|update|ghcr> [args]")
 	}
 
 	subcommand := args[0]
@@ -165,6 +165,8 @@ func run(args []string, e env) error {
 	switch subcommand {
 	case "apply":
 		return runApply(rest, e)
+	case "diff":
+		return runDiff(rest, e)
 	case "nixos":
 		return runNixos(rest, e)
 	case "home-manager":
@@ -194,6 +196,6 @@ func run(args []string, e env) error {
 	case "ghcr-preview":
 		return runGHCRPreview(rest, e)
 	default:
-		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|test|check|ci-dev|tui|update|ghcr> [args])", subcommand)
+		return fmt.Errorf("unknown subcommand %q (usage: dot-task <apply|diff|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|test|check|ci-dev|tui|update|ghcr> [args])", subcommand)
 	}
 }

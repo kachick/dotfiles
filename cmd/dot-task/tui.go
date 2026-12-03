@@ -67,6 +67,11 @@ func tuiEntries() []tuiEntry {
 			exec:  func(e env) error { return runApply(nil, e) },
 		},
 		tuiEntry{
+			label: "diff",
+			desc:  "Show closure diff against current NixOS or home-manager profile",
+			exec:  func(e env) error { return runDiff(nil, e) },
+		},
+		tuiEntry{
 			label: "apply:nixos",
 			desc:  "Enable NixOS config for current device",
 			exec:  func(e env) error { return runNixos(nil, e) },

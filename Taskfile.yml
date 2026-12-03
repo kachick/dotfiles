@@ -37,6 +37,13 @@ tasks:
     cmds:
       - ./dist/dot-task apply {{.CLI_ARGS}}
 
+  diff:
+    desc: Show closure or derivation diff via iets diff
+    deps:
+      - build-cmd
+    cmds:
+      - ./dist/dot-task diff {{.CLI_ARGS}}
+
   apply:nixos:
     desc: Enable NixOS config for current device
     deps:
