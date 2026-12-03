@@ -20,7 +20,7 @@ import (
 // Overridden at Nix build time with -ldflags.
 var (
 	defaultTarget        = ""
-	nixBin               = "nix"
+	ietsBin              = "iets"
 	skopeoBin            = "skopeo"
 	nixPrefetchDockerBin = "nix-prefetch-docker"
 )
@@ -51,7 +51,7 @@ func defaultUpdaterEnv() updaterEnv {
 		stderr:         os.Stderr,
 		httpClient:     &http.Client{Timeout: 60 * time.Second},
 		getenv:         os.Getenv,
-		prefetch:       nixPrefetchSHA256,
+		prefetch:       ietsPrefetchSHA256,
 		skopeoDigest:   inspectDockerDigest,
 		prefetchDocker: runNixPrefetchDocker,
 
@@ -67,8 +67,10 @@ func defaultUpdaterEnv() updaterEnv {
 	}
 }
 
-func nixPrefetchSHA256(ctx context.Context, rawURL string) (string, error) {
-	cmd := exec.CommandContext(ctx, nixBin, "store", "prefetch-file", "--json", "--hash-type", "sha256", rawURL)
+func ietsPrefetchSHA256(ctx context.Context, rawURL string) (string, error) {
+	// Use `iets prefetch` instead of `nix store prefetch-file` so downloaded
+	// artifacts for other platforms do not stay behind in `/nix/store`.
+	cmd := exec.CommandContext(ctx, ietsBin, "prefetch", "--json", "--hash-type", "sha256", rawURL)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("prefetching %s: %w", rawURL, err)
@@ -77,10 +79,10 @@ func nixPrefetchSHA256(ctx context.Context, rawURL string) (string, error) {
 		Hash string `json:"hash"`
 	}
 	if err := json.Unmarshal(out, &res); err != nil {
-		return "", fmt.Errorf("parsing nix prefetch output for %s: %w", rawURL, err)
+		return "", fmt.Errorf("parsing iets prefetch output for %s: %w", rawURL, err)
 	}
 	if res.Hash == "" {
-		return "", fmt.Errorf("nix prefetch returned empty hash for %s", rawURL)
+		return "", fmt.Errorf("iets prefetch returned empty hash for %s", rawURL)
 	}
 	return res.Hash, nil
 }

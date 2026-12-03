@@ -96,6 +96,9 @@ iets prefetch --unpack https://github.com/github/gh-actions-lock/archive/refs/ta
 # Raw file hash (fetchurl)
 iets prefetch https://pkg.cloudflareclient.com/pool/noble/main/c/cloudflare-warp/cloudflare-warp_2024.6.497-1_amd64.deb
 
+# Rewrite a mismatched fixed-output hash in place while building
+iets --iets-option fix-hashes always build --builder daemon .#packages.x86_64-linux.<pkg>
+
 # Built-in alternative (adds file to local Nix store)
 nix store prefetch-file --json <URL> | jq -r .hash
 ```

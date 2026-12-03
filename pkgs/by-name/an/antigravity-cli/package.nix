@@ -6,7 +6,7 @@
   buildGo127Module,
   git,
   jq,
-  nix,
+  pinned,
   runCommand,
   writableTmpDirAsHomeHook,
 }:
@@ -191,7 +191,7 @@ antigravity-cli.overrideAttrs (old: {
         "-s"
         "-w"
         "-X main.defaultTarget=antigravity-cli"
-        "-X main.nixBin=${lib.getExe nix}"
+        "-X main.ietsBin=${lib.getExe pinned.iets}"
       ];
 
       meta.mainProgram = "pkg-update";

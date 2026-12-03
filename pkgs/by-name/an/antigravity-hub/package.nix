@@ -4,7 +4,7 @@
   fetchurl,
   antigravity-hub,
   buildGo127Module,
-  nix,
+  pinned,
 }:
 
 let
@@ -63,7 +63,7 @@ antigravity-hub.overrideAttrs (old: {
         "-s"
         "-w"
         "-X main.defaultTarget=antigravity-hub"
-        "-X main.nixBin=${lib.getExe nix}"
+        "-X main.ietsBin=${lib.getExe pinned.iets}"
       ];
 
       meta.mainProgram = "pkg-update";

@@ -4,7 +4,6 @@
   fetchurl,
   buildGo127Module,
   libpcap,
-  nix,
   testers,
 }:
 
@@ -133,7 +132,7 @@ pkgs.cloudflare-warp.overrideAttrs (
           "-s"
           "-w"
           "-X main.defaultTarget=cloudflare-warp"
-          "-X main.nixBin=${lib.getExe nix}"
+          "-X main.ietsBin=${lib.getExe pkgs.pinned.iets}"
         ];
 
         meta.mainProgram = "pkg-update";
