@@ -341,4 +341,43 @@ func TestCheckFlakeRenovateTracking(t *testing.T) {
 			t.Fatal("expected error for non-RE2 lookahead regex, got nil")
 		}
 	})
+
+	t.Run("handles multiline input URLs and ignores comments or outputs", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", validRenovate)
+		writeFile(t, root, "flake.nix", `{
+  inputs = {
+    /* block comment: url = "github:org/repo/v1.0" */
+    iets = {
+      url =
+        "github:numtide/iets/v0.3.0";
+    };
+  };
+  outputs = { ... }: {
+    # Not an input URL; AST traversal must ignore outputs.
+    meta.url = "github:org/repo/v1.0";
+  };
+}
+`)
+		if err := CheckFlakeRenovateTracking(root); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("catches multiline uncovered tag-pinned input URL", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", validRenovate)
+		writeFile(t, root, "flake.nix", `{
+  inputs = {
+    short-tag = {
+      url =
+        "github:org/repo/v1.2";
+    };
+  };
+}
+`)
+		if err := CheckFlakeRenovateTracking(root); err == nil {
+			t.Fatal("expected error for multiline uncovered tag-pinned input, got nil")
+		}
+	})
 }

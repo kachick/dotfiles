@@ -403,9 +403,8 @@ type renovateConfig struct {
 }
 
 var (
-	flakeURLAssignRe = regexp.MustCompile(`\burl\s*=\s*("[^"]+")`)
-	hexSHA40Re       = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
-	hasDigitRe       = regexp.MustCompile(`[0-9]`)
+	hexSHA40Re = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
+	hasDigitRe = regexp.MustCompile(`[0-9]`)
 )
 
 // CheckFlakeRenovateTracking verifies that .github/renovate.jsonc defines valid RE2
@@ -465,25 +464,22 @@ func CheckFlakeRenovateTracking(root string) error {
 		return errors.Join(append(errs, fmt.Errorf("reading %s: %w", flakePath, err))...)
 	}
 
-	lineNum := 0
-	for line := range strings.SplitSeq(string(flakeRaw), "\n") {
-		lineNum++
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "#") {
+	// Parse flake.nix via `iets parse --json` instead of regex so comments,
+	// multi-line bindings, nested attrsets, and non-inputs blocks are handled accurately.
+	flakeAST, err := parseNixFile(flakePath)
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
+
+	for _, u := range extractFlakeInputURLs(flakeAST, flakeRaw) {
+		if !isTagPinnedFlakeURL(u.rawURL) {
 			continue
 		}
-		for _, m := range flakeURLAssignRe.FindAllStringSubmatch(line, -1) {
-			quoted := m[1]
-			rawURL := strings.Trim(quoted, `"`)
-			if !isTagPinnedFlakeURL(rawURL) {
-				continue
-			}
-			if !matchesAnyFlakeRenovateMatcher(quoted, matchers) {
-				errs = append(errs, fmt.Errorf(
-					"flake.nix:%d: tag-pinned input URL %s is not matched by .github/renovate.jsonc customManagers",
-					lineNum, quoted,
-				))
-			}
+		if !matchesAnyFlakeRenovateMatcher(u.quoted, matchers) {
+			errs = append(errs, fmt.Errorf(
+				"flake.nix:%d: tag-pinned input URL %s is not matched by .github/renovate.jsonc customManagers",
+				u.line, u.quoted,
+			))
 		}
 	}
 
