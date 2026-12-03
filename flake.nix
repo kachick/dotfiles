@@ -60,7 +60,7 @@
     };
 
     iets = {
-      url = "github:numtide/iets/v0.2.0";
+      url = "github:numtide/iets/v0.3.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
