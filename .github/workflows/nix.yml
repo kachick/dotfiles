@@ -20,6 +20,7 @@ on:
       - '**.nix'
       - 'go.*'
       - 'testdata/**'
+      - 'iets.toml'
       - 'typos.toml'
       - '!**.md'
   pull_request:
@@ -42,6 +43,7 @@ on:
       - '**.nix'
       - 'go.*'
       - 'testdata/**'
+      - 'iets.toml'
       - 'typos.toml'
       - '!**.md'
   schedule:

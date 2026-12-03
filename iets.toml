@@ -1,0 +1,8 @@
+# https://github.com/numtide/iets/blob/v0.3.0/docs/reference/lints.md
+[lint]
+all = "error"
+
+# containers/layered-image.nix intentionally passes self.lastModifiedDate to
+# dockerTools.buildLayeredImage `created` so the OCI image timestamp matches
+# the commit while package layers stay cached.
+tree-meta-in-drv = "off"

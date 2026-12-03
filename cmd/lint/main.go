@@ -3,10 +3,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"log"
+	"sync"
 
 	"github.com/kachick/dotfiles/cmd/lint/internal/fileutils"
+	"github.com/kachick/dotfiles/cmd/lint/internal/ietslint"
 	"github.com/kachick/dotfiles/cmd/lint/internal/repocheck"
 	"github.com/kachick/dotfiles/internal/runner"
 )
@@ -71,7 +74,28 @@ func main() {
 		log.Fatalln(err)
 	}
 
-	if err := linters.ParallelRun(); err != nil {
+	var (
+		wg          sync.WaitGroup
+		lintersErr  error
+		ietsLintErr error
+	)
+
+	wg.Go(func() {
+		lintersErr = linters.ParallelRun()
+	})
+	if *allFlag {
+		wg.Go(func() {
+			count, err := ietslint.Run(".")
+			if err != nil {
+				ietsLintErr = err
+				return
+			}
+			log.Printf("iets eval-jobs (%d jobs)\n", count)
+		})
+	}
+	wg.Wait()
+
+	if err := errors.Join(lintersErr, ietsLintErr); err != nil {
 		log.Fatalln(err)
 	}
 }

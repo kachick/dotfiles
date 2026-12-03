@@ -1,10 +1,11 @@
-{ pkgs, ... }:
+{ pkgs, nixpkgs, ... }:
 
 {
   default = pkgs.mkShellNoCC {
     env = {
-      # Correct pkgs versions in the nixd inlay hints
-      NIX_PATH = "nixpkgs=${pkgs.path}";
+      # Correct pkgs versions in the nixd inlay hints.
+      # Use the flake input store path instead of pkgs.path (a path value) to avoid re-copying nixpkgs into the store.
+      NIX_PATH = "nixpkgs=${nixpkgs}";
 
       TYPOS_LSP_PATH = pkgs.lib.getExe pkgs.typos-lsp; # For vscode typos extension
 

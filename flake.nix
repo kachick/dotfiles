@@ -80,6 +80,7 @@
 
       overlays = import ./overlays {
         inherit
+          nixpkgs
           kanata-tray
           ghadiag
           iets
@@ -110,7 +111,7 @@
         ''
       );
 
-      devShells = forAllSystems ({ pkgs, ... }: import ./devShells.nix { inherit pkgs; });
+      devShells = forAllSystems ({ pkgs, ... }: import ./devShells.nix { inherit pkgs nixpkgs; });
 
       checks = forAllSystems (
         { pkgs, system }:
