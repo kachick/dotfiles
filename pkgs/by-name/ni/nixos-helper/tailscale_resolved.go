@@ -34,14 +34,28 @@ func defaultTailscaleResolvedEnv() tailscaleResolvedEnv {
 	}
 }
 
-func parseMagicDNSSuffix(data []byte) (string, error) {
-	var status struct {
-		MagicDNSSuffix string `json:"MagicDNSSuffix"`
-	}
+type tailscaleStatus struct {
+	BackendState   string `json:"BackendState"`
+	MagicDNSSuffix string `json:"MagicDNSSuffix"`
+}
+
+func parseTailscaleStatus(data []byte) (tailscaleStatus, error) {
+	var status tailscaleStatus
 	if err := json.Unmarshal(data, &status); err != nil {
-		return "", err
+		return tailscaleStatus{}, err
 	}
-	return strings.TrimSpace(status.MagicDNSSuffix), nil
+	status.BackendState = strings.TrimSpace(status.BackendState)
+	status.MagicDNSSuffix = strings.TrimSpace(status.MagicDNSSuffix)
+	return status, nil
+}
+
+func magicDNSDomains(suffix string) []string {
+	// Include ~ts.net as a routing-only domain so shared nodes in other tailnets
+	// resolve through Tailscale MagicDNS instead of leaking to public DNS.
+	if strings.EqualFold(strings.TrimSuffix(suffix, "."), "ts.net") {
+		return []string{suffix}
+	}
+	return []string{suffix, "~ts.net"}
 }
 
 func runTailscaleResolved(args []string, e tailscaleResolvedEnv) error {
@@ -62,14 +76,25 @@ func runTailscaleResolved(args []string, e tailscaleResolvedEnv) error {
 
 	for attempt := range *attempts {
 		if out, err := e.cmdOutput(*tailscaleBin, "status", "--json"); err == nil {
-			if suffix, parseErr := parseMagicDNSSuffix(out); parseErr == nil && suffix != "" && e.ifaceExists(*iface) {
-				if err := e.runCmd(*resolvectlBin, "dns", *iface, *dnsServer); err != nil {
-					return fmt.Errorf("setting DNS for %s: %w", *iface, err)
+			if status, parseErr := parseTailscaleStatus(out); parseErr == nil {
+				// Skip cleanly when Tailscale is intentionally stopped or logged out
+				// so nixos-rebuild switch does not fail on a disabled tailnet.
+				if status.BackendState == "Stopped" || status.BackendState == "NeedsLogin" {
+					return nil
 				}
-				if err := e.runCmd(*resolvectlBin, "domain", *iface, suffix); err != nil {
-					return fmt.Errorf("setting domain for %s: %w", *iface, err)
+				if status.MagicDNSSuffix != "" && e.ifaceExists(*iface) {
+					if err := e.runCmd(*resolvectlBin, "dns", *iface, *dnsServer); err != nil {
+						return fmt.Errorf("setting DNS for %s: %w", *iface, err)
+					}
+					domainArgs := append([]string{"domain", *iface}, magicDNSDomains(status.MagicDNSSuffix)...)
+					if err := e.runCmd(*resolvectlBin, domainArgs...); err != nil {
+						return fmt.Errorf("setting domain for %s: %w", *iface, err)
+					}
+					if err := e.runCmd(*resolvectlBin, "flush-caches"); err != nil {
+						return fmt.Errorf("flushing resolved caches: %w", err)
+					}
+					return nil
 				}
-				return nil
 			}
 		}
 		if attempt+1 < *attempts {

@@ -41,10 +41,29 @@ func TestRunTailscaleResolved(t *testing.T) {
 
 		want := [][]string{
 			{"/bin/resolvectl", "dns", "tailscale0", "100.100.100.100"},
-			{"/bin/resolvectl", "domain", "tailscale0", "tailnet.ts.net"},
+			{"/bin/resolvectl", "domain", "tailscale0", "tailnet.ts.net", "~ts.net"},
+			{"/bin/resolvectl", "flush-caches"},
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("skips cleanly when Tailscale is stopped", func(t *testing.T) {
+		e := tailscaleResolvedEnv{
+			cmdOutput: func(string, ...string) ([]byte, error) {
+				return []byte(`{"BackendState":"Stopped"}`), nil
+			},
+			runCmd: func(string, ...string) error {
+				t.Fatal("runCmd should not be called when Tailscale is stopped")
+				return nil
+			},
+			ifaceExists: func(string) bool { return true },
+			sleep:       func(time.Duration) { t.Fatal("should not sleep when stopped") },
+		}
+
+		if err := runTailscaleResolved([]string{"--attempts", "2", "--interval", "1ms"}, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
 		}
 	})
 
