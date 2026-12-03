@@ -153,14 +153,13 @@ in
         diffFilter = "${riff} --color=on";
       };
 
+      # Rewrite legacy SSH GitHub URLs to HTTPS so `programs.gh.gitCredentialHelper`
+      # handles GitHub over TLS 1.3 ML-KEM + OAuth without needing a 256-bit ECC SSH key.
       url = {
-        # Why?
-        # - git x get defaults to https, so omit ssh options when pushing
-        # - https://blog.n-z.jp/blog/2013-11-28-git-insteadof.html
-        "git@github.com:" = {
-          pushInsteadOf = [
-            "git://github.com/"
-            "https://github.com/"
+        "https://github.com/" = {
+          insteadOf = [
+            "git@github.com:"
+            "ssh://git@github.com/"
           ];
         };
       };

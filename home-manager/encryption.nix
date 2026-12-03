@@ -41,7 +41,7 @@ in
     # Do NOT include the identity here
     PASSAGE_DIR = "${config.xdg.dataHome}/passage/store";
 
-    # Create with: `age-keygen | age --passphrase --armor`
+    # Create with: `age-keygen -pq | age --passphrase --armor`
     PASSAGE_IDENTITIES_FILE = "${passage_identity_dir}/identities.age";
 
     # Create with: `age --decrypt "$PASSAGE_IDENTITIES_FILE" | age-keygen -y`

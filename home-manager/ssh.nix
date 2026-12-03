@@ -53,34 +53,14 @@ in
     #   - https://github.com/nix-community/home-manager/blob/295d90e22d557ccc3049dc92460b82f372cd3892/modules/programs/ssh.nix#L531-L547
     settings =
       let
-        hosts =
-          let
-            # You can register the same *.pub in different services
-            gitHostingService = {
-              identityFile = "${sshDir}/id_ed25519";
-              identitiesOnly = true;
-              user = "git";
-            };
-          in
-          {
-            # ANYONE can access the registered public key at https://github.com/kachick.keys
-            "github.com" = gitHostingService;
-
-            # ANYONE can access the registered public key at https://gitlab.com/kachick.keys
-            "gitlab.com" = gitHostingService;
-
-            # Need authentication to get the public keys
-            #   - https://stackoverflow.com/questions/23396870/can-i-get-ssh-public-key-from-url-in-bitbucket
-            #   - https://developer.atlassian.com/cloud/bitbucket/rest/api-group-ssh/#api-users-selected-user-ssh-keys-get
-            "bitbucket.org" = gitHostingService;
-
-            # For local VM/container SSH port forwards such as WSL2 and podman-machine.
-            # Keep forwardAgent disabled and do not inherit gitHostingService (which sets user = "git").
-            "localhost" = {
-              StrictHostKeyChecking = "ask";
-              UserKnownHostsFile = "/dev/null";
-            };
+        hosts = {
+          # For local VM/container SSH port forwards such as WSL2 and podman-machine.
+          # Keep forwardAgent disabled.
+          "localhost" = {
+            StrictHostKeyChecking = "ask";
+            UserKnownHostsFile = "/dev/null";
           };
+        };
 
         domains = {
           # mDNS via avahi. Do not enable forwardAgent or accept-new for unauthenticated
@@ -102,9 +82,8 @@ in
             # https://groups.google.com/g/opensshunixdev/c/e5-kTKpxcaI/m/bdVNyL4BBAAJ
             hashKnownHosts = false;
 
-            # - It accepts multiple files separated by whitespace. See https://man.openbsd.org/ssh_config#UserKnownHostsFile for details
-            # - First path should be writable for the `StrictHostKeyChecking != yes` use-case
-            userKnownHostsFile = "${localKnownHostsPath} ${../config/ssh/known_hosts}";
+            # Keep known_hosts writable for local hosts while StrictHostKeyChecking=yes stays fail-closed.
+            userKnownHostsFile = localKnownHostsPath;
 
             # unit: seconds
             serverAliveInterval = 60;

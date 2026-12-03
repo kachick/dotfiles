@@ -31,6 +31,8 @@
   # - Cloudflare MDM's "tunnelonly" parameter is strictly for Cloudflare Zero Trust (Teams).
   #   On Consumer (Free) registrations, MDM tunnelonly fails to connect.
   # - CLI's "warp-cli mode tunnel_only" works on Consumer accounts, so set it via postStart.
+  # - Pin tunnel protocol to MASQUE (HTTP/3 over QUIC with ML-KEM post-quantum key exchange)
+  #   instead of legacy WireGuard, even if an older local registration kept WireGuard.
   systemd.services.cloudflare-warp.postStart = ''
     for _ in $(seq 1 10); do
       if ${config.services.cloudflare-warp.package}/bin/warp-cli --accept-tos mode tunnel_only 2>/dev/null; then
@@ -38,6 +40,8 @@
       fi
       sleep 1
     done
+
+    ${config.services.cloudflare-warp.package}/bin/warp-cli --accept-tos tunnel protocol set MASQUE 2>/dev/null || true
 
     # Exclude Tailscale control plane and DERP relay endpoints from split tunnel.
     # WARP requires both apex and wildcard entries to match apex and subdomains.
