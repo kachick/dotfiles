@@ -37,11 +37,6 @@
       inputs.flake-compat.follows = "flake-compat";
     };
 
-    disko = {
-      url = "github:nix-community/disko";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Why prefer tracking the default branch rather than a release tag?
     # Upstream (astro/microvm-nix) has not issued any new git tags since v0.5.0 in April 2024.
     microvm = {
