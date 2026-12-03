@@ -34,7 +34,7 @@ jobs:
         run: df -h
       - name: Build NixOS ISO
         run: |
-          nix build ".#nixosConfigurations.installer.config.system.build.isoImage" --show-trace
+          nix build --no-update-lock-file ".#nixosConfigurations.installer.config.system.build.isoImage" --show-trace
       - name: Logging disk space after build
         run: df -h
       - name: Upload ISO as artifact

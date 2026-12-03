@@ -147,7 +147,7 @@ func runPackage(args []string) error {
 
 	buildTarget := packageBuildTarget(pname, meta.outputs)
 	var outBuf bytes.Buffer
-	buildArgs := []string{"build", buildTarget, "--no-link", "--print-out-paths", "--no-keep-build-log", "--show-trace"}
+	buildArgs := []string{"build", "--no-update-lock-file", buildTarget, "--no-link", "--print-out-paths", "--no-keep-build-log", "--show-trace"}
 	var buildEnv []string
 
 	if !isFree {
@@ -183,7 +183,7 @@ func runPackage(args []string) error {
 		fmt.Printf("Skipping tests for %s as requested.\n", pname)
 	} else {
 		evalTarget := fmt.Sprintf(".#%s.passthru.tests", pname)
-		evalArgs := []string{"eval", evalTarget}
+		evalArgs := []string{"eval", "--no-update-lock-file", evalTarget}
 		if !isFree {
 			evalArgs = append(evalArgs, "--impure")
 		}
@@ -237,7 +237,7 @@ func evalPackageMeta(pname string, arch string) (packageMeta, error) {
 
 	target := fmt.Sprintf("%s#packages.%s.%s", repoRoot, arch, pname)
 	applyExpr := `pkg: { license = pkg.meta.license or null; outputs = pkg.outputs or [ "out" ]; }`
-	cmd := exec.Command("nix", "eval", "--json", target, "--apply", applyExpr)
+	cmd := exec.Command("nix", "eval", "--no-update-lock-file", "--json", target, "--apply", applyExpr)
 	out, err := cmd.Output()
 	if err != nil {
 		return packageMeta{}, fmt.Errorf("failed to evaluate metadata for %s: %w", pname, err)
@@ -335,7 +335,7 @@ func runNixos(args []string) error {
 
 	buildTarget := fmt.Sprintf(".#nixosConfigurations.%s.config.system.build.toplevel", host)
 	var outBuf bytes.Buffer
-	buildCmd := exec.Command("nix", "build", buildTarget, "--no-link", "--print-out-paths", "--no-keep-build-log", "--show-trace")
+	buildCmd := exec.Command("nix", "build", "--no-update-lock-file", buildTarget, "--no-link", "--print-out-paths", "--no-keep-build-log", "--show-trace")
 	buildCmd.Stdout = io.MultiWriter(os.Stdout, &outBuf)
 	buildCmd.Stderr = os.Stderr
 
@@ -710,7 +710,7 @@ func runPush(args []string) error {
 }
 
 func evalFlakeAttrRaw(attr string) (string, error) {
-	out, err := exec.Command("nix", "eval", "--raw", attr).Output()
+	out, err := exec.Command("nix", "eval", "--no-update-lock-file", "--raw", attr).Output()
 	if err != nil {
 		return "", fmt.Errorf("evaluating flake attribute %s: %w", attr, err)
 	}
@@ -887,7 +887,7 @@ func runWarmup(args []string) error {
 	case "packages":
 		fmt.Println("Warming up Nix packages evaluation...")
 		evalTarget := fmt.Sprintf("%s#packages.%s", repoRoot, arch)
-		evalCmd := exec.Command("nix", "eval", evalTarget, "--apply", "builtins.attrNames")
+		evalCmd := exec.Command("nix", "eval", "--no-update-lock-file", evalTarget, "--apply", "builtins.attrNames")
 		evalCmd.Stdout = os.Stdout
 		evalCmd.Stderr = os.Stderr
 		if err := evalCmd.Run(); err != nil {
@@ -898,7 +898,7 @@ func runWarmup(args []string) error {
 		// so warmup pulls cached store paths without building local code twice.
 		fmt.Println("Warming up common store paths with upstream baseline package (nixpkgs#go)...")
 		buildTarget := fmt.Sprintf("nixpkgs#legacyPackages.%s.go", arch)
-		buildCmd := exec.Command("nix", "build", "--inputs-from", repoRoot, buildTarget, "--no-link", "--no-keep-build-log")
+		buildCmd := exec.Command("nix", "build", "--no-update-lock-file", "--inputs-from", repoRoot, buildTarget, "--no-link", "--no-keep-build-log")
 		buildCmd.Stdout = os.Stdout
 		buildCmd.Stderr = os.Stderr
 		if err := buildCmd.Run(); err != nil {
@@ -909,7 +909,7 @@ func runWarmup(args []string) error {
 		fmt.Println("Warming up NixOS configurations evaluation...")
 		evalTarget := fmt.Sprintf("%s#nixosConfigurations", repoRoot)
 		evalCmd := exec.Command(
-			"nix", "eval", evalTarget, "--apply",
+			"nix", "eval", "--no-update-lock-file", evalTarget, "--apply",
 			"configs: [ configs.desktop-free.config.system.build.toplevel.drvPath configs.wsl.config.system.build.toplevel.drvPath ]",
 		)
 		evalCmd.Stdout = os.Stdout

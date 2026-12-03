@@ -119,9 +119,9 @@ jobs:
           ls -alh ~
       - name: Inspect flake outputs
         run: |
-          nix flake show
-          nix flake show . --json 2>/dev/null | jq '.packages | ."x86_64-linux" | to_entries | map("\(.key) # \(.value.description)")'
-      - run: nix flake check
+          nix flake show --no-update-lock-file
+          nix flake show . --no-update-lock-file --json 2>/dev/null | jq '.packages | ."x86_64-linux" | to_entries | map("\(.key) # \(.value.description)")'
+      - run: nix flake check --no-update-lock-file
 
   devShell:
     name: 🐚
@@ -143,7 +143,7 @@ jobs:
         # Installing git via nix to make sure it supports config based hooks
         # Because of ubuntu-slim and ubuntu-26.04 remains on 2.53 or before at 2026-06-18
         run: |
-          nix profile add --inputs-from . nixpkgs#direnv nixpkgs#git
+          nix profile add --no-update-lock-file --inputs-from . nixpkgs#direnv nixpkgs#git
       - name: Load environment variables
         run: |
           direnv allow .
@@ -292,8 +292,8 @@ jobs:
 
       # https://www.reddit.com/r/Nix/comments/1443k3o/comment/jr9ht5g/?utm_source=reddit&utm_medium=web2x&context=3
       - run: mkdir -p ~/.local/state/nix/profiles
-      - run: nix run .#home-manager -- switch -b backup --flake ".#github-actions@ubuntu-26.04"
-      - run: zsh -c 'sudo --preserve-env=PATH env nix run ".#apply-system"'
+      - run: nix run --no-update-lock-file .#home-manager -- switch -b backup --flake ".#github-actions@ubuntu-26.04"
+      - run: zsh -c 'sudo --preserve-env=PATH env nix run --no-update-lock-file ".#apply-system"'
       - name: Print some paths and versions
         run: |
           which zsh
@@ -414,7 +414,7 @@ jobs:
         run: df -h
       - name: Build NixOS ISO
         run: |
-          nix build ".#nixosConfigurations.installer.config.system.build.isoImage" --show-trace
+          nix build --no-update-lock-file ".#nixosConfigurations.installer.config.system.build.isoImage" --show-trace
       - name: Logging disk space after build
         run: df -h
       - name: Upload ISO as artifact

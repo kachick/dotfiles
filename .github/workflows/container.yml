@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euxo pipefail
           go run ./cmd/dot-task container-test --image "home:${STARTED_AT}"
-          nix run .#container-sandbox -- --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
+          nix run --no-update-lock-file .#container-sandbox -- --image "home:${STARTED_AT}" -- /home/visitor/.nix-profile/bin/zsh -c 'cat /etc/nix/nix.conf && la && lat ~/.config'
       - name: Compare layers with GHCR latest
         id: compare-ghcr
         env:
