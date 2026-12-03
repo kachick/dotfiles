@@ -7,6 +7,26 @@
   "nix": {
     "enabled": true
   },
+  // Why use customManagers for tag-pinned GitHub flake inputs?
+  // Renovate's built-in nix manager only tracks refs for NixOS/nixpkgs; other
+  // github:<owner>/<repo>/<tag> inputs are treated as lockfile-only hashes,
+  // so tag updates (e.g. iets v0.2.0 -> v0.3.0) are never detected.
+  // This generic rule catches future tag-pinned inputs automatically, and
+  // .github/workflows/sync-nix-flake-lock.yml updates flake.lock on bot PRs.
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track tag-pinned GitHub flake inputs in flake.nix",
+      "managerFilePatterns": [
+        "/(^|/)flake\\.nix$/"
+      ],
+      "matchStrings": [
+        "\"github:(?<depName>[^/\"'?#]+/[^/\"'?#]+)/(?<currentValue>v?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)[\"'?#]"
+      ],
+      "datasourceTemplate": "github-tags",
+      "depTypeTemplate": "flake-input"
+    }
+  ],
   "packageRules": [
     {
       "description": "Keep channel-tracking flake inputs fixed to current release series",

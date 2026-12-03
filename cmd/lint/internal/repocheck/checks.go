@@ -22,6 +22,7 @@ func RunAll(root string) error {
 		CheckByNamePrefixes(root),
 		CheckZizmorIgnores(root),
 		CheckBashHeaders(root),
+		CheckFlakeRenovateTracking(root),
 	)
 }
 
@@ -391,4 +392,140 @@ func CheckBashHeaders(root string) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+type renovateConfig struct {
+	CustomManagers []struct {
+		CustomType          string   `json:"customType"`
+		ManagerFilePatterns []string `json:"managerFilePatterns"`
+		MatchStrings        []string `json:"matchStrings"`
+	} `json:"customManagers"`
+}
+
+var (
+	flakeURLAssignRe = regexp.MustCompile(`\burl\s*=\s*("[^"]+")`)
+	hexSHA40Re       = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
+	hasDigitRe       = regexp.MustCompile(`[0-9]`)
+)
+
+// CheckFlakeRenovateTracking verifies that .github/renovate.jsonc defines valid RE2
+// customManagers for flake.nix and that every tag-pinned flake input URL is matched.
+// Renovate's built-in nix manager ignores non-nixpkgs tags, so missing coverage here
+// would silently stop updates for newly added tag-pinned inputs.
+func CheckFlakeRenovateTracking(root string) error {
+	renovatePath := filepath.Join(root, ".github", "renovate.jsonc")
+	renovateRaw, err := os.ReadFile(renovatePath)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", renovatePath, err)
+	}
+
+	var cfg renovateConfig
+	if err := json.Unmarshal(stripJSONCComments(renovateRaw), &cfg); err != nil {
+		return fmt.Errorf("parsing %s: %w", renovatePath, err)
+	}
+
+	var matchers []*regexp.Regexp
+	var errs []error
+	for _, cm := range cfg.CustomManagers {
+		if cm.CustomType != "regex" {
+			continue
+		}
+		targetsFlake := false
+		for _, p := range cm.ManagerFilePatterns {
+			if strings.Contains(p, "flake") {
+				targetsFlake = true
+				break
+			}
+		}
+		if !targetsFlake {
+			continue
+		}
+		for _, pattern := range cm.MatchStrings {
+			goPattern := strings.ReplaceAll(pattern, "(?<", "(?P<")
+			re, err := regexp.Compile(goPattern)
+			if err != nil {
+				errs = append(errs, fmt.Errorf(".github/renovate.jsonc: invalid RE2 flake regex %q: %w", pattern, err))
+				continue
+			}
+			if re.SubexpIndex("depName") < 0 || re.SubexpIndex("currentValue") < 0 {
+				errs = append(errs, fmt.Errorf(".github/renovate.jsonc: flake regex %q must capture depName and currentValue", pattern))
+				continue
+			}
+			matchers = append(matchers, re)
+		}
+	}
+
+	if len(matchers) == 0 && len(errs) == 0 {
+		return errors.New(".github/renovate.jsonc: missing customManagers regex for flake.nix tag-pinned inputs")
+	}
+
+	flakePath := filepath.Join(root, "flake.nix")
+	flakeRaw, err := os.ReadFile(flakePath)
+	if err != nil {
+		return errors.Join(append(errs, fmt.Errorf("reading %s: %w", flakePath, err))...)
+	}
+
+	lineNum := 0
+	for line := range strings.SplitSeq(string(flakeRaw), "\n") {
+		lineNum++
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		for _, m := range flakeURLAssignRe.FindAllStringSubmatch(line, -1) {
+			quoted := m[1]
+			rawURL := strings.Trim(quoted, `"`)
+			if !isTagPinnedFlakeURL(rawURL) {
+				continue
+			}
+			if !matchesAnyFlakeRenovateMatcher(quoted, matchers) {
+				errs = append(errs, fmt.Errorf(
+					"flake.nix:%d: tag-pinned input URL %s is not matched by .github/renovate.jsonc customManagers",
+					lineNum, quoted,
+				))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+func isTagPinnedFlakeURL(rawURL string) bool {
+	if strings.Contains(rawURL, "/refs/tags/") {
+		return true
+	}
+	rest, ok := strings.CutPrefix(rawURL, "github:")
+	if !ok {
+		return false
+	}
+	if idx := strings.IndexAny(rest, "?#"); idx >= 0 {
+		rest = rest[:idx]
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) < 3 {
+		return false
+	}
+	ref := parts[2]
+	if hexSHA40Re.MatchString(ref) {
+		return false
+	}
+	if strings.HasPrefix(ref, "nixos-") || strings.HasPrefix(ref, "release-") {
+		return false
+	}
+	return hasDigitRe.MatchString(ref)
+}
+
+func matchesAnyFlakeRenovateMatcher(quoted string, matchers []*regexp.Regexp) bool {
+	for _, re := range matchers {
+		m := re.FindStringSubmatch(quoted)
+		if m == nil {
+			continue
+		}
+		depIdx := re.SubexpIndex("depName")
+		verIdx := re.SubexpIndex("currentValue")
+		if depIdx >= 0 && verIdx >= 0 && m[depIdx] != "" && m[verIdx] != "" {
+			return true
+		}
+	}
+	return false
 }

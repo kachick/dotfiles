@@ -249,3 +249,96 @@ func TestCheckBashHeaders(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckFlakeRenovateTracking(t *testing.T) {
+	writeFile := func(t *testing.T, root, rel, content string) {
+		t.Helper()
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	validRenovate := `{
+  // comment
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)flake\\.nix$/"],
+      "matchStrings": [
+        "\"github:(?<depName>[^/\"'?#]+/[^/\"'?#]+)/(?<currentValue>v?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)[\"'?#]"
+      ],
+      "datasourceTemplate": "github-tags"
+    }
+  ]
+}
+`
+
+	t.Run("matches semver tag inputs and ignores branches or channels", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", validRenovate)
+		writeFile(t, root, "flake.nix", `{
+  inputs = {
+    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+    kanata-tray.url = "github:kachick/kanata-tray/cgo-disabled";
+    iets.url = "github:numtide/iets/v0.2.0";
+    sub.url = "github:org/repo/1.2.3-rc.1?dir=nix";
+  };
+}
+`)
+		if err := CheckFlakeRenovateTracking(root); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("rejects uncovered tag-pinned flake input", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", validRenovate)
+		writeFile(t, root, "flake.nix", `{
+  inputs = {
+    short-tag.url = "github:org/repo/v1.2";
+  };
+}
+`)
+		if err := CheckFlakeRenovateTracking(root); err == nil {
+			t.Fatal("expected error for uncovered tag-pinned input, got nil")
+		}
+	})
+
+	t.Run("rejects uncovered tarball tag URL", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", validRenovate)
+		writeFile(t, root, "flake.nix", `{
+  inputs = {
+    tarball.url = "https://github.com/org/repo/archive/refs/tags/v1.0.0.tar.gz";
+  };
+}
+`)
+		if err := CheckFlakeRenovateTracking(root); err == nil {
+			t.Fatal("expected error for uncovered tarball tag URL, got nil")
+		}
+	})
+
+	t.Run("rejects non-RE2 regex in renovate config", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, ".github/renovate.jsonc", `{
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)flake\\.nix$/"],
+      "matchStrings": [
+        "\"github:(?<depName>[^/]+/[^/]+)/(?<currentValue>v\\d+\\.\\d+\\.\\d+)(?=\")"
+      ]
+    }
+  ]
+}
+`)
+		writeFile(t, root, "flake.nix", `{ inputs.iets.url = "github:numtide/iets/v0.2.0"; }`)
+		if err := CheckFlakeRenovateTracking(root); err == nil {
+			t.Fatal("expected error for non-RE2 lookahead regex, got nil")
+		}
+	})
+}
