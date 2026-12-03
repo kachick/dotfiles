@@ -147,6 +147,30 @@ func TestIsLicenseJSONFree(t *testing.T) {
 	}
 }
 
+func TestPackageBuildTarget(t *testing.T) {
+	tests := []struct {
+		name    string
+		pname   string
+		outputs []string
+		want    string
+	}{
+		{name: "single out", pname: "git-x", outputs: []string{"out"}, want: ".#git-x"},
+		{name: "multi output with dev and installedTests", pname: "ibus", outputs: []string{"out", "dev", "installedTests"}, want: ".#ibus^out,dev"},
+		{name: "multi output without dev", pname: "zed-editor", outputs: []string{"out", "remote_server"}, want: ".#zed-editor"},
+		{name: "bin default with dev", pname: "example", outputs: []string{"bin", "out", "dev"}, want: ".#example^bin,dev"},
+		{name: "dev as only output", pname: "headers", outputs: []string{"dev"}, want: ".#headers"},
+		{name: "empty outputs", pname: "empty", outputs: nil, want: ".#empty"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := packageBuildTarget(tt.pname, tt.outputs); got != tt.want {
+				t.Errorf("packageBuildTarget(%q, %v) = %q, want %q", tt.pname, tt.outputs, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestIsPackageFree(t *testing.T) {
 	if _, err := exec.LookPath("nix"); err != nil {
 		t.Skip("skipping test: nix is not installed in PATH")
@@ -178,6 +202,16 @@ func TestIsPackageFree(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("ibus exposes dev output for build target", func(t *testing.T) {
+		meta, err := evalPackageMeta("ibus", sys)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := packageBuildTarget("ibus", meta.outputs); got != ".#ibus^out,dev" {
+			t.Errorf("packageBuildTarget(ibus, %v) = %q, want %q", meta.outputs, got, ".#ibus^out,dev")
+		}
+	})
 }
 
 func TestIsCacheableStorePath(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -138,12 +139,13 @@ func runPackage(args []string) error {
 		arch = detectedArch
 	}
 
-	isFree, err := isPackageFree(pname, arch)
+	meta, err := evalPackageMeta(pname, arch)
 	if err != nil {
-		return fmt.Errorf("checking license for %s: %w", pname, err)
+		return fmt.Errorf("evaluating package metadata for %s: %w", pname, err)
 	}
+	isFree := meta.isFree
 
-	buildTarget := fmt.Sprintf(".#%s", pname)
+	buildTarget := packageBuildTarget(pname, meta.outputs)
 	var outBuf bytes.Buffer
 	buildArgs := []string{"build", buildTarget, "--no-link", "--print-out-paths", "--no-keep-build-log", "--show-trace"}
 	var buildEnv []string
@@ -222,24 +224,64 @@ func gitRepoRoot() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func isPackageFree(pname string, arch string) (bool, error) {
+type packageMeta struct {
+	isFree  bool
+	outputs []string
+}
+
+func evalPackageMeta(pname string, arch string) (packageMeta, error) {
 	repoRoot, err := gitRepoRoot()
 	if err != nil {
-		return false, err
+		return packageMeta{}, err
 	}
 
 	target := fmt.Sprintf("%s#packages.%s.%s", repoRoot, arch, pname)
-	cmd := exec.Command("nix", "eval", "--json", target, "--apply", "pkg: pkg.meta.license or null")
+	applyExpr := `pkg: { license = pkg.meta.license or null; outputs = pkg.outputs or [ "out" ]; }`
+	cmd := exec.Command("nix", "eval", "--json", target, "--apply", applyExpr)
 	out, err := cmd.Output()
 	if err != nil {
-		return false, fmt.Errorf("failed to evaluate license for %s: %w", pname, err)
+		return packageMeta{}, fmt.Errorf("failed to evaluate metadata for %s: %w", pname, err)
 	}
 
-	free, err := isLicenseJSONFree(out)
-	if err != nil {
-		return false, fmt.Errorf("parsing license for %s: %w", pname, err)
+	var parsed struct {
+		License any      `json:"license"`
+		Outputs []string `json:"outputs"`
 	}
-	return free, nil
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		return packageMeta{}, fmt.Errorf("parsing metadata for %s: %w", pname, err)
+	}
+
+	free, err := isLicenseValueFree(parsed.License)
+	if err != nil {
+		return packageMeta{}, fmt.Errorf("parsing license for %s: %w", pname, err)
+	}
+	return packageMeta{
+		isFree:  free,
+		outputs: parsed.Outputs,
+	}, nil
+}
+
+// Why not build `^*` (all outputs)?
+// Outputs like `installedTests`, `dist`, or `remote_server` are not needed for downstream NixOS builds
+// and would bloat the binary cache. Downstream buildInputs (e.g. ibus-mozc, gnome-shell) only require
+// `dev` alongside the default output; without caching `dev`, Nix rebuilds the entire derivation downstream.
+func packageBuildTarget(pname string, outputs []string) string {
+	if len(outputs) == 0 || !slices.Contains(outputs, "dev") {
+		return fmt.Sprintf(".#%s", pname)
+	}
+	defaultOut := outputs[0]
+	if defaultOut == "dev" {
+		return fmt.Sprintf(".#%s", pname)
+	}
+	return fmt.Sprintf(".#%s^%s,dev", pname, defaultOut)
+}
+
+func isPackageFree(pname string, arch string) (bool, error) {
+	meta, err := evalPackageMeta(pname, arch)
+	if err != nil {
+		return false, err
+	}
+	return meta.isFree, nil
 }
 
 func isLicenseJSONFree(data []byte) (bool, error) {
