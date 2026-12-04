@@ -47,6 +47,11 @@ in
     # Create with: `age --decrypt "$PASSAGE_IDENTITIES_FILE" | age-keygen -y`
     PASSAGE_RECIPIENTS_FILE = "${PASSAGE_DIR}/.age-recipients";
 
+    # Enforce post-quantum recipients; raise to "YES" once all legacy .age files are migrated.
+    # https://age-encryption.org/pq-warning
+    AGE_PQC_REQUIRED = "ALLOW_ONLY_DECRYPT";
+    AGE_PQC_WARNINGS = "VERBOSE";
+
     # Prevent saving encrypted vault and local state to disk on poweroff or logout.
     # Bitwarden CLI stores both config and encrypted vault cache together in data.json.
     BITWARDENCLI_APPDATA_DIR = "$XDG_RUNTIME_DIR/bitwarden";
