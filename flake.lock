@@ -38,11 +38,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795669399,
-        "narHash": "sha256-OICIUlzhvN4iVsDtuh5VE5SVw60fffZLyVK6zC5u6MA=",
+        "lastModified": 1796178795,
+        "narHash": "sha256-GldVOD8uVzSV5MKJrFgMXLN7gkMmy5V1OngghRcUkWg=",
         "owner": "kachick",
         "repo": "ghadiag",
-        "rev": "14f2c355f4482daa534ac595176ca2bc99a6aee6",
+        "rev": "3f5f0d95ef3df00e5b5d2e402ad9e58a116c216d",
         "type": "github"
       },
       "original": {
@@ -58,11 +58,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796055841,
-        "narHash": "sha256-FY7SCS7c+1abJPdoQfHdx0H/oWVH5HOeMYM5kRuYwd4=",
+        "lastModified": 1796531898,
+        "narHash": "sha256-qbubcicmDsxsUVthUv5WFdfAdWdFfyQmlPjSkFQ4MZs=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "8773bc13147634e7cbde7342487fb0ee6b16314c",
+        "rev": "f06f91ad43ac40f9919a32d671feff3777260870",
         "type": "github"
       },
       "original": {
@@ -122,11 +122,11 @@
         "spectrum": "spectrum"
       },
       "locked": {
-        "lastModified": 1795298370,
-        "narHash": "sha256-mruPu1cqOVBxPiRwrh6r1tnX1OAzMggy+rDk6YuqhK8=",
+        "lastModified": 1796148669,
+        "narHash": "sha256-fFQUHk4pH4UgU3KfdW5+FxER3kft7UjLhJDoO3Me0RA=",
         "owner": "microvm-nix",
         "repo": "microvm.nix",
-        "rev": "430a46d03ef15f1b8b715fafa85f21847960b783",
+        "rev": "b3d2faec8b67921d5ddbd424c52bef040f5d17d7",
         "type": "github"
       },
       "original": {
