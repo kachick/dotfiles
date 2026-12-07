@@ -25,7 +25,7 @@ let
 in
 buildGo127Module (finalAttrs: {
   pname = "lima";
-  version = "2.3.0";
+  version = "2.3.1";
 
   __structuredAttrs = true;
 
@@ -33,10 +33,10 @@ buildGo127Module (finalAttrs: {
     owner = "lima-vm";
     repo = "lima";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-SZweWHyzBL1A0ouvNzGFyYYp465f1/4GT6lBNmIH9MM=";
+    hash = "sha256-dJkC78hI5yEP2iFmgymINIW/H8desKLSVAo0D3Iy8Bc=";
   };
 
-  vendorHash = "sha256-eDw0ouubM0EqKXq6977fx61kTT9P4zSmRBnmkpMQAXI=";
+  vendorHash = "sha256-+GxnEeXxPessXyYPTgDdR1rTM85opfPFuEH2BHD9dmI=";
 
   nativeBuildInputs = [
     makeWrapper
