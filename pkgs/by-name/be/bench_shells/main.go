@@ -29,31 +29,97 @@ var (
 )
 
 type benchCase struct {
-	name string
-	cmd  []string
+	name      string
+	cmd       []string
+	coldCache bool
 }
 
-func defaultBenchCases() []benchCase {
-	return []benchCase{
-		{name: "zsh (interactive)", cmd: []string{"zsh", "--interactive"}},
-		{name: "zsh (no-rc)", cmd: []string{"zsh", "--no-rcs", "--interactive"}},
-		{name: "bash (interactive)", cmd: []string{"bash", "-i"}},
-		{name: "bash (no-rc)", cmd: []string{"bash", "--norc", "-i"}},
-		{name: "brush (interactive)", cmd: []string{"brush", "-i"}},
-		{name: "brush (no-rc)", cmd: []string{"brush", "--norc", "--no-config", "-i"}},
-		{name: "nu (interactive)", cmd: []string{"nu", "--interactive"}},
-		{name: "nu (no-rc)", cmd: []string{"nu", "--no-config-file", "--interactive"}},
+type shellSpec struct {
+	name           string
+	interactiveCmd []string
+	noRCCmd        []string
+}
+
+func defaultBenchCases(includeAll bool) []benchCase {
+	shells := []shellSpec{
+		{
+			name:           "zsh",
+			interactiveCmd: []string{"zsh", "--interactive"},
+			noRCCmd:        []string{"zsh", "--no-rcs", "--interactive"},
+		},
+		{
+			name:           "bash",
+			interactiveCmd: []string{"bash", "-i"},
+			noRCCmd:        []string{"bash", "--norc", "-i"},
+		},
+		{
+			name:           "brush",
+			interactiveCmd: []string{"brush", "-i"},
+			noRCCmd:        []string{"brush", "--norc", "--no-config", "-i"},
+		},
+		{
+			name:           "nu",
+			interactiveCmd: []string{"nu", "--interactive"},
+			noRCCmd:        []string{"nu", "--no-config-file", "--interactive"},
+		},
 	}
+
+	capacity := len(shells)
+	if includeAll {
+		capacity *= 3
+	}
+	cases := make([]benchCase, 0, capacity)
+	for _, s := range shells {
+		cases = append(cases, benchCase{
+			name: s.name + " (interactive, cached)",
+			cmd:  s.interactiveCmd,
+		})
+		if includeAll {
+			cases = append(cases,
+				benchCase{
+					name:      s.name + " (interactive, cold-cache)",
+					cmd:       s.interactiveCmd,
+					coldCache: true,
+				},
+				benchCase{
+					name: s.name + " (no-rc)",
+					cmd:  s.noRCCmd,
+				},
+			)
+		}
+	}
+	return cases
+}
+
+func parseRunnerArgs(args []string) (bool, []string) {
+	includeAll := false
+	hyperfineArgs := make([]string, 0, len(args))
+	for i, arg := range args {
+		if arg == "--" {
+			hyperfineArgs = append(hyperfineArgs, args[i:]...)
+			break
+		}
+		if arg == "--all" {
+			includeAll = true
+			continue
+		}
+		hyperfineArgs = append(hyperfineArgs, arg)
+	}
+	return includeAll, hyperfineArgs
 }
 
 func shellQuote(arg string) string {
 	return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 }
 
-func formatProbeCommand(selfPath string, shellCmd []string) string {
-	parts := make([]string, 0, len(shellCmd)+3)
-	parts = append(parts, shellQuote(selfPath), "--probe", "--")
-	for _, arg := range shellCmd {
+func formatProbeCommand(selfPath string, c benchCase) string {
+	parts := make([]string, 0, len(c.cmd)+4)
+	parts = append(parts, shellQuote(selfPath), "--probe")
+	if c.coldCache {
+		parts = append(parts, "--cold-cache")
+	}
+	parts = append(parts, "--")
+	for _, arg := range c.cmd {
 		parts = append(parts, shellQuote(arg))
 	}
 	return strings.Join(parts, " ")
@@ -89,14 +155,14 @@ func buildHyperfineArgs(selfPath string, userArgs []string, cases []benchCase) [
 	args = append(args, userArgs...)
 
 	for _, c := range cases {
-		args = append(args, "--command-name", c.name, formatProbeCommand(selfPath, c.cmd))
+		args = append(args, "--command-name", c.name, formatProbeCommand(selfPath, c))
 	}
 	return args
 }
 
-func prepareProbeEnv(baseEnv []string) []string {
-	envMap := make(map[string]string, len(baseEnv)+4)
-	order := make([]string, 0, len(baseEnv)+4)
+func prepareProbeEnv(baseEnv []string, cacheDir string) []string {
+	envMap := make(map[string]string, len(baseEnv)+5)
+	order := make([]string, 0, len(baseEnv)+5)
 
 	for _, entry := range baseEnv {
 		k, v, ok := strings.Cut(entry, "=")
@@ -135,6 +201,13 @@ func prepareProbeEnv(baseEnv []string) []string {
 	}
 	envMap["PROMPT_EOL_MARK"] = ""
 
+	if cacheDir != "" {
+		if _, exists := envMap["XDG_CACHE_HOME"]; !exists {
+			order = append(order, "XDG_CACHE_HOME")
+		}
+		envMap["XDG_CACHE_HOME"] = cacheDir
+	}
+
 	out := make([]string, 0, len(envMap))
 	for _, k := range order {
 		if v, ok := envMap[k]; ok {
@@ -164,9 +237,19 @@ func hasPrompt(raw []byte) bool {
 	}
 }
 
-func probeShell(shellCmd []string, timeout time.Duration) error {
+func probeShell(shellCmd []string, timeout time.Duration, coldCache bool) error {
 	if len(shellCmd) == 0 {
 		return errors.New("missing shell command after --probe")
+	}
+
+	var cacheDir string
+	if coldCache {
+		var err error
+		cacheDir, err = os.MkdirTemp("", "bench-shells-cache-*")
+		if err != nil {
+			return fmt.Errorf("create temp cache dir: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(cacheDir) }()
 	}
 
 	master, slave, err := openPTY(defaultPTYRows, defaultPTYCols)
@@ -179,7 +262,7 @@ func probeShell(shellCmd []string, timeout time.Duration) error {
 	cmd.Stdin = slave
 	cmd.Stdout = slave
 	cmd.Stderr = slave
-	cmd.Env = prepareProbeEnv(os.Environ())
+	cmd.Env = prepareProbeEnv(os.Environ(), cacheDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setsid:  true,
 		Setctty: true,
@@ -266,10 +349,11 @@ func runProbeMode(args []string) int {
 	fs := flag.NewFlagSet("bench_shells --probe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	timeout := fs.Duration("timeout", defaultTimeout, "timeout waiting for the first prompt")
+	coldCache := fs.Bool("cold-cache", false, "run with an empty temporary XDG_CACHE_HOME")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if err := probeShell(fs.Args(), *timeout); err != nil {
+	if err := probeShell(fs.Args(), *timeout, *coldCache); err != nil {
 		fmt.Fprintf(os.Stderr, "bench_shells: %v\n", err)
 		return 1
 	}
@@ -278,8 +362,12 @@ func runProbeMode(args []string) int {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  bench_shells [hyperfine options...]")
-	fmt.Fprintln(w, "  bench_shells --probe [--timeout 10s] -- <shell> [args...]")
+	fmt.Fprintln(w, "  bench_shells [--all] [hyperfine options...]")
+	fmt.Fprintln(w, "  bench_shells --probe [--timeout 10s] [--cold-cache] -- <shell> [args...]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Options:")
+	fmt.Fprintln(w, "  --all         include cold-cache and no-rc cases for all shells")
+	fmt.Fprintln(w, "  --cold-cache  run probe with an empty temporary XDG_CACHE_HOME")
 }
 
 func main() {
@@ -300,7 +388,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	hfArgs := buildHyperfineArgs(selfPath, args, defaultBenchCases())
+	includeAll, hyperfineArgs := parseRunnerArgs(args)
+	hfArgs := buildHyperfineArgs(selfPath, hyperfineArgs, defaultBenchCases(includeAll))
 	cmd := exec.Command("hyperfine", hfArgs...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

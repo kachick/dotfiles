@@ -10,8 +10,7 @@
 # See https://github.com/zsh-users/zsh/blob/zsh-5.9/Completion/compinit for the options.
 
 let
-  ZCOMPDUMP_CACHE_DIR = "${config.xdg.cacheHome}/zsh";
-  ZCOMPDUMP_CACHE_PATH = "${ZCOMPDUMP_CACHE_DIR}/zcompdump-${pkgs.zsh.version}";
+  defaultZcompdumpCachePath = "${config.xdg.cacheHome}/zsh/zcompdump-${pkgs.zsh.version}";
 in
 {
   programs.starship.enableZshIntegration = true;
@@ -20,9 +19,9 @@ in
   programs.zellij.enableZshIntegration = false; # Avoid nested zellij in host and remote login as container
 
   home.activation.refreshZcompdumpCache = config.lib.dag.entryAnywhere ''
-    if [[ -v oldGenPath && -f '${ZCOMPDUMP_CACHE_PATH}' ]]; then
+    if [[ -v oldGenPath && -f '${defaultZcompdumpCachePath}' ]]; then
       # Enforcing to clear old cache, because of just omitting -C kept the command names
-      ${lib.getExe' pkgs.coreutils "rm"} '${ZCOMPDUMP_CACHE_PATH}'
+      ${lib.getExe' pkgs.coreutils "rm"} '${defaultZcompdumpCachePath}'
     fi
   '';
 
@@ -38,8 +37,6 @@ in
     dotDir = "${config.xdg.configHome}/zsh";
 
     localVariables = {
-      inherit ZCOMPDUMP_CACHE_DIR ZCOMPDUMP_CACHE_PATH;
-
       # This is a minimum note for home-manager dead case such as https://github.com/kachick/dotfiles/issues/680#issuecomment-2353820508
       PROMPT = ''
         %~ %? %#
@@ -185,6 +182,11 @@ in
         # The default is "autoload -U compinit && compinit", I can not accept the path and speed
         # Replacement of initExtraBeforeCompInit, it looks bit hacky. Track discussion in https://github.com/nix-community/home-manager/pull/6664
         beforeCompInit = lib.mkOrder 550 ''
+          # Resolve from XDG_CACHE_HOME at shell start instead of hardcoding in localVariables
+          # so cold-cache benchmarks and isolated tests can redirect zcompdump without touching real cache.
+          ZCOMPDUMP_CACHE_DIR="''${XDG_CACHE_HOME:-${config.xdg.cacheHome}}/zsh"
+          ZCOMPDUMP_CACHE_PATH="$ZCOMPDUMP_CACHE_DIR/zcompdump-${pkgs.zsh.version}"
+
           _elapsed_seconds_for() {
             local -r target_path="$1"
             echo "$(("$(${lib.getExe' pkgs.coreutils "date"} +"%s")" - "$(${lib.getExe' pkgs.coreutils "stat"} --format='%Y' "$target_path")"))"
