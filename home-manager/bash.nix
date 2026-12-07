@@ -86,18 +86,28 @@ in
       "ignoredups"
       "ignorespace"
     ];
-    # NOTE: I didn't check it should have different globs as zsh or not, at least the sepelator is not same.
+    # Bash matches HISTIGNORE patterns against the whole line, so list both bare commands and "cmd *" forms.
     historyIgnore = [
       "cd"
+      "cd *"
       "pushd"
+      "pushd *"
       "popd"
+      "popd *"
       "z"
+      "z *"
       "ls"
+      "ls *"
       "ll"
+      "ll *"
       "la"
+      "la *"
       "rm"
+      "rm *"
       "rmdir"
+      "rmdir *"
       "git show"
+      "git show *"
       "export"
       "export *"
       "exit"
@@ -113,12 +123,17 @@ in
     # There is no ideal option in home-manager bash module for realizing first entry of the interactive shell. https://github.com/nix-community/home-manager/blob/f463902a3f03e15af658e48bcc60b39188ddf734/modules/programs/bash.nix#L227-L240
     # However initExtra is still better option than profileExtra.
     initExtra = lib.mkMerge [
-      (
+      # Run before other modules' default-priority initExtra (e.g. gpg-agent, dev.nix)
+      # so delegated sessions exec zsh immediately without running bash-only setup.
+      (lib.mkBefore (
         builtins.readFile ./delegate_to_zsh.bash
         + ''
           delegate_to_zsh "${lib.getExe pkgs.zsh}" "${lib.getExe' pkgs.procps "ps"}"
           unset -f delegate_to_zsh
-
+        ''
+      ))
+      (
+        ''
           # Lazy-load bash-completion on first <Tab> when not already loaded (e.g. brush skips /etc/bashrc).
           if [[ ! -v BASH_COMPLETION_VERSINFO ]] && shopt -q progcomp; then
             _lazy_bash_completion() {

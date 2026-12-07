@@ -49,6 +49,10 @@
     SYSTEMD_EDITOR = pkgs.helix.meta.mainProgram;
   };
 
+  # Skip eager /etc/bashrc bash-completion loading (~13ms in bash, ~28ms in login brush).
+  # Interactive user shells load bash-completion lazily on first Tab via Home Manager.
+  programs.bash.completion.enable = lib.mkDefault false;
+
   # Disable graphical and desktop assets by default on common base.
   # Desktop configurations re-enable fontconfig in ./desktop/font.nix
   # and XDG assets in ./desktop/default.nix.

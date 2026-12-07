@@ -127,7 +127,7 @@ in
 
     zsh.initContent = lib.mkOrder 1001 ''
       source_sh "${pkgs.local.posix_dev_functions}"
-      # Run cd through accept-line (like fzf-cd-widget) so precmd hooks update prompt, title, and direnv.
+      # Run actions through accept-line (like fzf-cd-widget) so precmd hooks update prompt, title, and direnv.
       git-x-menu-widget() {
         local target
         target="$(${lib.getExe pkgs.local.git-x} menu < /dev/tty)"
@@ -137,7 +137,12 @@ in
           return $ret
         fi
         zle push-line
-        BUFFER="builtin cd -- ''${(q)target}"
+        if [[ "$target" == ":commit-from-history" ]]; then
+          # Leading space keeps the helper call out of history via HIST_IGNORE_SPACE.
+          BUFFER=" gx --commit-from-history"
+        else
+          BUFFER="builtin cd -- ''${(q)target}"
+        fi
         zle accept-line
         ret=$?
         unset target
