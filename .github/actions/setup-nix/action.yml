@@ -11,9 +11,7 @@ runs:
     - name: Install Nix
       uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e # v1.1.0
       with:
-        # access-tokens: Prevent GitHub API rate limiting during `nix run github:`
         extra-conf: |
-          access-tokens = github.com=${{ github.token }}
           extra-substituters = https://cache.kachick.dev https://kachick.cachix.org
           extra-trusted-public-keys = cache.kachick.dev-1:qxT+mjqH5A1VvQ/piD14E7heonmzkIPvati+dndwYFY= kachick.cachix.org-1:7giZGKW03gPFkbde09JNpDKCbDGGwBuU/Z11W/jUtEQ=
           keep-build-log = false
