@@ -3,6 +3,8 @@ if [[ -z "${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
 	if [[ ${SHELLOPTS} =~ (vi|emacs) ]]; then
 		bind '"\e[A":history-substring-search-backward'
 		bind '"\e[B":history-substring-search-forward'
+		bind '"\eOA":history-substring-search-backward'
+		bind '"\eOB":history-substring-search-forward'
 	fi
 fi
 

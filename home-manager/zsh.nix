@@ -15,7 +15,7 @@ in
 {
   programs.starship.enableZshIntegration = true;
   programs.zoxide.enableZshIntegration = true;
-  programs.fzf.enableZshIntegration = false; # GH-1192: Don't enable fzf integrations, they make shell startup slower. Load only key-bindings if required.
+  programs.fzf.enableZshIntegration = false; # GH-1192: Avoid Home Manager's runtime fzf integration; source static key-bindings and completion scripts below.
   programs.zellij.enableZshIntegration = false; # Avoid nested zellij in host and remote login as container
 
   home.activation.refreshZcompdumpCache = config.lib.dag.entryAnywhere ''
@@ -236,7 +236,8 @@ in
           bindkey ";5C" forward-word
           bindkey ";5D" backward-word
 
-          source "${pkgs.fzf}/share/fzf/key-bindings.zsh" # Don't load completions. It much made shell startup slower
+          source "${pkgs.fzf}/share/fzf/key-bindings.zsh"
+          source "${pkgs.fzf}/share/fzf/completion.zsh"
 
           # fzf completions are also possible to be used in bash, but it overrides default completions with the registering
           # So currently injecting only in zsh
