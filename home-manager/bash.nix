@@ -127,6 +127,19 @@ in
               if [[ -r "${pkgs.bash-completion}/etc/profile.d/bash_completion.sh" ]]; then
                 . "${pkgs.bash-completion}/etc/profile.d/bash_completion.sh"
               fi
+              # Match NixOS /etc/bashrc by also loading legacy etc/bash_completion.d scripts
+              # when /etc/bashrc was skipped (e.g. brush or non-NixOS hosts).
+              local _had_nullglob=0 _p _m
+              shopt -q nullglob && _had_nullglob=1
+              shopt -s nullglob
+              for _p in ''${NIX_PROFILES-}; do
+                for _m in "$_p/etc/bash_completion.d/"*; do
+                  if [[ -f "$_m" && -r "$_m" ]]; then
+                    . "$_m"
+                  fi
+                done
+              done
+              (( _had_nullglob )) || shopt -u nullglob
               return 124
             }
             complete -D -F _lazy_bash_completion
