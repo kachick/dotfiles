@@ -15,6 +15,14 @@ _brush_update_last_histnum() {
 
 _brush_filter_history() {
 	local -r rc=$?
+	if [[ "${_brush_history_seeded:-0}" -eq 0 ]]; then
+		# brush loads HISTFILE after ~/.brushrc, so seed on the first prompt instead of rc load
+		# to avoid scanning prior session history with betterleaks on every startup.
+		_brush_history_seeded=1
+		_brush_update_last_histnum
+		return "$rc"
+	fi
+
 	local entry rest num cmd
 	entry="$(history 1)"
 	[[ -n "$entry" ]] || return "$rc"
@@ -38,8 +46,7 @@ _brush_filter_history() {
 	return "$rc"
 }
 
-# Seed with the pre-existing tail entry so startup does not scan or delete prior session history.
-_brush_update_last_histnum
+: "${_brush_history_seeded:=0}"
 
 if [[ "${PROMPT_COMMAND:-}" != *_brush_filter_history* ]]; then
 	PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND%;};}_brush_filter_history"
