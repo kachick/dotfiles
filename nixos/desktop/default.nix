@@ -11,6 +11,7 @@
     ./font.nix
     ./gdm.nix
     ./kanata.nix
+    ./kmscon.nix
   ];
 
   xdg = {
