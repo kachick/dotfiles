@@ -186,11 +186,9 @@ in
             complete -D -F _lazy_bash_completion
           fi
 
-          # Workaround for issues likely https://github.com/reubeno/brush/issues/380
-          # Don't use the "command -v", it makes it much slower. (+50ms on bash). Prefer https://github.com/reubeno/brush/pull/531 instead
-          if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
-          	# original fzf providing key-bindigns also makes some warnings in brush
-          	source "${pkgs.fzf}/share/fzf/key-bindings.bash" # Don't load completions. It makes shell startup much slower
+          # Keep plain bash minimal and stable; load fzf key-bindings only in brush.
+          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
+            source "${pkgs.fzf}/share/fzf/key-bindings.bash"
           fi
 
           # Disable `Ctrl + S(no output tty)`

@@ -15,7 +15,7 @@ in
 {
   programs.starship.enableZshIntegration = true;
   programs.zoxide.enableZshIntegration = true;
-  programs.fzf.enableZshIntegration = false; # GH-1192: Avoid Home Manager's runtime fzf integration; source static key-bindings and completion scripts below.
+  programs.fzf.enableZshIntegration = false; # GH-1192: Avoid Home Manager's runtime fzf integration; source static key-bindings script below.
   programs.zellij.enableZshIntegration = false; # Avoid nested zellij in host and remote login as container
 
   home.activation.refreshZcompdumpCache = config.lib.dag.entryAnywhere ''
@@ -237,38 +237,6 @@ in
           bindkey ";5D" backward-word
 
           source "${pkgs.fzf}/share/fzf/key-bindings.zsh"
-          source "${pkgs.fzf}/share/fzf/completion.zsh"
-
-          # fzf completions are also possible to be used in bash, but it overrides default completions with the registering
-          # So currently injecting only in zsh
-
-          _fzf_complete_zellij() {
-            local -r subcmd=''${1#* }
-            if [[ "$subcmd" == kill-session* ]]; then
-              _fzf_complete --multi --reverse --prompt="zellij(active)> " --ansi --nth 1 -- "$@" < <(
-                ${lib.getExe pkgs.zellij} list-sessions | ${lib.getExe pkgs.ripgrep} --invert-match --fixed-strings -e 'EXITED'
-              )
-            else
-              _fzf_complete --multi --reverse --prompt="zellij> " --ansi --nth 1 -- "$@" < <(
-                ${lib.getExe pkgs.zellij} list-sessions
-              )
-            fi
-          }
-
-          _fzf_complete_zellij_post() {
-            ${lib.getExe' pkgs.coreutils "cut"} --delimiter=' ' --fields=1
-          }
-
-          # Do not use absolute path for go-task to respect current version in each repository
-          _fzf_complete_task() {
-            _fzf_complete --multi --reverse --prompt="task> " -- "$@" < <(
-              task --list-all | ${lib.getExe pkgs.ripgrep} --regexp='^\* (.+)' --replace='$1'
-            )
-          }
-
-          _fzf_complete_task_post() {
-            ${lib.getExe pkgs.ripgrep} --regexp='(\S+?): ' --replace='$1'
-          }
 
           # Disable `Ctrl + S(no output tty)`
           if [[ -t 0 ]]; then
