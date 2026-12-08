@@ -26,5 +26,12 @@ task container:ghcr
 ## Bootstrapping
 
 ```bash
+# Apply NixOS directly from GitHub
+sudo nixos-rebuild switch --flake "github:kachick/dotfiles#$(hostname)" --show-trace
+
+# Apply standalone Home Manager directly from GitHub
+nix run 'github:kachick/dotfiles#home-manager' -- switch -b backup --show-trace --flake "github:kachick/dotfiles#${USER}@$(hostname)"
+
+# Browse per-directory guides (nixos/README.md, home-manager/README.md, etc.)
 walk ' README'
 ```
