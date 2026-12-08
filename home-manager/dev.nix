@@ -155,7 +155,7 @@ in
       bindkey -M viins '^G' git-x-menu-widget
     '';
 
-    # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/direnv.nix
+    # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/direnv.nix
     direnv = {
       enable = true;
 

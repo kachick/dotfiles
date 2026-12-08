@@ -20,7 +20,7 @@
     ./hardware-configuration.nix
   ];
 
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   boot.loader.systemd-boot.enable = true;
 }

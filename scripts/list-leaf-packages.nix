@@ -23,7 +23,7 @@
 #   hydra-check --channel unstable $(nix eval --raw --file ./scripts/list-leaf-packages.nix)
 #
 #   # Check on a specific stable release channel before bumping
-#   hydra-check --channel 26.05 $(nix eval --raw --file ./scripts/list-leaf-packages.nix)
+#   hydra-check --channel 26.11 $(nix eval --raw --file ./scripts/list-leaf-packages.nix)
 
 let
   getFlake = builtins.getAttr "getFlake" builtins;

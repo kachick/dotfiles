@@ -1,4 +1,4 @@
-# https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/config/nix.nix
+# https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/config/nix.nix
 {
   nix = {
     settings = {

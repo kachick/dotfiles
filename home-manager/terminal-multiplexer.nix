@@ -3,7 +3,7 @@
 }:
 
 {
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/zellij.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/zellij.nix
   programs.zellij = {
     enable = true;
 

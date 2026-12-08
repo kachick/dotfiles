@@ -21,7 +21,7 @@
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
   # GH-1255 for HDD
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/hardware/iosched.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/hardware/iosched.nix
   hardware.block.defaultSchedulerRotational = "bfq";
 
   # Configure network proxy if necessary
@@ -40,7 +40,7 @@
     enableStrictShellChecks = true;
   };
 
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/config/shells-environment.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/config/shells-environment.nix
   # The final definition will be put on /etc/set-environment
   # And you can custom it with /etc/profile.local and/or /etc/bashrc.local
   environment.variables = {
@@ -103,7 +103,7 @@
 
   ## systemd-resolved (Modern, not supported by CUPS)
   # - Check the behavior with `resolvectl status`
-  # - https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/system/boot/resolved.nix
+  # - https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/system/boot/resolved.nix
   # - https://wiki.archlinux.org/title/Systemd-resolved
   # Use mkDefault to allow specialized environments (like WSL2) to opt-out
   # or avoid conflicts with their own network management.
@@ -125,8 +125,8 @@
 
   # List services that you want to enable:
 
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/services/networking/ssh/sshd.nix
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/doc/manual/configuration/ssh.section.md
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/ssh/sshd.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
     enable = lib.mkDefault true;
     # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
@@ -153,11 +153,11 @@
 
   # programs.nix-ld.enable = false;
 
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/security/sudo-rs.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/security/sudo-rs.nix
   security.sudo-rs.enable = true;
 
   # Replace the legacy Perl user activation script with Rust-based userborn.
   # Keeps `users.mutableUsers = true` (default) so imperative `useradd` still works.
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/services/system/userborn.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/system/userborn.nix
   services.userborn.enable = true;
 }

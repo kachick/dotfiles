@@ -15,7 +15,7 @@
     outputs.nixosModules.home-manager
   ];
 
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 
   # Quiet kernel and initrd boot logs for fast startup
   boot.consoleLogLevel = 3;

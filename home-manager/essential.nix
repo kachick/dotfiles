@@ -21,7 +21,7 @@
     ./television.nix
   ];
 
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/misc/xdg.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/misc/xdg/default.nix
   xdg.enable = true;
 
   home = {
@@ -34,9 +34,8 @@
     # the Home Manager release notes for a list of state version
     # changes in each release.
     #
-    # TODO: Bump to 26.05 *carefully* once both NixOS and Home Manager 26.05 are out.
-    #       This setting is similar to but not identical in purpose to NixOS’s `system.stateVersion`.
-    stateVersion = "26.05";
+    # This setting is similar to but not identical in purpose to NixOS’s `system.stateVersion`.
+    stateVersion = "26.11";
     enableNixpkgsReleaseCheck = true;
 
     sessionVariables = {
@@ -142,13 +141,13 @@
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 
-  # # https://github.com/nix-community/home-manager/blob/release-26.05/modules/misc/nix.nix
+  # # https://github.com/nix-community/home-manager/blob/release-26.11/modules/misc/nix/default.nix
   # # NOTE: Consider ensuring flake here: `echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf`
   # nix
 
   programs.lesspipe.enable = true;
 
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/zoxide.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/zoxide.nix
   programs.zoxide = {
     enable = true;
   };
@@ -171,7 +170,7 @@
   # Enabling if test `man -k`: https://github.com/NixOS/nixpkgs/pull/464253#issuecomment-3568042952
   # programs.man.generateCaches = true;
 
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/starship.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/starship.nix
   programs.starship = {
     enable = true;
 
@@ -185,7 +184,7 @@
   #   * Avoid directory setting `programs.starship.configPath = Nix Store Path`. It is prevented by home-manager validation by their use
   home.file."${config.programs.starship.configPath}".source = "${../config/starship/starship.toml}";
 
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/bat.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/bat.nix
   programs.bat = {
     enable = true;
 

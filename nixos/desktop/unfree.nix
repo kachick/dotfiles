@@ -30,7 +30,7 @@
     # Don't use chromium, it does not provide built-in cloud translations
     #
     # Don't use unstable channel. It frequently backported to stable channel
-    #  - https://github.com/NixOS/nixpkgs/commits/nixos-26.05/pkgs/by-name/go/google-chrome/package.nix
+    #  - https://github.com/NixOS/nixpkgs/commits/nixos-26.11/pkgs/by-name/go/google-chrome/package.nix
     #  - Actually unstable is/was broken. See GH-776
     #
     # if you changed hostname and chrome doesn't run, see https://askubuntu.com/questions/476918/google-chrome-wont-start-after-changing-hostname

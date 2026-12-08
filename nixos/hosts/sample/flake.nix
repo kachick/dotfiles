@@ -53,7 +53,7 @@
             { ... }:
             {
               networking.hostName = "sample";
-              system.stateVersion = "26.05";
+              system.stateVersion = "26.11";
               # Grant sudo access because visitor is the sole user on this sample host.
               users.users.visitor.extraGroups = [ "wheel" ];
             }

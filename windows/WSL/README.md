@@ -14,8 +14,8 @@ Uses [NixOS-WSL](https://github.com/nix-community/NixOS-WSL) (no `/etc/nixos/har
 
 ```pwsh
 wsl.exe --install --no-distribution
-curl -OL "https://github.com/nix-community/NixOS-WSL/archive/refs/heads/release-26.05.tar.gz"
-wsl.exe --import NixOS $env:USERPROFILE\NixOS\ nixos-wsl.tar.gz
+curl.exe -OL "https://github.com/nix-community/NixOS-WSL/releases/latest/download/nixos.wsl"
+wsl.exe --install --from-file nixos.wsl
 wsl.exe --distribution "NixOS"
 ```
 

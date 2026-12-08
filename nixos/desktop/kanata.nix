@@ -3,7 +3,7 @@
 {
   # Left Control + Space + Esc: Force exit
   #
-  # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/services/hardware/kanata.nix
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/hardware/kanata.nix
   services.kanata = {
     enable = true;
 

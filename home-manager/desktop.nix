@@ -53,7 +53,7 @@ in
   xdg = {
     # How to get the mimetype: `xdg-mime query filetype path`
     #
-    # https://github.com/nix-community/home-manager/blob/release-26.05/modules/misc/xdg-mime-apps.nix - different of  https://github.com/NixOS/nixpkgs/blob/nixos-26.05/nixos/modules/config/xdg/mime.nix
+    # https://github.com/nix-community/home-manager/blob/release-26.11/modules/misc/xdg/mime-apps.nix - different of  https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/config/xdg/mime.nix
     mimeApps = rec {
       enable = true;
       # Don't use `xdg-settings set default-web-browser`.
@@ -143,7 +143,7 @@ in
   #
   # xdg-user-dirs NixOS module does not work or is not enough for me to keep English dirs even in Japanese locale.
   # Check your `~/.config/user-dirs.dirs` if you faced any trouble
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/misc/xdg-user-dirs.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/misc/xdg/user-dirs.nix
   xdg.userDirs = {
     enable = true;
     createDirectories = true;
@@ -183,7 +183,7 @@ in
     packages = with pkgs; [
       local.ibus-engine-selector
       local.mozc-config
-      # https://github.com/NixOS/nixpkgs/blob/nixos-26.05/pkgs/by-name/iw/iw/package.nix
+      # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/pkgs/by-name/iw/iw/package.nix
       iw # replacement of wireless-tools(iwconfig)
     ];
 

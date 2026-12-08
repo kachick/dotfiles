@@ -90,7 +90,7 @@
 
       mkPkgs = system: import nixpkgs { inherit system overlays; };
 
-      # Candidates: https://github.com/NixOS/nixpkgs/blob/nixos-26.05/lib/systems/flake-systems.nix
+      # Candidates: https://github.com/NixOS/nixpkgs/blob/nixos-26.11/lib/systems/flake-systems.nix
       forAllSystems =
         f:
         nixpkgs.lib.genAttrs

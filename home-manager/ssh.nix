@@ -15,7 +15,7 @@ in
 # - id_*: Do NOT share in different machines, do NOT tell to anyone. They are secrets.
 # - id_*.pub: I CAN register them for different services.
 {
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/services/ssh-agent.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/services/ssh-agent.nix
   services.ssh-agent.enable = true;
 
   home.file = {
@@ -27,7 +27,7 @@ in
       run touch '${localKnownHostsPath}'
     '';
   };
-  # https://github.com/nix-community/home-manager/blob/release-26.05/modules/programs/ssh.nix
+  # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/ssh.nix
   programs.ssh = {
     enable = true;
 
