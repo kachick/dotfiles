@@ -1,11 +1,5 @@
 # https://brush.sh/how-tos/configuration/#brushrc
 
-# - We can't simply use $BRUSH_VERSION for this purpose because of it is a shell variable.
-#   Starship can only handle environment variables in env_var module.
-# - Remember remaining this even if you run bash/zsh on brush. SHLVL helps it.
-# - Don't set built-in $STARSHIP_SHELL variable, remaining on bash should be reasonable for now
-export STARSHIP_BRUSH_INDICATOR='brush'
-
 # Guard history against secrets via PROMPT_COMMAND because brush has no zshaddhistory hook.
 # brush keeps session history in memory until exit, so deleting the tail entry here keeps it out of HISTFILE too.
 _brush_update_last_histnum() {

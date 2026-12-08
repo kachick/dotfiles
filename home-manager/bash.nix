@@ -11,6 +11,15 @@ let
     HOME="$TMPDIR" PATH="" ${lib.getExe pkgs.starship} init bash --print-full-init > "$out"
   '';
 
+  # Pass STARSHIP_BRUSH_INDICATOR only to `starship prompt` instead of exporting it in ~/.brushrc,
+  # so child shells (e.g. brush -> bash or zsh) do not inherit the brush indicator.
+  # Keep STARSHIP_SHELL="bash" so Starship emits bash prompt escapes (`\[...\]`).
+  starshipBrushInit = pkgs.runCommand "starship-init.brush.bash" { } ''
+    substitute "${starshipBashInit}" "$out" \
+      --replace-fail '$(${lib.getExe pkgs.starship} prompt ' '$(STARSHIP_BRUSH_INDICATOR=brush ${lib.getExe pkgs.starship} prompt '
+    bash -n "$out"
+  '';
+
   zoxideBashInit = pkgs.runCommand "zoxide-init.bash" { } ''
     ${lib.getExe pkgs.zoxide} init bash > "$out"
   '';
@@ -199,7 +208,11 @@ in
       # so direnv updates env vars before starship renders the prompt.
       (lib.mkOrder 1520 ''
         if [[ "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
-          source "${starshipBashInit}"
+          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
+            source "${starshipBrushInit}"
+          else
+            source "${starshipBashInit}"
+          fi
         fi
       '')
       (lib.mkOrder 1530 ''
