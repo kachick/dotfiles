@@ -199,6 +199,6 @@ antigravity-cli.overrideAttrs (old: {
   };
 
   meta = (old.meta or { }) // {
-    changelog = "https://antigravity.google/docs/changelog?tab=cli";
+    changelog = "https://antigravity.google/docs/changelog/?tab=cli&version=${version}";
   };
 })
