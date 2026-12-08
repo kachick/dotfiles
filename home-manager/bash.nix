@@ -11,12 +11,29 @@ let
     HOME="$TMPDIR" PATH="" ${lib.getExe pkgs.starship} init bash --print-full-init > "$out"
   '';
 
-  # Pass STARSHIP_BRUSH_INDICATOR only to `starship prompt` instead of exporting it in ~/.brushrc,
-  # so child shells (e.g. brush -> bash or zsh) do not inherit the brush indicator.
-  # Keep STARSHIP_SHELL="bash" so Starship emits bash prompt escapes (`\[...\]`).
+  # Override [shell].bash_indicator at build time so brush renders simply `brush` instead of `bash`
+  # while keeping STARSHIP_SHELL="bash" for bash prompt escapes (`\[...\]`).
+  starshipBrushConfig = pkgs.runCommand "starship-brush.toml" { } ''
+    substitute "${../config/starship/starship.toml}" "$out" \
+      --replace-fail "bash_indicator = 'bash'" "bash_indicator = 'brush'"
+  '';
+
+  # Pass starshipBrushConfig only to `starship prompt` calls instead of exporting STARSHIP_CONFIG,
+  # so child shells (e.g. brush -> bash or zsh) keep the default config. Replace Home Manager's
+  # default STARSHIP_CONFIG too while preserving explicit overrides (e.g. dev or adjust_to_linux_vt).
   starshipBrushInit = pkgs.runCommand "starship-init.brush.bash" { } ''
-    substitute "${starshipBashInit}" "$out" \
-      --replace-fail '$(${lib.getExe pkgs.starship} prompt ' '$(STARSHIP_BRUSH_INDICATOR=brush ${lib.getExe pkgs.starship} prompt '
+    cat > "$out" <<'EOF'
+    _starship_brush_prompt() {
+      if [[ -z "''${STARSHIP_CONFIG:-}" || "''${STARSHIP_CONFIG}" == '${config.programs.starship.configPath}' ]]; then
+        STARSHIP_CONFIG='${starshipBrushConfig}' '${lib.getExe pkgs.starship}' prompt "$@"
+      else
+        '${lib.getExe pkgs.starship}' prompt "$@"
+      fi
+    }
+    EOF
+    substitute "${starshipBashInit}" "$TMPDIR/starship-init.brush.bash" \
+      --replace-fail '$(${lib.getExe pkgs.starship} prompt ' '$(_starship_brush_prompt '
+    cat "$TMPDIR/starship-init.brush.bash" >> "$out"
     bash -n "$out"
   '';
 
