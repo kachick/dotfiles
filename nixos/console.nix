@@ -96,11 +96,12 @@
     "w /sys/class/graphics/fbcon/cursor_blink - - - - 0"
   ];
 
-  # Apply ASCII locale and non-blinking block cursor on Linux VT even for root or without Home Manager.
+  # Load safe shared shell functions for all interactive shells (including root),
+  # and apply ASCII locale and non-blinking block cursor on Linux VT.
   environment.interactiveShellInit = ''
+    . "${pkgs.local.posix_shared_functions}"
     if [ "''${TERM:-}" = "linux" ]; then
-      export LANG=C
-      printf '\033[?16;5;140c'
+      adjust_to_linux_vt
     fi
   '';
 }

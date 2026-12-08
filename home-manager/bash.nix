@@ -197,6 +197,7 @@ in
           fi
 
           source "${pkgs.local.posix_shared_functions}"
+          source "${./terminal_title_functions.bash}"
 
           # https://github.com/starship/starship/blob/0d98c4c0b7999f5a8bd6e7db68fd27b0696b3bef/docs/uk-UA/advanced-config/README.md#change-window-title
           # shellcheck disable=SC2034
