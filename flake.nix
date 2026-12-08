@@ -59,8 +59,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Prefer this flake input over pkgs.iets until nixpkgs ships >= v0.4.1.
+    # v0.3.0 breaks direnv in linked git worktrees (lstat .git/shallow: not a directory),
+    # and v0.4.0 could not build in nixpkgs due to store paths in test fixtures.
     iets = {
-      url = "github:numtide/iets/v0.3.0";
+      url = "github:numtide/iets/v0.4.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

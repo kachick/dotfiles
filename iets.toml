@@ -1,4 +1,4 @@
-# https://github.com/numtide/iets/blob/v0.3.0/docs/reference/lints.md
+# https://github.com/numtide/iets/blob/v0.4.1/docs/reference/lints.md
 [lint]
 all = "error"
 
