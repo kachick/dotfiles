@@ -79,12 +79,25 @@
       curl
       git
       bat
+      less
+      jq
+      eza
+      tree
       coreutils
       findutils
+      diffutils
+      procps
       fd
       fzf
       ripgrep
       dig
+      dysk
+      dust
+      bottom
+      pik
+
+      local.leaf-markdown-viewer
+      local.p
     ]
   );
 

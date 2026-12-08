@@ -90,4 +90,17 @@
       "d2d4de"
     ];
   };
+
+  # Disable framebuffer console cursor blinking before login (skipped cleanly when fbcon is absent).
+  systemd.tmpfiles.rules = [
+    "w /sys/class/graphics/fbcon/cursor_blink - - - - 0"
+  ];
+
+  # Apply ASCII locale and non-blinking block cursor on Linux VT even for root or without Home Manager.
+  environment.interactiveShellInit = ''
+    if [ "''${TERM:-}" = "linux" ]; then
+      export LANG=C
+      printf '\033[?16;5;140c'
+    fi
+  '';
 }
