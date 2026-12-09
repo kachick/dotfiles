@@ -1,4 +1,4 @@
-{ prev, ... }:
+{ lib, prev, ... }:
 
 # TODO: Drop this file together with overlays/overrides/ibus.nix once nixpkgs ships ibus 1.5.35.
 #
@@ -12,6 +12,9 @@
 # Mixing two ibus versions in the package set is dirty and diverges from normal nixpkgs
 # design, but keeping this until upstream merges https://github.com/NixOS/nixpkgs/pull/589998
 # is a practical trade-off to preserve upstream binary cache hits for unrelated heavy packages.
-prev.ibusMinimal.override {
-  ibus = prev.ibus;
-}
+if lib.versionOlder prev.ibus.version "1.5.35" then
+  prev.ibusMinimal.override {
+    ibus = prev.ibus;
+  }
+else
+  prev.ibusMinimal
