@@ -8,65 +8,6 @@ import (
 	"testing"
 )
 
-func TestFilterBotDprintPRBranches(t *testing.T) {
-	input := []byte(`[
-		{"headRefName": "renovate/dprint", "author": {"login": "app/renovate"}, "files": [{"path": "config/dprint/dprint.jsonc"}]},
-		{"headRefName": "renovate/repo-only", "author": {"login": "app/renovate"}, "files": [{"path": "dprint.jsonc"}]},
-		{"headRefName": "human/dprint", "author": {"login": "kachick"}, "files": [{"path": "config/dprint/dprint.jsonc"}]},
-		{"headRefName": "dependabot/dprint", "author": {"login": "app/dependabot"}, "files": [{"path": "dprint.jsonc"}, {"path": "config/dprint/dprint.jsonc"}]}
-	]`)
-
-	got, err := filterBotDprintPRBranches(input)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	want := []string{"renovate/dprint", "dependabot/dprint"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-}
-
-func TestNpmPluginTarballURL(t *testing.T) {
-	cases := []struct {
-		spec    string
-		want    string
-		wantErr bool
-	}{
-		{
-			spec: "npm:@dprint/json@0.26.0",
-			want: "https://registry.npmjs.org/@dprint/json/-/json-0.26.0.tgz",
-		},
-		{
-			spec: "npm:dprint-plugin-yaml@0.6.0",
-			want: "https://registry.npmjs.org/dprint-plugin-yaml/-/dprint-plugin-yaml-0.6.0.tgz",
-		},
-		{
-			spec:    "https://plugins.dprint.dev/json-0.19.3.wasm",
-			wantErr: true,
-		},
-		{
-			spec:    "npm:@dprint/json",
-			wantErr: true,
-		},
-	}
-
-	for _, tc := range cases {
-		got, err := npmPluginTarballURL(tc.spec)
-		if tc.wantErr {
-			if err == nil {
-				t.Fatalf("npmPluginTarballURL(%q): expected error, got %q", tc.spec, got)
-			}
-			continue
-		}
-		if err != nil {
-			t.Fatalf("npmPluginTarballURL(%q): unexpected error: %v", tc.spec, err)
-		}
-		if got != tc.want {
-			t.Fatalf("npmPluginTarballURL(%q) = %q, want %q", tc.spec, got, tc.want)
-		}
-	}
-}
-
 func TestSyncDprintCache(t *testing.T) {
 	var calls [][]string
 	var fetchedURLs []string
@@ -83,9 +24,10 @@ func TestSyncDprintCache(t *testing.T) {
 		cmdOutput: func(name string, args ...string) ([]byte, error) {
 			if name == "gh" {
 				return []byte(`[
-					{"headRefName": "renovate/done", "author": {"login": "app/renovate"}, "files": [{"path": "config/dprint/dprint.jsonc"}]},
-					{"headRefName": "renovate/update", "author": {"login": "app/renovate"}, "files": [{"path": "config/dprint/dprint.jsonc"}]}
-				]`), nil
+						{"headRefName": "renovate/done", "author": {"login": "app/renovate"}, "files": [{"path": "config/dprint/dprint.jsonc"}]},
+						{"headRefName": "renovate/repo-only", "author": {"login": "app/renovate"}, "files": [{"path": "dprint.jsonc"}]},
+						{"headRefName": "renovate/update", "author": {"login": "app/renovate"}, "files": [{"path": "config/dprint/dprint.jsonc"}]}
+					]`), nil
 			}
 			if name == "git" && len(args) > 0 && args[0] == "log" {
 				return []byte(branchSubjects[currentBranch] + "\n"), nil

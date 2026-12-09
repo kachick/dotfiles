@@ -1,7 +1,6 @@
 package repocheck
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/kachick/dotfiles/cmd/lint/internal/fileutils"
+	"github.com/kachick/dotfiles/internal/dprintcfg"
 )
 
 func RunAll(root string) error {
@@ -60,13 +60,6 @@ func checkWorkflowPathsJSON(data []byte) error {
 	return nil
 }
 
-type dprintConfig struct {
-	Gofumpt struct {
-		LangVersion string `json:"langVersion"`
-	} `json:"gofumpt"`
-	Plugins []string `json:"plugins"`
-}
-
 func CheckGoAndDprintVersions(root string) error {
 	rootGoFull, rootGoMinor, err := parseGoModVersion(filepath.Join(root, "go.mod"))
 	if err != nil {
@@ -82,7 +75,7 @@ func CheckGoAndDprintVersions(root string) error {
 		errs = append(errs, fmt.Errorf("cmd/winit-reg/go.mod has go %s, want %s (from go.mod)", winitGoFull, rootGoFull))
 	}
 
-	rootDprint, err := loadDprintConfig(filepath.Join(root, "dprint.jsonc"))
+	rootDprint, err := dprintcfg.Load(filepath.Join(root, "dprint.jsonc"))
 	if err != nil {
 		errs = append(errs, err)
 	} else {
@@ -92,7 +85,7 @@ func CheckGoAndDprintVersions(root string) error {
 		}
 	}
 
-	globalDprint, err := loadDprintConfig(filepath.Join(root, "config", "dprint", "dprint.jsonc"))
+	globalDprint, err := dprintcfg.Load(filepath.Join(root, "config", "dprint", "dprint.jsonc"))
 	if err != nil {
 		errs = append(errs, err)
 	} else {
@@ -126,70 +119,6 @@ func parseGoModVersion(path string) (full string, minor string, err error) {
 	return "", "", fmt.Errorf("%s: go directive not found", path)
 }
 
-func loadDprintConfig(path string) (*dprintConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
-	}
-	var cfg dprintConfig
-	if err := json.Unmarshal(stripJSONCComments(data), &cfg); err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", path, err)
-	}
-	return &cfg, nil
-}
-
-func stripJSONCComments(src []byte) []byte {
-	var out bytes.Buffer
-	out.Grow(len(src))
-
-	inString := false
-	escaped := false
-	for i := 0; i < len(src); i++ {
-		c := src[i]
-		if inString {
-			out.WriteByte(c)
-			if escaped {
-				escaped = false
-			} else if c == '\\' {
-				escaped = true
-			} else if c == '"' {
-				inString = false
-			}
-			continue
-		}
-
-		if c == '"' {
-			inString = true
-			out.WriteByte(c)
-			continue
-		}
-		if c == '/' && i+1 < len(src) {
-			if src[i+1] == '/' {
-				i += 2
-				for i < len(src) && src[i] != '\n' {
-					i++
-				}
-				if i < len(src) {
-					out.WriteByte('\n')
-				}
-				continue
-			}
-			if src[i+1] == '*' {
-				i += 2
-				for i+1 < len(src) && !(src[i] == '*' && src[i+1] == '/') {
-					i++
-				}
-				i++
-				continue
-			}
-		}
-		out.WriteByte(c)
-	}
-	return out.Bytes()
-}
-
-var pinnedNpmPluginRe = regexp.MustCompile(`^npm:(@[^/@\s]+/)?[^/@\s]+@[^/@\s]+$`)
-
 // Why restrict config/dprint/dprint.jsonc to version-pinned npm: plugins?
 // Legacy URL plugins compile directly into CPU-specific .cwasm files without leaving raw
 // .wasm files under cache/npm, so they cannot be cached with a stable hash in
@@ -200,11 +129,8 @@ func validateGlobalDprintPlugins(plugins []string) []error {
 	}
 	var errs []error
 	for _, spec := range plugins {
-		if !pinnedNpmPluginRe.MatchString(spec) {
-			errs = append(errs, fmt.Errorf(
-				"config/dprint/dprint.jsonc: plugin %q must be a version-pinned npm: specifier (e.g. npm:@dprint/json@0.26.0) for offline cache seeding",
-				spec,
-			))
+		if _, err := dprintcfg.NpmTarballURL(spec); err != nil {
+			errs = append(errs, fmt.Errorf("config/dprint/dprint.jsonc: %w for offline cache seeding", err))
 		}
 	}
 	return errs
@@ -491,7 +417,7 @@ func CheckFlakeRenovateTracking(root string) error {
 	}
 
 	var cfg renovateConfig
-	if err := json.Unmarshal(stripJSONCComments(renovateRaw), &cfg); err != nil {
+	if err := json.Unmarshal(dprintcfg.StripJSONCComments(renovateRaw), &cfg); err != nil {
 		return fmt.Errorf("parsing %s: %w", renovatePath, err)
 	}
 

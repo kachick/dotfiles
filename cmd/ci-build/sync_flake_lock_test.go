@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestFilterBotFlakePRBranches(t *testing.T) {
+func TestFilterBotPRBranches(t *testing.T) {
 	input := []byte(`[
 		{"headRefName": "renovate/nix", "author": {"login": "app/renovate"}, "files": [{"path": "flake.nix"}]},
 		{"headRefName": "dependabot/gha", "author": {"login": "app/dependabot"}, "files": [{"path": ".github/workflows/nix.yml"}]},
@@ -14,7 +14,7 @@ func TestFilterBotFlakePRBranches(t *testing.T) {
 		{"headRefName": "dependabot/flake", "author": {"login": "app/dependabot"}, "files": [{"path": "flake.nix"}, {"path": "flake.lock"}]}
 	]`)
 
-	got, err := filterBotFlakePRBranches(input)
+	got, err := filterBotPRBranches(input, "flake.nix")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestSyncFlakeLock(t *testing.T) {
 	}
 	currentBranch := ""
 
-	e := syncFlakeLockEnv{
+	e := botPRSyncEnv{
 		stdout: &stdout,
 		cmdOutput: func(name string, args ...string) ([]byte, error) {
 			if name == "gh" {
@@ -48,7 +48,7 @@ func TestSyncFlakeLock(t *testing.T) {
 			return nil, nil
 		},
 		runCmd: func(name string, args ...string) error {
-			if name == "git" && len(args) >= 3 && args[0] == "checkout" {
+			if name == "git" && len(args) >= 3 && args[0] == "switch" {
 				currentBranch = args[2]
 			}
 			calls = append(calls, append([]string{name}, args...))
@@ -65,17 +65,17 @@ func TestSyncFlakeLock(t *testing.T) {
 
 	want := [][]string{
 		{"git", "fetch", "origin", "renovate/done"},
-		{"git", "checkout", "-B", "renovate/done", "origin/renovate/done"},
+		{"git", "switch", "--force-create", "renovate/done", "origin/renovate/done"},
 		{"git", "reset", "--hard", "HEAD"},
-		{"git", "clean", "-fd"},
+		{"git", "clean", "--force", "-d"},
 		{"git", "fetch", "origin", "renovate/update"},
-		{"git", "checkout", "-B", "renovate/update", "origin/renovate/update"},
+		{"git", "switch", "--force-create", "renovate/update", "origin/renovate/update"},
 		{"git", "reset", "--hard", "HEAD"},
-		{"git", "clean", "-fd"},
+		{"git", "clean", "--force", "-d"},
 		{"nix", "flake", "lock"},
 		{"nix", "run", ".#dedup-flake-inputs"},
 		{"git", "add", "flake.nix", "flake.lock"},
-		{"git", "commit", "-m", "Sync flake.lock"},
+		{"git", "commit", "--message", "Sync flake.lock"},
 		{"git", "push", "origin", "renovate/update"},
 	}
 	if !reflect.DeepEqual(calls, want) {
