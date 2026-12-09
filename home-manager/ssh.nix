@@ -45,6 +45,11 @@ in
       # default: "ask"
       # Candidates: "accept-new". Don't use "no" as possible
       StrictHostKeyChecking yes
+
+      # Update ~/.ssh/known_hosts.local (remove old key, check fingerprint, append):
+      #   ssh-keygen -f ~/.ssh/known_hosts.local -R <host>
+      #   ssh-keyscan -4 -t mldsa44-ed25519 <host> | tee /tmp/host.pub | ssh-keygen -lf -
+      #   cat /tmp/host.pub >> ~/.ssh/known_hosts.local && rm --force /tmp/host.pub
     '';
 
     # You should consider the order of entries. ssh_config(client) prefers `first wins last`. It means fallbacking `*` should be last.
