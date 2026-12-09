@@ -45,15 +45,15 @@
   "plugins": [
     "npm:@dprint/typescript@0.101.0",
     "npm:@dprint/json@0.26.0",
-    "npm:@dprint/markdown@0.29.0",
+    "npm:@dprint/markdown@0.29.1",
     "npm:@dprint/toml@0.10.0",
     "npm:@dprint/dockerfile@0.8.0",
     "npm:@dprint/ruff@0.12.3",
     "npm:dprint-plugin-markup@0.28.0",
     "npm:dprint-plugin-yaml@0.6.0",
     "npm:@dprint/nix@0.2.0",
-    "npm:@dprint/shuck@0.2.7",
-    "npm:@dprint/typstyle@0.6.1",
+    "npm:@dprint/shuck@0.2.8",
+    "npm:@dprint/typstyle@0.6.2",
     "npm:@dprint/kdl@0.5.0",
     "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20",
     "npm:@dprint/rustfmt@0.7.1"

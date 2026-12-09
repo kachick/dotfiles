@@ -21,12 +21,12 @@
   },
   "plugins": [
     "npm:@dprint/json@0.26.0",
-    "npm:@dprint/markdown@0.29.0",
+    "npm:@dprint/markdown@0.29.1",
     "npm:@dprint/toml@0.10.0",
     "npm:dprint-plugin-yaml@0.6.0",
     "npm:@dprint/kdl@0.5.0",
     "npm:@dprint/nix@0.2.0",
     "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20",
-    "npm:@dprint/shuck@0.2.7"
+    "npm:@dprint/shuck@0.2.8"
   ]
 }
