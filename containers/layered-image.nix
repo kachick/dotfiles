@@ -137,7 +137,6 @@ in
       ./home/visitor/.local/state/nix/profiles \
       ./home/visitor/.local/state/home-manager/gcroots \
       ./home/visitor/.local/state/dotfiles/writable-sync \
-      ./home/visitor/.local/share/gnupg \
       ./home/visitor/.ssh
 
     # System-level adjustments matching apply-system
@@ -165,7 +164,6 @@ in
     # Populate home directory files from home-manager-files
     ${pkgs.coreutils}/bin/cp -dPR ${hmFiles}/. ./home/visitor/
     ${pkgs.coreutils}/bin/chmod -R u+w ./home/visitor/
-    chmod 0700 ./home/visitor/.local/share/gnupg
     touch ./home/visitor/.ssh/known_hosts.local
 
     # Initialize writable config files managed by dot-writable-sync

@@ -149,7 +149,7 @@ in
     # There is no ideal option in home-manager bash module for realizing first entry of the interactive shell. https://github.com/nix-community/home-manager/blob/f463902a3f03e15af658e48bcc60b39188ddf734/modules/programs/bash.nix#L227-L240
     # However initExtra is still better option than profileExtra.
     initExtra = lib.mkMerge [
-      # Run before other modules' default-priority initExtra (e.g. gpg-agent, dev.nix)
+      # Run before other modules' default-priority initExtra (e.g. dev.nix)
       # so delegated sessions exec zsh immediately without running bash-only setup.
       (lib.mkBefore (
         builtins.readFile ./delegate_to_zsh.bash
