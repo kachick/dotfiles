@@ -20,9 +20,9 @@ in
     # Create with: `age --decrypt "$PASSAGE_IDENTITIES_FILE" | age-keygen -y`
     PASSAGE_RECIPIENTS_FILE = "${PASSAGE_DIR}/.age-recipients";
 
-    # Enforce post-quantum recipients; raise to "YES" once all legacy .age files are migrated.
+    # Reject legacy non-PQC keys for both encryption and decryption.
     # https://age-encryption.org/pq-warning
-    AGE_PQC_REQUIRED = "ALLOW_ONLY_DECRYPT";
+    AGE_PQC_REQUIRED = "YES";
     AGE_PQC_WARNINGS = "VERBOSE";
 
     # Prevent saving encrypted vault and local state to disk on poweroff or logout.
