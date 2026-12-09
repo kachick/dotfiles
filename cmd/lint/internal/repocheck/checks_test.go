@@ -31,6 +31,7 @@ func TestCheckGoAndDprintVersions(t *testing.T) {
 			"cmd/winit-reg/go.mod":       "module example.com/test/winit\n\ngo " + winitGo + "\n",
 			"dprint.jsonc":               `{"gofumpt":{"langVersion":"` + dprintLang + `"},"plugins":["npm:@dprint/json@0.25.2"]}`,
 			"config/dprint/dprint.jsonc": "{\n  // comment with \"http://example.com\"\n  \"plugins\": [\"npm:@dprint/json@" + globalPluginVer + "\", \"npm:@dprint/ruff@0.11.2\"]\n}\n",
+			"pkgs/by-name/dp/dprint-global-plugin-cache/hashes.json": `{"npm:@dprint/json@` + globalPluginVer + `":"sha256-AAA=","npm:@dprint/ruff@0.11.2":"sha256-BBB="}`,
 		}
 		for rel, content := range files {
 			full := filepath.Join(root, rel)
@@ -96,6 +97,18 @@ func TestCheckGoAndDprintVersions(t *testing.T) {
 		}
 		if err := CheckGoAndDprintVersions(root); err == nil {
 			t.Fatal("expected error for unpinned npm plugin in config/dprint/dprint.jsonc, got nil")
+		}
+	})
+
+	t.Run("rejects stale dprint plugin hashes.json", func(t *testing.T) {
+		root := t.TempDir()
+		writeFiles(t, root, "1.27.3", "1.27.3", "go1.27", "0.25.2")
+		path := filepath.Join(root, "pkgs", "by-name", "dp", "dprint-global-plugin-cache", "hashes.json")
+		if err := os.WriteFile(path, []byte(`{"npm:@dprint/json@0.25.2":"sha256-AAA="}`), 0o644); err != nil {
+			t.Fatalf("write hashes.json: %v", err)
+		}
+		if err := CheckGoAndDprintVersions(root); err == nil {
+			t.Fatal("expected error for missing plugin in hashes.json, got nil")
 		}
 	})
 }

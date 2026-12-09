@@ -2,10 +2,9 @@ package main
 
 import (
 	"bytes"
-	"errors"
+	"context"
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -27,42 +26,50 @@ func TestFilterBotDprintPRBranches(t *testing.T) {
 	}
 }
 
-func TestExtractGotSRIHash(t *testing.T) {
-	stderr := `error: hash mismatch in fixed-output derivation '/nix/store/xxx-dprint-global-plugin-cache-0.1.0.drv':
-         specified: sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-            got:    sha256-cJO/0gJS2t5n1XOMf71tshfWaBOUikLqyj9L3IY2LBI=`
-
-	got, ok := extractGotSRIHash(stderr)
-	if !ok {
-		t.Fatal("expected hash match, got false")
-	}
-	want := "sha256-cJO/0gJS2t5n1XOMf71tshfWaBOUikLqyj9L3IY2LBI="
-	if got != want {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-
-	if _, ok := extractGotSRIHash("error: non-npm plugin detected"); ok {
-		t.Fatal("expected false for output without hash mismatch")
-	}
-}
-
-func TestReplaceOutputHash(t *testing.T) {
-	sample := "  outputHashAlgo = \"sha256\";\n  outputHashMode = \"recursive\";\n  outputHash = \"sha256-OLD=\";\n"
-	got, err := replaceOutputHash(sample, "sha256-NEW=")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.Contains(got, `outputHash = "sha256-NEW=";`) {
-		t.Fatalf("unexpected replaced content:\n%s", got)
+func TestNpmPluginTarballURL(t *testing.T) {
+	cases := []struct {
+		spec    string
+		want    string
+		wantErr bool
+	}{
+		{
+			spec: "npm:@dprint/json@0.26.0",
+			want: "https://registry.npmjs.org/@dprint/json/-/json-0.26.0.tgz",
+		},
+		{
+			spec: "npm:dprint-plugin-yaml@0.6.0",
+			want: "https://registry.npmjs.org/dprint-plugin-yaml/-/dprint-plugin-yaml-0.6.0.tgz",
+		},
+		{
+			spec:    "https://plugins.dprint.dev/json-0.19.3.wasm",
+			wantErr: true,
+		},
+		{
+			spec:    "npm:@dprint/json",
+			wantErr: true,
+		},
 	}
 
-	if _, err := replaceOutputHash("no hash here", "sha256-NEW="); err == nil {
-		t.Fatal("expected error when outputHash is missing")
+	for _, tc := range cases {
+		got, err := npmPluginTarballURL(tc.spec)
+		if tc.wantErr {
+			if err == nil {
+				t.Fatalf("npmPluginTarballURL(%q): expected error, got %q", tc.spec, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("npmPluginTarballURL(%q): unexpected error: %v", tc.spec, err)
+		}
+		if got != tc.want {
+			t.Fatalf("npmPluginTarballURL(%q) = %q, want %q", tc.spec, got, tc.want)
+		}
 	}
 }
 
 func TestSyncDprintCache(t *testing.T) {
 	var calls [][]string
+	var fetchedURLs []string
 	var stdout bytes.Buffer
 	branchSubjects := map[string]string{
 		"renovate/done":   syncDprintCacheCommitMsg,
@@ -85,10 +92,6 @@ func TestSyncDprintCache(t *testing.T) {
 			}
 			return nil, nil
 		},
-		combinedOutput: func(name string, args ...string) ([]byte, error) {
-			calls = append(calls, append([]string{name}, args...))
-			return []byte("got:    sha256-NEW123+/=\n"), errors.New("exit status 1")
-		},
 		runCmd: func(name string, args ...string) error {
 			if name == "git" && len(args) >= 3 && args[0] == "switch" {
 				currentBranch = args[2]
@@ -100,11 +103,22 @@ func TestSyncDprintCache(t *testing.T) {
 			return false
 		},
 		readFile: func(name string) ([]byte, error) {
-			return []byte("  outputHash = \"sha256-OLD=\";\n"), nil
+			switch name {
+			case dprintGlobalConfigPath:
+				return []byte("{\n  // comment\n  \"plugins\": [\"npm:@dprint/json@0.26.0\", \"npm:dprint-plugin-yaml@0.6.1\"]\n}\n"), nil
+			case dprintCacheHashesPath:
+				return []byte("{\n  \"npm:@dprint/json@0.26.0\": \"sha256-KEEP=\",\n  \"npm:dprint-plugin-yaml@0.6.0\": \"sha256-OLD=\"\n}\n"), nil
+			default:
+				return nil, os.ErrNotExist
+			}
 		},
 		writeFile: func(name string, data []byte, perm os.FileMode) error {
 			writtenContent = string(data)
 			return nil
+		},
+		fetchSRI256: func(ctx context.Context, rawURL string) (string, error) {
+			fetchedURLs = append(fetchedURLs, rawURL)
+			return "sha256-NEW=", nil
 		},
 	}
 
@@ -112,8 +126,14 @@ func TestSyncDprintCache(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if writtenContent != "  outputHash = \"sha256-NEW123+/=\";\n" {
-		t.Fatalf("writtenContent = %q", writtenContent)
+	wantFetched := []string{"https://registry.npmjs.org/dprint-plugin-yaml/-/dprint-plugin-yaml-0.6.1.tgz"}
+	if !reflect.DeepEqual(fetchedURLs, wantFetched) {
+		t.Fatalf("fetchedURLs = %v, want %v", fetchedURLs, wantFetched)
+	}
+
+	wantJSON := "{\n  \"npm:@dprint/json@0.26.0\": \"sha256-KEEP=\",\n  \"npm:dprint-plugin-yaml@0.6.1\": \"sha256-NEW=\"\n}\n"
+	if writtenContent != wantJSON {
+		t.Fatalf("writtenContent =\n%s\nwant =\n%s", writtenContent, wantJSON)
 	}
 
 	want := [][]string{
@@ -125,9 +145,8 @@ func TestSyncDprintCache(t *testing.T) {
 		{"git", "switch", "--force-create", "renovate/update", "origin/renovate/update"},
 		{"git", "reset", "--hard", "HEAD"},
 		{"git", "clean", "--force", "-d"},
-		{"nix", "build", "--no-link", "--no-update-lock-file", dprintCacheFlakeAttr},
 		{"nix", "build", "--no-link", "--no-update-lock-file", dprintCacheFlakeAttr, dprintCacheOfflineTestAttr},
-		{"git", "add", dprintCachePackagePath},
+		{"git", "add", dprintCacheHashesPath},
 		{"git", "commit", "--message", syncDprintCacheCommitMsg},
 		{"git", "push", "origin", "renovate/update"},
 	}

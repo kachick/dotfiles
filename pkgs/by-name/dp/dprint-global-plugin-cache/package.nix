@@ -1,23 +1,69 @@
 {
   lib,
   stdenvNoCC,
-  cacert,
+  fetchurl,
+  gnutar,
+  gzip,
   dprint,
-  jq,
   runCommand,
 }:
 
 let
   configFile = ../../../../config/dprint/dprint.jsonc;
+  hashes = lib.importJSON ./hashes.json;
+
+  parseNpmSpec =
+    spec:
+    let
+      withoutPrefix =
+        if lib.hasPrefix "npm:" spec then
+          lib.removePrefix "npm:" spec
+        else
+          throw "dprint-global-plugin-cache: unsupported non-npm plugin specifier '${spec}'";
+      parts = lib.splitString "@" withoutPrefix;
+      isScoped = lib.hasPrefix "@" withoutPrefix;
+      pkgName =
+        if isScoped then
+          if builtins.length parts == 3 then
+            "@${builtins.elemAt parts 1}"
+          else
+            throw "dprint-global-plugin-cache: expected version-pinned scoped npm specifier, got '${spec}'"
+        else if builtins.length parts == 2 then
+          builtins.elemAt parts 0
+        else
+          throw "dprint-global-plugin-cache: expected version-pinned npm specifier, got '${spec}'";
+      version = lib.last parts;
+      unscopedName = lib.last (lib.splitString "/" pkgName);
+    in
+    {
+      inherit pkgName version;
+      pkgVer = "${pkgName}@${version}";
+      url = "https://registry.npmjs.org/${pkgName}/-/${unscopedName}-${version}.tgz";
+    };
+
+  plugins = lib.mapAttrsToList (
+    spec: hash:
+    let
+      parsed = parseNpmSpec spec;
+    in
+    parsed
+    // {
+      tarball = fetchurl {
+        inherit (parsed) url;
+        inherit hash;
+      };
+    }
+  ) hashes;
 in
-# Fixed-output derivation that caches the global dprint npm plugins into the Nix store
-# so offline boots (such as the recovery Live ISO) can format without network access
-# while keeping config/dprint/dprint.jsonc unchanged and free of Nix store paths.
+# Pre-fetch the global dprint npm plugin tarballs via standard fetchurl and unpack them
+# into dprint's cache/npm layout so offline boots (such as the recovery Live ISO) can
+# format without network access while keeping config/dprint/dprint.jsonc unchanged.
 #
-# Why only npm plugins?
-# Legacy URL plugins compile directly into CPU-specific .cwasm files without keeping raw
-# .wasm files under cache/npm, so the FOD hash would vary across hosts and miss the cache
-# on different CPUs. Reject non-npm plugins fail-closed.
+# Why standard fetchurl + hashes.json instead of a custom FOD running `dprint install`?
+# Custom FODs trip `iets`'s `[fod]` lint (all = "error" in iets.toml) because running
+# arbitrary commands with network access is less reproducible than standard fetchers.
+# Legacy URL plugins cannot be cached here because dprint compiles them directly into
+# CPU-specific .cwasm files without keeping raw .wasm files under cache/npm.
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "dprint-global-plugin-cache";
   version = "0.1.0";
@@ -27,47 +73,24 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   dontInstall = true;
 
   nativeBuildInputs = [
-    cacert
-    dprint
-    jq
+    gnutar
+    gzip
   ];
 
-  SSL_CERT_FILE = "${cacert}/etc/ssl/certs/ca-bundle.crt";
-
-  outputHashAlgo = "sha256";
-  outputHashMode = "recursive";
-  outputHash = "sha256-cJO/0gJS2t5n1XOMf71tshfWaBOUikLqyj9L3IY2LBI=";
-
-  # Run dprint install to fill cache/npm, verify every resolved plugin uses the npm:
-  # scheme, and keep only the portable npm/ cache plus a sorted manifest of package dirs.
-  # Drop plugins/*.cwasm because Wasmtime AOT files include CPU feature signatures.
+  # Extract each npm tarball into cache/npm/registry.npmjs.org/<pkg>@<ver> and write
+  # .dprint-npm-meta.json with the tarball SHA-256 hex that dprint expects for offline
+  # cache hits.
   buildPhase = ''
     runHook preBuild
 
-    cache_dir="$TMPDIR/dprint-cache"
-    mkdir --parents "$cache_dir"
-    DPRINT_CACHE_DIR="$cache_dir" dprint install --config "${configFile}"
-
-    plugin_meta_files=("$cache_dir"/plugins/*.json)
-    if [ ! -e "''${plugin_meta_files[0]}" ]; then
-      echo "No resolved plugin metadata found in $cache_dir/plugins" >&2
-      exit 1
-    fi
-
-    non_npm="$(jq --raw-output 'select((.source | startswith("npm:")) | not) | .source' "''${plugin_meta_files[@]}")"
-    if [ -n "$non_npm" ]; then
-      echo "Non-npm plugins cannot be cached with a stable hash in dprint-global-plugin-cache:" >&2
-      echo "$non_npm" >&2
-      exit 1
-    fi
-
-    if [ ! -d "$cache_dir/npm" ]; then
-      echo "Expected $cache_dir/npm directory was not created by dprint install" >&2
-      exit 1
-    fi
-
-    mkdir --parents "$out"
-    cp --recursive "$cache_dir/npm" "$out/npm"
+    mkdir --parents "$out/npm/registry.npmjs.org"
+    ${lib.concatMapStringsSep "\n" (p: ''
+      dest="$out/npm/registry.npmjs.org/${p.pkgVer}"
+      mkdir --parents "$dest"
+      tar --extract --gzip --strip-components=1 --directory="$dest" --file="${p.tarball}"
+      checksum="$(sha256sum "${p.tarball}" | cut --delimiter=' ' --fields=1)"
+      printf '{"tarballChecksum":"%s"}' "$checksum" > "$dest/.dprint-npm-meta.json"
+    '') plugins}
 
     find "$out/npm" -type f -name '.dprint-npm-meta.json' -printf '%h\n' \
       | sed "s|^$out/||" \

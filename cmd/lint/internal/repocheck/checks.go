@@ -97,6 +97,7 @@ func CheckGoAndDprintVersions(root string) error {
 		errs = append(errs, err)
 	} else {
 		errs = append(errs, validateGlobalDprintPlugins(globalDprint.Plugins)...)
+		errs = append(errs, checkGlobalDprintHashesSync(root, globalDprint.Plugins)...)
 	}
 
 	if rootDprint != nil && globalDprint != nil {
@@ -205,6 +206,53 @@ func validateGlobalDprintPlugins(plugins []string) []error {
 				spec,
 			))
 		}
+	}
+	return errs
+}
+
+func checkGlobalDprintHashesSync(root string, plugins []string) []error {
+	hashesPath := filepath.Join(root, "pkgs", "by-name", "dp", "dprint-global-plugin-cache", "hashes.json")
+	data, err := os.ReadFile(hashesPath)
+	if err != nil {
+		return []error{fmt.Errorf("reading %s: %w", hashesPath, err)}
+	}
+	var hashes map[string]string
+	if err := json.Unmarshal(data, &hashes); err != nil {
+		return []error{fmt.Errorf("parsing %s: %w", hashesPath, err)}
+	}
+
+	want := make(map[string]bool, len(plugins))
+	var errs []error
+	for _, spec := range plugins {
+		want[spec] = true
+		hash, ok := hashes[spec]
+		if !ok {
+			errs = append(errs, fmt.Errorf(
+				"pkgs/by-name/dp/dprint-global-plugin-cache/hashes.json is missing hash for %s (run `go run ./cmd/ci-build sync-dprint-cache --local`)",
+				spec,
+			))
+			continue
+		}
+		if !strings.HasPrefix(hash, "sha256-") {
+			errs = append(errs, fmt.Errorf(
+				"pkgs/by-name/dp/dprint-global-plugin-cache/hashes.json has invalid SRI hash %q for %s",
+				hash, spec,
+			))
+		}
+	}
+
+	var extra []string
+	for spec := range hashes {
+		if !want[spec] {
+			extra = append(extra, spec)
+		}
+	}
+	slices.Sort(extra)
+	for _, spec := range extra {
+		errs = append(errs, fmt.Errorf(
+			"pkgs/by-name/dp/dprint-global-plugin-cache/hashes.json has unused entry %s (run `go run ./cmd/ci-build sync-dprint-cache --local`)",
+			spec,
+		))
 	}
 	return errs
 }

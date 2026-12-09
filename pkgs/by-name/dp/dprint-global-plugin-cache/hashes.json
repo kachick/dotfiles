@@ -1,0 +1,16 @@
+{
+  "npm:@dprint/dockerfile@0.8.0": "sha256-nYROHylqHOffVVWUFQeXjOGNV194//mjcnM9mMi/6Io=",
+  "npm:@dprint/json@0.26.0": "sha256-wzzZsZ2ExxPhhjZk/CERzKMKIuy2nfal7jZFObOdbvI=",
+  "npm:@dprint/kdl@0.5.0": "sha256-z7Ms9tTP5QZHwRbQXRPBSiGizaURjjg2wMGAWxByH3s=",
+  "npm:@dprint/markdown@0.29.0": "sha256-1n74+zRLPlDMwSwkb1dzA8rUnrD3pyEHMdWWhFBNcts=",
+  "npm:@dprint/nix@0.2.0": "sha256-sj8KbKCKTz1cxh/Hi0+3+H8+YH5aUr/j0OpovwTh3JA=",
+  "npm:@dprint/ruff@0.12.3": "sha256-IQkXfUgW6rIwHJ5uMsFYvEhiu9zuoRydfZzEyYzxNjs=",
+  "npm:@dprint/rustfmt@0.7.1": "sha256-ZtD5pvhQIvU8PCtkeMFzpTaQTD5bfZ1CiVtON5uUYMg=",
+  "npm:@dprint/shuck@0.2.7": "sha256-3zU/+sX1Fj50v9hFgikJYHGi/w2r6iq5j4C0eFW1DY4=",
+  "npm:@dprint/toml@0.10.0": "sha256-smOu4bJooFv6hKDdrSpKffQDQx++LfYaQt7vEwVkXxo=",
+  "npm:@dprint/typescript@0.101.0": "sha256-ouwQuFLM50rAuw8gF6GhN1psPdd+xoZ1MmVt8HpsoaY=",
+  "npm:@dprint/typstyle@0.6.1": "sha256-fKoFeNLpKYovfgq1aP6JHXby+pnbvwt8USr5jwOxEHw=",
+  "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20": "sha256-MpKZKy0HAXJgSj7YmNv/Sa7bY5Peg7TsGvRRYjsJwr4=",
+  "npm:dprint-plugin-markup@0.28.0": "sha256-4BGmvfPoTKiHB0hHhJn5cdgZAi9itIxoBq7Ns0NKeWw=",
+  "npm:dprint-plugin-yaml@0.6.0": "sha256-ruOHP0Q8n3SVIeoXHNOO04FJESOqRTBoTdDW4962cns="
+}
