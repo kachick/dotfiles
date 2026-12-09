@@ -29,4 +29,5 @@
     };
   cloudflare-warp = ./cloudflare-warp.nix;
   swap = ./swap.nix;
+  vulkan-compute = ./vulkan-compute.nix;
 }

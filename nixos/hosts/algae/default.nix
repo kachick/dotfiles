@@ -16,6 +16,7 @@
     outputs.nixosModules.hardware
     outputs.nixosModules.cloudflare-warp
     outputs.nixosModules.swap
+    outputs.nixosModules.vulkan-compute
     ../../desktop/owner.nix
 
     ./hardware-configuration.nix
@@ -108,6 +109,18 @@
     local.yaneuraou-avx2 # For AMD Ryzen 7 4700GE
 
     local.hcpu_shogi
+  ];
+
+  # Keep llama-plamo on CPU while keeping the Vulkan build for CLI and VLM workloads.
+  # Benchmarked on this host (Ryzen 7 4700GE / RADV Renoir Vega 8, 2026-12) with plamo-3-translate-0.8b Q4_K_M:
+  # - CPU (BLAS): pp512 410 t/s, pp2048 348 t/s, tg128 47.9 t/s
+  # - Vulkan (-ngl 99): pp512 516 t/s, pp2048 452 t/s, tg128 15.3 t/s (MUL_MAT_VEC stuck around ~7.5 GB/s over GTT; int dot unsupported)
+  # - Vulkan build with --device none: pp512 433 t/s, tg64 40.9 t/s
+  # Re-benchmark and remove this override if Mesa/RADV or llama.cpp fixes GCN5 token generation speed.
+  home-manager.sharedModules = [
+    {
+      dotfiles.llama-cpp.plamoDevice = "none";
+    }
   ];
 
   # Use WQHD on this 4K desktop host instead of the shared FHD default.

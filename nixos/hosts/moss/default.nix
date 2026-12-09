@@ -18,6 +18,7 @@
     outputs.nixosModules.hardware
     outputs.nixosModules.cloudflare-warp
     outputs.nixosModules.swap
+    outputs.nixosModules.vulkan-compute
     ../../desktop/owner.nix
 
     ./hardware-configuration.nix
@@ -86,5 +87,14 @@
     local.yaneuraou-avx2 # For AMD Ryzen 5 7530U
 
     local.hcpu_shogi
+  ];
+
+  # Keep llama-plamo on CPU while keeping the Vulkan build for CLI and VLM workloads.
+  # Ryzen 5 7530U (Barcelo Vega 7) shares the same GCN5/RADV architecture as algae (see 2026-12 benchmark notes there).
+  # Re-benchmark and remove this override if Mesa/RADV or llama.cpp fixes GCN5 token generation speed.
+  home-manager.sharedModules = [
+    {
+      dotfiles.llama-cpp.plamoDevice = "none";
+    }
   ];
 }
