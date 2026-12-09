@@ -1,6 +1,6 @@
 # SSH
 
-Client settings live in [home-manager/ssh.nix](../../home-manager/ssh.nix) and [home-manager/ssh-askpass.nix](../../home-manager/ssh-askpass.nix). NixOS `sshd` settings live in [nixos/configuration.nix](../../nixos/configuration.nix).
+Client settings live in [home-manager/ssh.nix](../../home-manager/ssh.nix). NixOS `sshd` settings live in [nixos/configuration.nix](../../nixos/configuration.nix).
 
 ## Update `known_hosts.local`
 
@@ -19,10 +19,10 @@ cat /tmp/host.pub >> ~/.ssh/known_hosts.local
 rm --force /tmp/host.pub
 ```
 
-To use an interactive prompt instead of `ssh-keyscan`, disable `SSH_ASKPASS_REQUIRE=force` because `ssh-ask-pass` rejects non-passphrase prompts:
+To use an interactive prompt instead of `ssh-keyscan`:
 
 ```bash
-SSH_ASKPASS_REQUIRE=never ssh -o StrictHostKeyChecking=ask <host>
+ssh -o StrictHostKeyChecking=ask <host>
 ```
 
 ## User Key (`ssh-mldsa44-ed25519`)
@@ -30,7 +30,7 @@ SSH_ASKPASS_REQUIRE=never ssh -o StrictHostKeyChecking=ask <host>
 NixOS `sshd` accepts only `ssh-mldsa44-ed25519` user keys registered in [keys.nix](./keys.nix):
 
 ```bash
-# Generate a per-machine ML-DSA hybrid key (matches SSH_ASKPASS keyPath)
+# Generate a per-machine ML-DSA hybrid key (matches IdentityFile in home-manager/ssh.nix)
 ssh-keygen -t mldsa44-ed25519
 
 # Check local and agent keys when debugging Permission denied

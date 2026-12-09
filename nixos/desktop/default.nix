@@ -82,7 +82,7 @@
     sane-airscan
   ];
 
-  # To avoid unexpected overriding with the NixOS module. I prefer gpg-agent or another way for that.
+  # Prevent the NixOS ssh module from injecting x11-ssh-askpass into GUI sessions.
   programs.ssh.enableAskPassword = false;
 
   programs = {
