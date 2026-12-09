@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   pkgs,
   ...
 }:
@@ -27,6 +29,22 @@
       # General language servers belong in dev.nix.
       dprint
     ];
+
+    # Seed pre-fetched global dprint npm plugins into the standard cache directory when missing
+    # so offline environments (including the Live ISO) can format without changing
+    # config/dprint/dprint.jsonc or locking the cache directory read-only.
+    # Pass --no-preserve=mode so copied entries remain writable for `dprint clear-cache`.
+    activation.seedDprintPluginCache = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      dprint_seed_root="${pkgs.local.dprint-global-plugin-cache}"
+      dprint_cache_root="${config.xdg.cacheHome}/dprint/cache"
+      while IFS= read -r rel; do
+        dest="$dprint_cache_root/$rel"
+        if [ ! -e "$dest" ]; then
+          run mkdir --parents "$(dirname "$dest")"
+          run cp --recursive --no-preserve=mode "$dprint_seed_root/$rel" "$dest"
+        fi
+      done < "$dprint_seed_root/manifest.txt"
+    '';
 
     sessionVariables = {
       # Do NOT set GIT_EDITOR, it overrides `core.editor` in git config

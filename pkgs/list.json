@@ -6,6 +6,12 @@
     "conoha-cli": { "build": true, "test": true, "update": true },
     "diceware": { "build": true, "test": true, "update": false },
     "dot-writable-sync": { "build": true, "test": true, "update": false },
+    "dprint-global-plugin-cache": {
+      "build": true,
+      "test": true,
+      "update": false,
+      "note": "Synced from config/dprint/dprint.jsonc via sync-nix-flake-lock.yml"
+    },
     "filen-cli-rs": { "build": true, "test": true, "update": true },
     "gh-actions-lock": { "build": true, "test": true, "update": true },
     "ghadiag": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },

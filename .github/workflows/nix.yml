@@ -193,6 +193,9 @@ jobs:
           - name: dot-writable-sync
             run: go run ./cmd/ci-build package dot-writable-sync
 
+          - name: dprint-global-plugin-cache
+            run: go run ./cmd/ci-build package dprint-global-plugin-cache
+
           - name: filen-cli-rs
             run: go run ./cmd/ci-build package filen-cli-rs
 

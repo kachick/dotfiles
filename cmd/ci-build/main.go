@@ -40,6 +40,8 @@ func main() {
 		err = runSyncWorkflows(os.Args[2:])
 	case "sync-flake-lock":
 		err = runSyncFlakeLock(os.Args[2:])
+	case "sync-dprint-cache":
+		err = runSyncDprintCache(os.Args[2:])
 	case "resolve-pr-branch":
 		err = runResolvePRBranch(os.Args[2:])
 	case "count-commits":

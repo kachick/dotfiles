@@ -49,3 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.publish-token.outputs.token }}
         run: go run ./cmd/ci-build sync-flake-lock
+
+      - name: Sync dprint plugin cache hash for open bot PRs
+        env:
+          GH_TOKEN: ${{ steps.publish-token.outputs.token }}
+        run: go run ./cmd/ci-build sync-dprint-cache

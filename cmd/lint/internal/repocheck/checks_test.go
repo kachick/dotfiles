@@ -74,6 +74,30 @@ func TestCheckGoAndDprintVersions(t *testing.T) {
 			t.Fatal("expected error for dprint plugin mismatch, got nil")
 		}
 	})
+
+	t.Run("rejects non-npm global dprint plugin", func(t *testing.T) {
+		root := t.TempDir()
+		writeFiles(t, root, "1.27.3", "1.27.3", "go1.27", "0.25.2")
+		path := filepath.Join(root, "config", "dprint", "dprint.jsonc")
+		if err := os.WriteFile(path, []byte(`{"plugins":["npm:@dprint/json@0.25.2","https://plugins.dprint.dev/markdown-0.17.8.wasm"]}`), 0o644); err != nil {
+			t.Fatalf("write global dprint.jsonc: %v", err)
+		}
+		if err := CheckGoAndDprintVersions(root); err == nil {
+			t.Fatal("expected error for non-npm plugin in config/dprint/dprint.jsonc, got nil")
+		}
+	})
+
+	t.Run("rejects unpinned npm global dprint plugin", func(t *testing.T) {
+		root := t.TempDir()
+		writeFiles(t, root, "1.27.3", "1.27.3", "go1.27", "0.25.2")
+		path := filepath.Join(root, "config", "dprint", "dprint.jsonc")
+		if err := os.WriteFile(path, []byte(`{"plugins":["npm:@dprint/json@0.25.2","npm:@dprint/ruff"]}`), 0o644); err != nil {
+			t.Fatalf("write global dprint.jsonc: %v", err)
+		}
+		if err := CheckGoAndDprintVersions(root); err == nil {
+			t.Fatal("expected error for unpinned npm plugin in config/dprint/dprint.jsonc, got nil")
+		}
+	})
 }
 
 func TestCheckByNamePrefixes(t *testing.T) {

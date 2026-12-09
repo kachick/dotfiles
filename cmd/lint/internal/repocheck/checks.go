@@ -95,6 +95,8 @@ func CheckGoAndDprintVersions(root string) error {
 	globalDprint, err := loadDprintConfig(filepath.Join(root, "config", "dprint", "dprint.jsonc"))
 	if err != nil {
 		errs = append(errs, err)
+	} else {
+		errs = append(errs, validateGlobalDprintPlugins(globalDprint.Plugins)...)
 	}
 
 	if rootDprint != nil && globalDprint != nil {
@@ -183,6 +185,28 @@ func stripJSONCComments(src []byte) []byte {
 		out.WriteByte(c)
 	}
 	return out.Bytes()
+}
+
+var pinnedNpmPluginRe = regexp.MustCompile(`^npm:(@[^/@\s]+/)?[^/@\s]+@[^/@\s]+$`)
+
+// Why restrict config/dprint/dprint.jsonc to version-pinned npm: plugins?
+// Legacy URL plugins compile directly into CPU-specific .cwasm files without leaving raw
+// .wasm files under cache/npm, so they cannot be cached with a stable hash in
+// pkgs/by-name/dp/dprint-global-plugin-cache.
+func validateGlobalDprintPlugins(plugins []string) []error {
+	if len(plugins) == 0 {
+		return []error{errors.New("config/dprint/dprint.jsonc: plugins must not be empty")}
+	}
+	var errs []error
+	for _, spec := range plugins {
+		if !pinnedNpmPluginRe.MatchString(spec) {
+			errs = append(errs, fmt.Errorf(
+				"config/dprint/dprint.jsonc: plugin %q must be a version-pinned npm: specifier (e.g. npm:@dprint/json@0.26.0) for offline cache seeding",
+				spec,
+			))
+		}
+	}
+	return errs
 }
 
 func parsePluginSpecs(plugins []string) map[string]string {
