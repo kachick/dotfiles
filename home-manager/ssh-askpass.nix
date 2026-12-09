@@ -13,14 +13,19 @@ in
   home.sessionVariables = {
     # 'force' ignores $DISPLAY. 'prefer' is not enough
     SSH_ASKPASS_REQUIRE = "force";
-    # Match only the local SSH key passphrase prompt so SSH_ASKPASS_REQUIRE=force
-    # never sends the local key passphrase to remote password or host-key prompts.
+    # Match only the local SSH key passphrase prompts (ssh, ssh-add, ssh-keygen)
+    # so SSH_ASKPASS_REQUIRE=force never sends the passphrase to other prompts.
     SSH_ASKPASS = pkgs.lib.getExe (
       pkgs.writeShellApplication {
         name = "ssh-ask-pass";
         text = ''
           case "''${1:-}" in
-            "Enter passphrase for key '${keyPath}':" | "Enter passphrase for key '${keyPath}': ")
+            "Enter passphrase for key '${keyPath}':" | \
+            "Enter passphrase for key '${keyPath}': " | \
+            "Enter passphrase for ${keyPath}:" | \
+            "Enter passphrase for ${keyPath}: " | \
+            "Enter passphrase for \"${keyPath}\":" | \
+            "Enter passphrase for \"${keyPath}\": ")
               exec gopass show -o ssh-pass
               ;;
             *)
