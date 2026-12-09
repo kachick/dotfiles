@@ -121,6 +121,7 @@
         import ./checks.nix {
           inherit
             pkgs
+            nixpkgs
             system
             outputs
             ;

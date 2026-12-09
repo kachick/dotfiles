@@ -1,11 +1,13 @@
 {
   pkgs,
+  nixpkgs,
   system,
   outputs,
 }:
 
 let
   inherit (pkgs) lib;
+  upstreamPkgs = import nixpkgs { inherit system; };
   systemPackages = outputs.packages.${system};
   devShell = outputs.devShells.${system}.default;
 
@@ -92,6 +94,41 @@ let
     ))
     (builtins.filter (err: err != null))
   ];
+
+  staleWorkaroundRules = [
+    {
+      name = "ibus";
+      upstream = upstreamPkgs.ibus.version;
+      minVersion = "1.5.35";
+      target = "overlays/overrides/ibus.nix and overlays/overrides/ibusMinimal.nix";
+    }
+    {
+      name = "iets";
+      upstream = upstreamPkgs.iets.version;
+      minVersion = "0.4.1";
+      target = "flake.nix (inputs.iets) and overlays/pinned.nix";
+    }
+    {
+      name = "helix";
+      upstream = upstreamPkgs.helix.version;
+      minVersion = "26";
+      target = "home-manager/helix-lsp.nix (language-server.rumdl)";
+    }
+    {
+      name = "leaf-markdown-viewer";
+      upstream = upstreamPkgs.leaf-markdown-viewer.version;
+      minVersion = systemPackages.leaf-markdown-viewer.version;
+      target = "pkgs/by-name/le/leaf-markdown-viewer";
+    }
+  ];
+
+  staleWorkaroundErrors = lib.pipe staleWorkaroundRules [
+    (builtins.filter (rule: lib.versionAtLeast rule.upstream rule.minVersion))
+    (map (
+      rule:
+      "Drop ${rule.target}: nixpkgs now provides ${rule.name} ${rule.upstream} (>= ${rule.minVersion})"
+    ))
+  ];
 in
 {
   pkgs-list-exists =
@@ -108,4 +145,19 @@ in
     lib.throwIf (goVersionErrors != [ ])
       "Go toolchain version mismatch:\n- ${lib.concatStringsSep "\n- " goVersionErrors}"
       (pkgs.runCommandLocal "check-go-toolchain-sync" { } "touch $out");
+
+  # Fail at build time instead of using `assert` in overlays so `nix flake show`,
+  # `nix-diff-closures`, and unrelated builds still finish when upstream catches up.
+  stale-workarounds = pkgs.runCommandLocal "check-stale-workarounds" { } (
+    if staleWorkaroundErrors == [ ] then
+      "touch $out"
+    else
+      ''
+        cat >&2 <<'EOF'
+        Stale upstream workarounds can be dropped:
+        ${lib.concatMapStringsSep "\n" (err: "- ${err}") staleWorkaroundErrors}
+        EOF
+        exit 1
+      ''
+  );
 }
