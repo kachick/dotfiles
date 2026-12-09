@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   lib,
   ...
@@ -60,20 +61,14 @@ in
 
     # NOTE: `extraConfig` was renamed and restructured to `settings`: https://github.com/nix-community/home-manager/pull/8006
     settings = {
-      user = {
-        # - Visibility
-        #   - https://stackoverflow.com/questions/48065535/should-i-keep-gitconfigs-signingkey-private
-        #   - ANYONE can access the registered public key at https://github.com/kachick.gpg
-        # - Append `!` suffix for subkeys
-        # signingkey = "<UPDATE_ME_IN_FLAKE>!";
-      };
-
       gpg = {
-        # I prefer PGP sign rather than SSH key to consider revocation and expiration usecase.
-        # See https://github.com/kachick/dotfiles/issues/289 for details.
-        format = "openpgp";
+        # GitHub Persistent Commit Signature Verification keeps past commits Verified after key rotation.
+        format = "ssh";
 
-        program = lib.getExe pkgs.sequoia-chameleon-gnupg; # GH-830
+        ssh = {
+          program = lib.getExe' pkgs.openssh "ssh-keygen";
+          allowedSignersFile = "${config.xdg.configHome}/git/allowed_signers";
+        };
       };
 
       commit = {

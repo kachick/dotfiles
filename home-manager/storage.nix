@@ -7,8 +7,8 @@
 {
   home = {
     sessionVariables = {
-      # Don't add needless quotation in the arguments. For example `gopass show 'rclone'` does not work. It should be `gopass show rclone`.
-      RCLONE_PASSWORD_COMMAND = "${lib.getExe pkgs.gopass} show rclone";
+      # Avoid quotes around arguments because rclone splits RCLONE_PASSWORD_COMMAND without a shell.
+      RCLONE_PASSWORD_COMMAND = "${lib.getExe pkgs.passage} show rclone/password";
     };
 
     packages =

@@ -16,7 +16,10 @@ in
 # - id_*.pub: I CAN register them for different services.
 {
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/services/ssh-agent.nix
-  services.ssh-agent.enable = true;
+  services.ssh-agent = {
+    enable = true;
+    defaultMaximumIdentityLifetime = 60 * 60 * 24 * 7;
+  };
 
   home.file = {
     "${sshDir}/control/.keep".text = "Make ControlPath shorter";
@@ -114,6 +117,10 @@ in
             # post-quantum hybrid auth is chosen whenever the server supports it.
             HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
             PubkeyAcceptedAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+
+            # Offer only the login key over SSH so signing keys in ssh-agent are never exposed to remote hosts.
+            IdentityFile = "~/.ssh/id_mldsa44_ed25519";
+            IdentitiesOnly = true;
           };
         };
       in
