@@ -447,3 +447,6 @@ jobs:
         devShells.x86_64-linux.default
         nixosConfigurations.algae.config.system.build.toplevel
         homeConfigurations."github-actions@ubuntu-26.04".activationPackage
+      # Skip OSV scan for linux; ecosystem-less queries paginate through tens of thousands of distro advisories that are filtered out anyway
+      ignore-vulnerability-packages: |
+        linux
