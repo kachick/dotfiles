@@ -93,6 +93,14 @@
       },
       "format_on_save": true
     },
+    "rust": {
+      "formatter": {
+        "command": "dprint",
+        "args": ["fmt", "--stdin", "$FILE"],
+        "stdin": true
+      },
+      "format_on_save": true
+    },
     "toml": {
       "formatter": {
         "command": "dprint",

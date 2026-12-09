@@ -35,6 +35,9 @@
   // Don't specify go version and module path for global use
   "gofumpt": {
   },
+  // Don't specify edition for global use
+  "rustfmt": {
+  },
   "excludes": [
     "**/node_modules",
     "**/*-lock.json"
@@ -52,6 +55,7 @@
     "npm:@dprint/shuck@0.2.7",
     "npm:@dprint/typstyle@0.6.1",
     "npm:@dprint/kdl@0.5.0",
-    "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20"
+    "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20",
+    "npm:@dprint/rustfmt@0.7.1"
   ]
 }

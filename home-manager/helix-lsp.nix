@@ -155,6 +155,8 @@ in
         }
         {
           name = "rust";
+          auto-format = true;
+          formatter = dprint;
           language-servers = [
             "rust-analyzer"
             "typos"
