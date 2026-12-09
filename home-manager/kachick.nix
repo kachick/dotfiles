@@ -1,7 +1,8 @@
 { lib, ... }:
 
 let
-  pgpFingerprint = "9BE4016A38165CCB";
+  email = "kachick1@gmail.com";
+  sshSigningPublicKey = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBL8IMw5O7YQWpdR/h9DSRieBMZHp9cjwXLd9XCqWnLLMi6Hb+pMim50auA5FYwVFeqvKgu4CJDONaHfXX/iQjSCfAO0bSwE4JdTO92Nxu1gSDZtJ7EuhFyM5cdagWfKYGQ==";
 in
 {
   imports = [ ./dev.nix ];
@@ -11,28 +12,18 @@ in
   programs.git = {
     settings = {
       user = {
-        email = "kachick1@gmail.com";
+        inherit email;
         name = "Kenichi Kamiya";
 
-        # - Visibility
-        #   - https://stackoverflow.com/questions/48065535/should-i-keep-gitconfigs-signingkey-private
-        #   - ANYONE can access the registered public key at https://github.com/kachick.gpg
-        # - Append `!` suffix for subkeys
-        signingkey = "${pgpFingerprint}!";
+        # Use a key literal so `ssh-keygen -Y sign` works with ssh-agent even without a local .pub file.
+        signingkey = "key::${sshSigningPublicKey}";
       };
 
       git-x.user = "kachick";
     };
   };
 
-  programs.gpg = {
-    # - How to read `--list-keys` - https://unix.stackexchange.com/questions/613839/help-understanding-gpg-list-keys-output
-    # - Ed448 in GitHub is not yet supported - https://github.com/orgs/community/discussions/45937
-    settings = {
-      # https://unix.stackexchange.com/questions/339077/set-default-key-in-gpg-for-signing
-      default-key = pgpFingerprint;
-    };
-  };
+  xdg.configFile."git/allowed_signers".text = "${email} namespaces=\"git\" ${sshSigningPublicKey}\n";
 
   # - stack manager can not found in https://github.com/nix-community/home-manager/tree/8d243f7da13d6ee32f722a3f1afeced150b6d4da/modules/programs
   xdg.configFile."stack" = {
