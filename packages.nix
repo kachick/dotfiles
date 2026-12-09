@@ -35,7 +35,7 @@ in
   # Keeping them here lets them read finalized flake outputs after overlays are evaluated,
   # while still exposing them under `outputs.packages.<system>.*` for `nix run` and Home Manager.
   container-layered = import ./containers/layered-image.nix {
-    inherit pkgs;
+    inherit pkgs nixpkgs;
     inherit (self) lastModifiedDate;
     homeConfigurations = outputs.homeConfigurations;
     corePackages = outputs.nixosConfigurations.installer.config.environment.corePackages;

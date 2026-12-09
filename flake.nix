@@ -153,6 +153,7 @@
         inherit
           home-manager
           mkPkgs
+          nixpkgs
           outputs
           ;
       };

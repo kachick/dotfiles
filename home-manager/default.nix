@@ -1,6 +1,7 @@
 {
   home-manager,
   mkPkgs,
+  nixpkgs,
   outputs,
 }:
 
@@ -8,7 +9,7 @@ let
   x86-Linux-pkgs = mkPkgs "x86_64-linux";
   shared = {
     extraSpecialArgs = {
-      inherit outputs;
+      inherit outputs nixpkgs;
     };
   };
 in

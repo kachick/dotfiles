@@ -1,5 +1,6 @@
 {
   pkgs,
+  nixpkgs,
   homeConfigurations,
   corePackages,
   lastModifiedDate,
@@ -76,6 +77,25 @@ let
     (pkgs.lib.concatStringsSep "\n")
     (pkgs.writeText "nix.conf")
   ];
+
+  nixRegistry = pkgs.writeText "registry.json" (
+    builtins.toJSON {
+      version = 2;
+      flakes = [
+        {
+          exact = true;
+          from = {
+            id = "nixpkgs";
+            type = "indirect";
+          };
+          to = {
+            type = "path";
+            path = nixpkgs.outPath;
+          };
+        }
+      ];
+    }
+  );
 in
 (pkgs.dockerTools.buildLayeredImage {
   name = "home";
@@ -130,6 +150,7 @@ in
 
     # Point nix-daemon and default profile to pkgs.nix registered in this image's Nix DB
     ln -sf ${nixConf} ./etc/nix/nix.conf
+    ln -sf ${nixRegistry} ./etc/nix/registry.json
     ln -sfn ${pkgs.nix} ./nix/var/nix/profiles/default
     ln -sf ${pkgs.nix}/lib/systemd/system/nix-daemon.service ./etc/systemd/system/nix-daemon.service
     ln -sf ${pkgs.nix}/lib/systemd/system/nix-daemon.socket ./etc/systemd/system/nix-daemon.socket
