@@ -30,6 +30,8 @@ in
   xdg.dataFile."pkcs11/libykcs11.so".source = "${pkgs.yubico-piv-tool}/lib/libykcs11.so";
 
   # Reload YubiKey PIV keys into ssh-agent after boot, sleep/resume, or replug.
+  # Force SSH_ASKPASS_REQUIRE=never so an askpass helper for SSH login keys never
+  # sends the wrong passphrase to PIV (3 wrong tries lock the PIV PIN).
   home.packages = [
     (pkgs.writeShellApplication {
       name = "ssh-add-yubikey";
@@ -38,7 +40,7 @@ in
         lib="${config.xdg.dataHome}/pkcs11/libykcs11.so"
         ssh-add -e "$lib" 2>/dev/null || true
         printf 'Enter the YubiKey PIV PIN (6-8 chars) at the prompt below.\n' >&2
-        exec ssh-add -s "$lib"
+        SSH_ASKPASS_REQUIRE=never exec ssh-add -s "$lib"
       '';
     })
   ];
