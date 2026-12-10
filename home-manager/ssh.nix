@@ -1,6 +1,7 @@
 {
   lib,
   config,
+  pkgs,
   ...
 }:
 
@@ -19,6 +20,8 @@ in
   services.ssh-agent = {
     enable = true;
     defaultMaximumIdentityLifetime = 60 * 60 * 24 * 7;
+    # Allow loading YubiKey PIV keys via libykcs11.so without opening arbitrary PKCS#11 paths.
+    pkcs11Whitelist = [ "${pkgs.yubico-piv-tool}/lib/libykcs11.so*" ];
   };
 
   home.file = {

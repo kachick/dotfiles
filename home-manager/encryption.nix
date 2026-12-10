@@ -36,7 +36,14 @@ in
   home.packages = with pkgs; [
     age # Candidates: rage
 
+    # Temporary candidates for FIDO2 hardware key evaluation; keep one after testing.
+    age-plugin-fido2-hmac
+    age-plugin-fido2prf
+
     # Age fork of `pass`, also supports rage with $PASSAGE_AGE.
     passage
+
+    yubikey-manager # `ykman`
+    yubico-piv-tool # Provides libykcs11.so for PIV PKCS#11
   ];
 }

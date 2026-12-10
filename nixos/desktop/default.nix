@@ -82,6 +82,12 @@
     sane-airscan
   ];
 
+  # Enable PC/SC for smart card / YubiKey PIV (CCID) access.
+  # Avoid `programs.yubikey-manager.enable` until NixOS/nixpkgs#598472 drops the
+  # deprecated `yubikey-personalization` udev dependency (NixOS/nixpkgs#414651);
+  # systemd's built-in uaccess rules already cover FIDO2 devices.
+  services.pcscd.enable = true;
+
   # Prevent the NixOS ssh module from injecting x11-ssh-askpass into GUI sessions.
   programs.ssh.enableAskPassword = false;
 
