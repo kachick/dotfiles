@@ -19,6 +19,13 @@
       evdev:name:Lenovo Wireless KB Keyboard:* # JIS
         KEYBOARD_KEY_70039=leftctrl # original: capslock
     '';
+
+    # Override ccid's 92_pcscd_ccid.rules (power/control=auto) for YubiKeys so USB
+    # autosuspend does not trigger LIBUSB_ERROR_PIPE stalls on PIV touch.
+    # Limit to Yubico (1050) rather than all CCID devices to avoid high idle draw on NFC readers.
+    extraRules = ''
+      ACTION=="add|bind|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1050", TEST=="power/control", ATTR{power/control}="on"
+    '';
   };
 
   # http://www.sane-project.org/sane-mfgs.html#Z-EPSON
