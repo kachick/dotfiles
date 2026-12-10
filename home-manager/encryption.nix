@@ -4,8 +4,6 @@
   ...
 }:
 
-# See https://github.com/kachick/dotfiles/wiki/Encryption for the extracted comments
-
 let
   passage_identity_dir = "${config.xdg.configHome}/passage";
 in
@@ -15,12 +13,13 @@ in
     PASSAGE_DIR = "${config.xdg.dataHome}/passage/store";
 
     # Hardware plugin stubs (`AGE-PLUGIN-FIDO2-HMAC-...`), not raw secret keys.
+    # Generate with `age-plugin-fido2-hmac --generate` (separate identity = yes) and keep chmod 600.
     PASSAGE_IDENTITIES_FILE = "${passage_identity_dir}/fido2-hmac-stubs";
 
-    # List age1pq1... recipients.
+    # List native age1pq1... recipients (re-encrypt with `passage reencrypt`, verify with `age-inspect`).
     PASSAGE_RECIPIENTS_FILE = "${PASSAGE_DIR}/.age-recipients";
 
-    # Reject legacy non-PQC keys for both encryption and decryption.
+    # Reject legacy non-PQC keys for both encryption and decryption (use ALLOW_ONLY_DECRYPT during migrations).
     # https://age-encryption.org/pq-warning
     AGE_PQC_REQUIRED = "YES";
     AGE_PQC_WARNINGS = "VERBOSE";

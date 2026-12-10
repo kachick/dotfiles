@@ -27,7 +27,7 @@ See [rclone with Google Drive](https://rclone.org/drive) for details.
 ## Restore Config
 
 Don't save the file in this repository even if it is encrypted with agenix or sops-nix.\
-See <https://github.com/kachick/dotfiles/wiki/Encryption> for the detail.
+See [home-manager/encryption.nix](../home-manager/encryption.nix) for the passage setup.
 
 ## Decrypt the config in a session
 

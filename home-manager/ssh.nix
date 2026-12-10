@@ -26,6 +26,7 @@ in
 
   # Stable PKCS#11 library path across yubico-piv-tool store path updates.
   # OpenSSH ssh-agent resolves symlinks with realpath(3) before checking pkcs11Whitelist.
+  # Inspect PIV public keys with: `ssh-keygen -D ~/.local/share/pkcs11/libykcs11.so`
   xdg.dataFile."pkcs11/libykcs11.so".source = "${pkgs.yubico-piv-tool}/lib/libykcs11.so";
 
   # Reload YubiKey PIV keys into ssh-agent after boot, sleep/resume, or replug.
