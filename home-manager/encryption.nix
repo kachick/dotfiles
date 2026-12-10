@@ -14,10 +14,10 @@ in
     # Do NOT include the identity here
     PASSAGE_DIR = "${config.xdg.dataHome}/passage/store";
 
-    # Create with: `age-keygen -pq | age --passphrase --armor`
-    PASSAGE_IDENTITIES_FILE = "${passage_identity_dir}/identities.age";
+    # Hardware plugin stubs (`AGE-PLUGIN-FIDO2-HMAC-...`), not raw secret keys.
+    PASSAGE_IDENTITIES_FILE = "${passage_identity_dir}/fido2-hmac-stubs";
 
-    # Create with: `age --decrypt "$PASSAGE_IDENTITIES_FILE" | age-keygen -y`
+    # List age1pq1... recipients.
     PASSAGE_RECIPIENTS_FILE = "${PASSAGE_DIR}/.age-recipients";
 
     # Reject legacy non-PQC keys for both encryption and decryption.
@@ -35,8 +35,6 @@ in
 
   home.packages = with pkgs; [
     age # Candidates: rage
-
-    # Temporary candidates for FIDO2 hardware key evaluation; keep one after testing.
     age-plugin-fido2-hmac
     age-plugin-fido2prf
 

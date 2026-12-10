@@ -2,7 +2,7 @@
 
 let
   email = "kachick1@gmail.com";
-  sshSigningPublicKey = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBL8IMw5O7YQWpdR/h9DSRieBMZHp9cjwXLd9XCqWnLLMi6Hb+pMim50auA5FYwVFeqvKgu4CJDONaHfXX/iQjSCfAO0bSwE4JdTO92Nxu1gSDZtJ7EuhFyM5cdagWfKYGQ==";
+  signingKeys = import ../config/ssh/signing-keys.nix;
 in
 {
   imports = [ ./dev.nix ];
@@ -16,14 +16,19 @@ in
         name = "Kenichi Kamiya";
 
         # Use a key literal so `ssh-keygen -Y sign` works with ssh-agent even without a local .pub file.
-        signingkey = "key::${sshSigningPublicKey}";
+        signingkey = lib.mkDefault "key::${signingKeys.nfc}";
       };
 
       git-x.user = "kachick";
     };
   };
 
-  xdg.configFile."git/allowed_signers".text = "${email} namespaces=\"git\" ${sshSigningPublicKey}\n";
+  xdg.configFile."git/allowed_signers".text =
+    lib.concatMapStrings (key: "${email} namespaces=\"git\" ${key}\n")
+      [
+        signingKeys.nfc
+        signingKeys.nano
+      ];
 
   # - stack manager can not found in https://github.com/nix-community/home-manager/tree/8d243f7da13d6ee32f722a3f1afeced150b6d4da/modules/programs
   xdg.configFile."stack" = {

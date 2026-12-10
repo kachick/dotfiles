@@ -24,6 +24,24 @@ in
     pkcs11Whitelist = [ "${pkgs.yubico-piv-tool}/lib/libykcs11.so*" ];
   };
 
+  # Stable PKCS#11 library path across yubico-piv-tool store path updates.
+  # OpenSSH ssh-agent resolves symlinks with realpath(3) before checking pkcs11Whitelist.
+  xdg.dataFile."pkcs11/libykcs11.so".source = "${pkgs.yubico-piv-tool}/lib/libykcs11.so";
+
+  # Reload YubiKey PIV keys into ssh-agent after boot, sleep/resume, or replug.
+  home.packages = [
+    (pkgs.writeShellApplication {
+      name = "ssh-add-yubikey";
+      runtimeInputs = [ config.services.ssh-agent.package ];
+      text = ''
+        lib="${config.xdg.dataHome}/pkcs11/libykcs11.so"
+        ssh-add -e "$lib" 2>/dev/null || true
+        printf 'Enter the YubiKey PIV PIN (6-8 chars) at the prompt below.\n' >&2
+        exec ssh-add -s "$lib"
+      '';
+    })
+  ];
+
   home.file = {
     "${sshDir}/control/.keep".text = "Make ControlPath shorter";
   };
