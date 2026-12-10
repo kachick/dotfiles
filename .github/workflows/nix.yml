@@ -241,6 +241,9 @@ jobs:
           - name: rclone-fzf
             run: go run ./cmd/ci-build package rclone-fzf
 
+          - name: rclone-ui
+            run: go run ./cmd/ci-build package rclone-ui
+
           - name: shuck
             run: go run ./cmd/ci-build package shuck
 

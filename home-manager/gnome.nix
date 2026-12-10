@@ -13,8 +13,7 @@
         disabled-extensions = [ ];
 
         enabled-extensions = map (ext: ext.extensionUuid) (
-          with pkgs.gnomeExtensions;
-          [
+          (with pkgs.gnomeExtensions; [
             appindicator
             # blur-my-shell # Don't use this extension, it often causes flickering. See GH-775
             # paperwm # Don't use this extension, it might cause crashes. See GH-1114
@@ -31,6 +30,9 @@
             # Don't use third party themes. See https://github.com/do-not-theme/do-not-theme.github.io for details
             # user-themes # the package name is not the `user-theme`, required `s` suffix
             lock-keys-2
+          ])
+          ++ [
+            pkgs.local.rclone-ui
           ]
         );
 

@@ -28,6 +28,7 @@
     "multios-usb": { "build": true, "test": true, "update": true },
     "nix-update": { "build": true, "test": true, "update": false, "note": "Follows nixpkgs flake input" },
     "rclone-fzf": { "build": true, "test": true, "update": false },
+    "rclone-ui": { "build": true, "test": true, "update": true },
     "shuck": { "build": true, "test": true, "update": true },
     "tree-diff": { "build": true, "test": true, "update": false },
     "yaneuraou-avx2": { "build": true, "test": true, "update": false },
