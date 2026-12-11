@@ -34,7 +34,8 @@
     nixos-wsl = {
       url = "github:nix-community/NixOS-WSL";
       inputs.nixpkgs.follows = "nixpkgs";
-      inputs.flake-compat.follows = "flake-compat";
+      # NixOS-WSL only uses flake-compat for legacy non-flake shims.
+      inputs.flake-compat.follows = "";
     };
 
     # Why prefer tracking the default branch rather than a release tag?
@@ -42,11 +43,6 @@
     microvm = {
       url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    flake-compat = {
-      url = "github:NixOS/flake-compat";
-      flake = false;
     };
 
     kanata-tray = {

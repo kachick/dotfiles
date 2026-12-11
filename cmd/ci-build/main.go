@@ -184,20 +184,21 @@ func runPackage(args []string) error {
 	if skipTests {
 		fmt.Printf("Skipping tests for %s as requested.\n", pname)
 	} else {
-		evalTarget := fmt.Sprintf(".#%s.passthru.tests", pname)
-		evalArgs := []string{"eval", "--no-update-lock-file", evalTarget}
-		if !isFree {
-			evalArgs = append(evalArgs, "--impure")
+		testPaths, err := evalPackageTestPaths(pname, arch, isFree)
+		if err != nil {
+			return err
 		}
-		evalCmd := exec.Command("nix", evalArgs...)
-		if !isFree {
-			evalCmd.Env = append(os.Environ(), "NIXPKGS_ALLOW_UNFREE=1")
-		}
-		if err := evalCmd.Run(); err != nil {
+		if len(testPaths) == 0 {
 			fmt.Printf("No passthru.tests found for %s, skipping.\n", pname)
 		} else {
-			testAttr := fmt.Sprintf("packages.%s.%s.passthru.tests", arch, pname)
-			testCmd := exec.Command("nix-build", "--no-keep-build-log", "--attr", testAttr)
+			testTargets := packageTestBuildTargets(pname, arch, testPaths)
+			testArgs := []string{"build", "--no-update-lock-file", "--no-link", "--no-keep-build-log", "--show-trace"}
+			if !isFree {
+				testArgs = append(testArgs, "--impure")
+			}
+			testArgs = append(testArgs, testTargets...)
+
+			testCmd := exec.Command("nix", testArgs...)
 			if !isFree {
 				testCmd.Env = append(os.Environ(), "NIXPKGS_ALLOW_UNFREE=1")
 			}
@@ -261,6 +262,113 @@ func evalPackageMeta(pname string, arch string) (packageMeta, error) {
 		isFree:  free,
 		outputs: parsed.Outputs,
 	}, nil
+}
+
+// Why resolve passthru.tests via nix eval instead of passing `.#pkg.passthru.tests` to nix build?
+// `nix build` rejects attribute sets and does not traverse `recurseForDerivations` like legacy `nix-build -A`.
+// Collecting leaf derivation attribute paths here lets `nix build` run all tests without `flake-compat`.
+const collectPackageTestPathsExpr = `pkg:
+let
+  isDrv = v: builtins.isAttrs v && (v.type or null) == "derivation";
+  collect =
+    prefix: recurse: v:
+    if isDrv v then
+      [ prefix ]
+    else if builtins.isAttrs v && (recurse || (v.recurseForDerivations or false)) then
+      builtins.concatLists (
+        map (name: collect (prefix ++ [ name ]) false v.${name}) (builtins.attrNames v)
+      )
+    else
+      [ ];
+  tests = pkg.passthru.tests or null;
+in
+collect [ ] true tests`
+
+func evalPackageTestPaths(pname string, arch string, isFree bool) ([][]string, error) {
+	repoRoot, err := gitRepoRoot()
+	if err != nil {
+		return nil, err
+	}
+
+	target := fmt.Sprintf("%s#packages.%s.%s", repoRoot, arch, quoteNixAttrSegment(pname))
+	evalArgs := []string{"eval", "--no-update-lock-file", "--json"}
+	if !isFree {
+		evalArgs = append(evalArgs, "--impure")
+	}
+	evalArgs = append(evalArgs, target, "--apply", collectPackageTestPathsExpr)
+
+	cmd := exec.Command("nix", evalArgs...)
+	if !isFree {
+		cmd.Env = append(os.Environ(), "NIXPKGS_ALLOW_UNFREE=1")
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to evaluate passthru.tests for %s: %w", pname, err)
+	}
+
+	var paths [][]string
+	if err := json.Unmarshal(out, &paths); err != nil {
+		return nil, fmt.Errorf("parsing passthru.tests paths for %s: %w", pname, err)
+	}
+	return paths, nil
+}
+
+func packageTestBuildTargets(pname string, arch string, testPaths [][]string) []string {
+	base := fmt.Sprintf(".#packages.%s.%s.passthru.tests", quoteNixAttrSegment(arch), quoteNixAttrSegment(pname))
+	targets := make([]string, 0, len(testPaths))
+	for _, path := range testPaths {
+		if len(path) == 0 {
+			targets = append(targets, base)
+			continue
+		}
+		var b strings.Builder
+		b.WriteString(base)
+		for _, seg := range path {
+			b.WriteByte('.')
+			b.WriteString(quoteNixAttrSegment(seg))
+		}
+		targets = append(targets, b.String())
+	}
+	return targets
+}
+
+func quoteNixAttrSegment(seg string) string {
+	if isPlainNixAttrSegment(seg) {
+		return seg
+	}
+	var b strings.Builder
+	b.Grow(len(seg) + 2)
+	b.WriteByte('"')
+	for i := range len(seg) {
+		switch seg[i] {
+		case '\\', '"':
+			b.WriteByte('\\')
+		}
+		b.WriteByte(seg[i])
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func isPlainNixAttrSegment(seg string) bool {
+	if seg == "" {
+		return false
+	}
+	for i := range len(seg) {
+		c := seg[i]
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 {
+			if !isLetter {
+				return false
+			}
+			continue
+		}
+		if !isLetter && !isDigit && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // Why not build `^*` (all outputs)?

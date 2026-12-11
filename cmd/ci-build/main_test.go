@@ -214,6 +214,103 @@ func TestIsPackageFree(t *testing.T) {
 	})
 }
 
+func TestPackageTestBuildTargets(t *testing.T) {
+	tests := []struct {
+		name  string
+		pname string
+		arch  string
+		paths [][]string
+		want  []string
+	}{
+		{
+			name:  "flat tests",
+			pname: "dprint-global-plugin-cache",
+			arch:  "x86_64-linux",
+			paths: [][]string{{"offline-format"}},
+			want:  []string{".#packages.x86_64-linux.dprint-global-plugin-cache.passthru.tests.offline-format"},
+		},
+		{
+			name:  "direct derivation test",
+			pname: "example",
+			arch:  "x86_64-linux",
+			paths: [][]string{{}},
+			want:  []string{".#packages.x86_64-linux.example.passthru.tests"},
+		},
+		{
+			name:  "nested and special-char segments",
+			pname: "foo.bar",
+			arch:  "x86_64-linux",
+			paths: [][]string{{"suite", "case.1"}, {"with space"}},
+			want: []string{
+				`.#packages.x86_64-linux."foo.bar".passthru.tests.suite."case.1"`,
+				`.#packages.x86_64-linux."foo.bar".passthru.tests."with space"`,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := packageTestBuildTargets(tt.pname, tt.arch, tt.paths)
+			if len(got) != len(tt.want) {
+				t.Fatalf("packageTestBuildTargets() length = %d, want %d (got: %v)", len(got), len(tt.want), got)
+			}
+			for i := range tt.want {
+				if got[i] != tt.want[i] {
+					t.Errorf("packageTestBuildTargets()[%d] = %q, want %q", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestEvalPackageTestPaths(t *testing.T) {
+	if _, err := exec.LookPath("nix"); err != nil {
+		t.Skip("skipping test: nix is not installed in PATH")
+	}
+
+	sys, err := getCurrentNixSystem()
+	if err != nil {
+		t.Fatalf("unexpected error getting current nix system: %v", err)
+	}
+
+	t.Run("package with passthru.tests", func(t *testing.T) {
+		paths, err := evalPackageTestPaths("dprint-global-plugin-cache", sys, true)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(paths) != 1 || len(paths[0]) != 1 || paths[0][0] != "offline-format" {
+			t.Errorf("evalPackageTestPaths(dprint-global-plugin-cache) = %v, want [[offline-format]]", paths)
+		}
+	})
+
+	t.Run("unfree package with passthru.tests", func(t *testing.T) {
+		paths, err := evalPackageTestPaths("antigravity-cli", sys, false)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		found := false
+		for _, p := range paths {
+			if len(p) == 1 && p[0] == "worktreeWrapper" {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("evalPackageTestPaths(antigravity-cli) = %v, want worktreeWrapper included", paths)
+		}
+	})
+
+	t.Run("package without passthru.tests", func(t *testing.T) {
+		paths, err := evalPackageTestPaths("git-x", sys, true)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(paths) != 0 {
+			t.Errorf("evalPackageTestPaths(git-x) = %v, want empty", paths)
+		}
+	})
+}
+
 func TestIsCacheableStorePath(t *testing.T) {
 	tests := []struct {
 		path string

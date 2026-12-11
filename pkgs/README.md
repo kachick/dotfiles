@@ -14,6 +14,12 @@
 - Avoid `fileset.gitTracked root` because it triggers rebuilds on unrelated changes and is [not supported by `nix-update`](https://github.com/Mic92/nix-update/issues/335).
 
 ```bash
+# Run a single passthru test
+nix build .#pname.passthru.tests.testName
+
+# Build a package and run all its passthru.tests
+go run ./cmd/ci-build package pname
+
 # Update vendor hash after dependabot bumps go.mod or Cargo.toml
 nix-update --flake pname --version=skip
 ```
