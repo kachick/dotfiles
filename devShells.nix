@@ -23,6 +23,7 @@
         nixf-diagnose
         nix-update
         flake-edit
+        iets
 
         shellcheck
 
@@ -47,7 +48,6 @@
       ]
       ++ (with pkgs.pinned; [
         ghadiag
-        iets
       ]);
   };
 }

@@ -19,7 +19,6 @@
     "hcpu_shogi": { "build": true, "test": true, "update": false },
     "ibus": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" },
     "ibus-engine-selector": { "build": true, "test": true, "update": false },
-    "iets": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
     "kanata-tray": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
     "leaf-markdown-viewer": { "build": true, "test": true, "update": true },
     "lima": { "build": false, "test": false, "update": true },

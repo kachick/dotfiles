@@ -103,12 +103,6 @@ let
       target = "overlays/overrides/ibus.nix and overlays/overrides/ibusMinimal.nix";
     }
     {
-      name = "iets";
-      upstream = upstreamPkgs.iets.version;
-      minVersion = "0.4.1";
-      target = "flake.nix (inputs.iets) and overlays/pinned.nix";
-    }
-    {
       name = "helix";
       upstream = upstreamPkgs.helix.version;
       minVersion = "26";
