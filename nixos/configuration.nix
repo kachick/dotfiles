@@ -20,6 +20,11 @@
   # Bootloader.
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
+  # Clear /tmp on boot to break the loop where weekly nix-gc updates atime on
+  # /tmp/*/result gcroots before systemd-tmpfiles' 10-day cleanup runs.
+  # Keep /tmp on disk instead of useTmpfs so large builds do not hit RAM limits.
+  boot.tmp.cleanOnBoot = true;
+
   # GH-1255 for HDD
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/hardware/iosched.nix
   hardware.block.defaultSchedulerRotational = "bfq";
