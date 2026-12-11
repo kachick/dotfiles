@@ -1,0 +1,76 @@
+{
+  config,
+  pkgs,
+  ...
+}:
+
+let
+  # Skip pam_u2f on remote sessions (such as SSH) so sudo falls straight back to
+  # password authentication instead of blocking on a physical touch at the host.
+  # Reading /proc/self/sessionid avoids depending on env vars reset by sudoers.
+  isRemoteSession = pkgs.writeShellScript "pam-is-remote-session" ''
+    session_id=$(< /proc/self/sessionid)
+    case "$session_id" in
+      "" | 4294967295) exit 1 ;;
+    esac
+    session_file="/run/systemd/sessions/$session_id"
+    [ -r "$session_file" ] || exit 1
+    while IFS= read -r line; do
+      if [ "$line" = "REMOTE=1" ]; then
+        exit 0
+      fi
+    done < "$session_file"
+    exit 1
+  '';
+
+  mkSkipRemoteRule = order: {
+    inherit order;
+    control = "[success=1 default=ignore]";
+    modulePath = "${pkgs.pam}/lib/security/pam_exec.so";
+    args = [
+      "quiet"
+      "quiet_log"
+      "${isRemoteSession}"
+    ];
+  };
+in
+{
+  # Expose pamu2fcfg for generating /etc/u2f_keys.
+  environment.systemPackages = [ pkgs.pam_u2f ];
+
+  # Keep security.pam.u2f.enable false and opt in per service so non-interactive
+  # or web-based services such as cockpit and sshd do not prompt for local touch.
+  security.pam.u2f = {
+    control = "sufficient";
+    settings = {
+      # Keep mappings root-owned under /etc instead of ~/.config so unprivileged
+      # processes cannot add keys to hijack sudo.
+      authfile = "/etc/u2f_keys";
+      pinverification = 1;
+      userpresence = 1;
+      cue = true;
+    };
+  };
+
+  security.pam.services = {
+    # Covers GDM login, GNOME lock screen (via gdm-password substack), and local TTYs.
+    login.u2fAuth = true;
+
+    # Covers GUI privilege escalation prompts.
+    polkit-1.u2fAuth = true;
+
+    sudo = {
+      u2fAuth = true;
+      rules.auth.skip-u2f-remote = mkSkipRemoteRule (
+        config.security.pam.services.sudo.rules.auth.u2f.order - 1
+      );
+    };
+
+    sudo-i = {
+      u2fAuth = true;
+      rules.auth.skip-u2f-remote = mkSkipRemoteRule (
+        config.security.pam.services.sudo-i.rules.auth.u2f.order - 1
+      );
+    };
+  };
+}

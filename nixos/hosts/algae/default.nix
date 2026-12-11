@@ -20,6 +20,7 @@
     ../../desktop/owner.nix
 
     ./hardware-configuration.nix
+    ./u2f.nix
   ];
 
   system.stateVersion = "24.11"; # NOTE: DON'T update this string even if new versions were enabled. See comments in generic/default.nix for details.
@@ -37,6 +38,13 @@
     allowDiscards = true; # See GH-1555 for the background
 
     bypassWorkqueues = true;
+
+    # Unlock via enrolled FIDO2 tokens in systemd stage 1, falling back to
+    # passphrase after 10s when no key is attached.
+    crypttabExtraOpts = [
+      "fido2-device=auto"
+      "token-timeout=10"
+    ];
   };
 
   # Unlock the secondary SSD in stage 2 using a keyfile on the encrypted root
