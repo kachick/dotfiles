@@ -46,6 +46,8 @@ in
       # Keep mappings root-owned under /etc instead of ~/.config so unprivileged
       # processes cannot add keys to hijack sudo.
       authfile = "/etc/u2f_keys";
+      # Use a host-independent origin so one /etc/u2f_keys mapping can be reused across hosts.
+      origin = "pam://dotfiles";
       pinverification = 1;
       userpresence = 1;
       cue = true;
