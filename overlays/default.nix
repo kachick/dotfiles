@@ -2,7 +2,6 @@
   nixpkgs,
   kanata-tray,
   ghadiag,
-  iets,
   home-manager,
 }:
 [
@@ -11,7 +10,6 @@
     inherit
       kanata-tray
       ghadiag
-      iets
       home-manager
       ;
   })

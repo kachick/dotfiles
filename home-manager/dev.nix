@@ -7,6 +7,11 @@ let
   direnvBashHook = pkgs.runCommand "direnv-hook.bash" { } ''
     ${lib.getExe pkgs.direnv} hook bash > "$out"
   '';
+
+  # Extract only nix/direnvrc so the full upstream iets source tree stays out of the closure.
+  ietsDirenvrc = pkgs.runCommandLocal "iets-direnvrc" { } ''
+    cp ${pkgs.iets.src}/nix/direnvrc "$out"
+  '';
 in
 {
   imports = [
@@ -55,6 +60,7 @@ in
         # For healthy Nix life
         hydra-check
         nix-tree
+        iets
 
         somo
         typos
@@ -85,9 +91,6 @@ in
         systemd-lsp
         # Why not rust-analyzer? Rust toolchains depend heavily on project-local devShells,
         # so a global rust-analyzer is rarely useful outside repositories.
-      ])
-      ++ (with pkgs.pinned; [
-        iets
       ])
       ++ (with pkgs.local; [
         git-x
@@ -192,7 +195,7 @@ in
   # Load after Home Manager's `direnv/lib/hm-nix-direnv.sh` instead of `programs.direnv.stdlib`
   # (direnv reads `direnvrc` before `lib/*.sh`), so `use flake` runs `iets print-dev-env` and
   # auto-watches evaluated files via `iets cache paths`.
-  xdg.configFile."direnv/lib/zz-iets.sh".source = pkgs.pinned.iets.passthru.direnvrc;
+  xdg.configFile."direnv/lib/zz-iets.sh".source = ietsDirenvrc;
 
   xdg.configFile."rumdl/rumdl.toml".source = ../config/rumdl/rumdl.toml;
   xdg.configFile."fastfetch/config.jsonc".source = ../config/fastfetch/config.jsonc;

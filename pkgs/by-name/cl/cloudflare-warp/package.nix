@@ -132,7 +132,7 @@ pkgs.cloudflare-warp.overrideAttrs (
           "-s"
           "-w"
           "-X main.defaultTarget=cloudflare-warp"
-          "-X main.ietsBin=${lib.getExe pkgs.pinned.iets}"
+          "-X main.ietsBin=${lib.getExe pkgs.iets}"
         ];
 
         meta.mainProgram = "pkg-update";
