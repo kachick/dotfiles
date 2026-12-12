@@ -2,6 +2,8 @@
 
 Client settings live in [home-manager/ssh.nix](../../home-manager/ssh.nix). NixOS `sshd` settings live in [nixos/configuration.nix](../../nixos/configuration.nix).
 
+Both client and NixOS `sshd` require `mlkem768x25519-sha256` key exchange by default (fail-closed). For legacy devices that lack post-quantum KEX, add a host-specific `KexAlgorithms` override in `~/.ssh/config.local` (evaluated before `Host *`).
+
 ## Update `known_hosts.local`
 
 `StrictHostKeyChecking yes` stays fail-closed for all hosts, and NixOS hosts serve only `ssh-mldsa44-ed25519` host keys. Update `~/.ssh/known_hosts.local` after adding a host or rotating host keys:

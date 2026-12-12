@@ -137,6 +137,11 @@ in
             # https://serverfault.com/a/1109184/112217
             checkHostIP = false;
 
+            # Require ML-KEM hybrid key exchange by default so connections fail closed
+            # instead of falling back to classical KEX. Override per host in ~/.ssh/config.local
+            # for devices that lack post-quantum SSH support.
+            KexAlgorithms = "mlkem768x25519-sha256";
+
             # OpenSSH 10.6 lists ssh-mldsa44-ed25519 last by default; prepend it so
             # post-quantum hybrid auth is chosen whenever the server supports it.
             HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";

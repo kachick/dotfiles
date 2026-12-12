@@ -145,6 +145,8 @@
       PasswordAuthentication = false;
       PermitRootLogin = "no";
       PubkeyAcceptedAlgorithms = "ssh-mldsa44-ed25519";
+      # Reject classical key exchange fallbacks; ML-DSA auth already requires OpenSSH 10.6+.
+      KexAlgorithms = [ "mlkem768x25519-sha256" ];
     };
   };
 
