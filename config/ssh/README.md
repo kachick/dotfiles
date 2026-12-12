@@ -2,7 +2,7 @@
 
 Client settings live in [home-manager/ssh.nix](../../home-manager/ssh.nix). NixOS `sshd` settings live in [nixos/configuration.nix](../../nixos/configuration.nix).
 
-Both client and NixOS `sshd` require `mlkem768x25519-sha256` key exchange by default (fail-closed). For legacy devices that lack post-quantum KEX, add a host-specific `KexAlgorithms` override in `~/.ssh/config.local` (evaluated before `Host *`).
+Both client and NixOS `sshd` strip classical and `sntrup` KEX from OpenSSH defaults (`-curve25519-*,ecdh-sha2-*,diffie-hellman-*,sntrup*`) so future ML-KEM algorithms apply automatically, and build-time checks fail if resolved defaults are empty or include any non-`mlkem[0-9]+` algorithm. For legacy devices that lack post-quantum KEX, add a host-specific `KexAlgorithms` override in `~/.ssh/config.local` (evaluated before `Host *`).
 
 ## Update `known_hosts.local`
 

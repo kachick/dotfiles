@@ -3,6 +3,7 @@
 # and in the NixOS manual (accessible by running ‘nixos-help’).
 
 {
+  config,
   lib,
   pkgs,
   outputs,
@@ -145,10 +146,52 @@
       PasswordAuthentication = false;
       PermitRootLogin = "no";
       PubkeyAcceptedAlgorithms = "ssh-mldsa44-ed25519";
-      # Reject classical key exchange fallbacks; ML-DSA auth already requires OpenSSH 10.6+.
-      KexAlgorithms = [ "mlkem768x25519-sha256" ];
+      # Remove classical and non-ML-KEM KEX from OpenSSH defaults instead of pinning
+      # a single algorithm name, so future ML-KEM upgrades apply automatically while
+      # `system.checks` below fails closed if a non-ML-KEM default ever appears.
+      KexAlgorithms = [
+        "-curve25519-*"
+        "ecdh-sha2-*"
+        "diffie-hellman-*"
+        "sntrup*"
+      ];
     };
   };
+
+  # Verify at build/apply time that the rendered sshd_config resolves to a non-empty
+  # list containing only ML-KEM key exchange algorithms.
+  system.checks = lib.mkIf config.services.openssh.enable [
+    (pkgs.runCommandLocal "check-sshd-pqc-kex"
+      {
+        nativeBuildInputs = [
+          config.services.openssh.package
+          pkgs.gnugrep
+          pkgs.gnused
+        ];
+      }
+      ''
+        set -euo pipefail
+        ssh-keygen -q -t mldsa44-ed25519 -N "" -f ./host_key
+        {
+          printf 'HostKey %s/host_key\n' "$PWD"
+          grep -v '^HostKey ' ${config.environment.etc."ssh/sshd_config".source}
+        } > ./sshd_config
+        kex=$(sshd -T -f ./sshd_config | sed -n 's/^kexalgorithms //Ip')
+        if [ -z "$kex" ]; then
+          printf 'check-sshd-pqc-kex: resolved KexAlgorithms is empty\n' >&2
+          exit 1
+        fi
+        IFS=, read -ra algos <<< "$kex"
+        for algo in "''${algos[@]}"; do
+          if ! printf '%s\n' "$algo" | grep -Eq '^mlkem[0-9]+'; then
+            printf 'check-sshd-pqc-kex: unexpected non-ML-KEM KEX "%s" (resolved: %s)\n' "$algo" "$kex" >&2
+            exit 1
+          fi
+        done
+        touch "$out"
+      ''
+    )
+  ];
 
   services.fail2ban.enable = true;
 
