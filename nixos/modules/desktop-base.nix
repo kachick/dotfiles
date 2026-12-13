@@ -18,6 +18,18 @@
       "systemd.show_status=auto"
     ];
 
+    # The libcryptsetup FIDO2 token plugin asks for the PIN before checking that a
+    # token is plugged in, so `token-timeout` never falls back to the passphrase.
+    # systemd's built-in FIDO2 path checks for the device first.
+    # https://github.com/systemd/systemd/blob/v262.2/src/cryptsetup/cryptsetup-tokens/luks2-fido2.c#L42-L44
+    # https://github.com/systemd/systemd/blob/v262.2/src/shared/cryptsetup-fido2.c#L76-L89
+    # Revisit this when enrolling TPM2, since it also disables the TPM2 token plugin.
+    # Use a template drop-in to cover every volume; `managerEnvironment` does not reach services.
+    initrd.systemd.services."systemd-cryptsetup@" = {
+      overrideStrategy = "asDropin";
+      environment.SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE = "0";
+    };
+
     # Default bootloader for desktop systems
     loader.systemd-boot = {
       enable = lib.mkDefault true;
