@@ -14,6 +14,8 @@ in
 
     # Hardware plugin stubs (`AGE-PLUGIN-FIDO2-HMAC-...`), not raw secret keys.
     # Generate with `age-plugin-fido2-hmac --generate` (separate identity = yes) and keep chmod 600.
+    # Put the stub for the plugged-in token first; `age` starts a new plugin process for each line,
+    # so a non-matching first line asks for the PIN again.
     PASSAGE_IDENTITIES_FILE = "${passage_identity_dir}/fido2-hmac-stubs";
 
     # List native age1pq1... recipients (re-encrypt with `passage reencrypt`, verify with `age-inspect`).
