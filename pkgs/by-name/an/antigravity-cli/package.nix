@@ -43,6 +43,8 @@ let
       git
     ];
 
+    checkFlags = [ "-tags=integration" ];
+
     vendorHash = null;
     src =
       with lib.fileset;

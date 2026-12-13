@@ -20,6 +20,8 @@ buildGo127Module {
     openssh
   ];
 
+  checkFlags = [ "-tags=integration" ];
+
   vendorHash = null;
   src =
     with lib.fileset;

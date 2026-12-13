@@ -37,10 +37,8 @@
         zizmor
         rumdl
 
-        # Required by Go package tests (`git-x`, `unlock-ssh-keys`)
+        # Interactive task picker (`task tui`, `task test -- --select`)
         fzf
-        direnv
-        openssh
 
         typos-lsp # For zed-editor typos extension
       ])

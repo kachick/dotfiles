@@ -301,12 +301,12 @@ func TestEvalPackageTestPaths(t *testing.T) {
 	})
 
 	t.Run("package without passthru.tests", func(t *testing.T) {
-		paths, err := evalPackageTestPaths("git-x", sys, true)
+		paths, err := evalPackageTestPaths("diceware", sys, true)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if len(paths) != 0 {
-			t.Errorf("evalPackageTestPaths(git-x) = %v, want empty", paths)
+			t.Errorf("evalPackageTestPaths(diceware) = %v, want empty", paths)
 		}
 	})
 }

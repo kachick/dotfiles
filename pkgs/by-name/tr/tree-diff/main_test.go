@@ -96,82 +96,24 @@ func TestRenderNormalizedTree_HiddenFlag(t *testing.T) {
 	}
 }
 
-func TestRunTreeDiff(t *testing.T) {
+func TestRunTreeDiffInvalidArgs(t *testing.T) {
 	dirA := t.TempDir()
-	dirB := t.TempDir()
-
-	for _, d := range []string{dirA, dirB} {
-		if err := os.MkdirAll(filepath.Join(d, "sub"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(d, "a.txt"), []byte("a"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(d, "sub", "item.txt"), []byte("i"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	filePath := filepath.Join(dirA, "a.txt")
+	if err := os.WriteFile(filePath, []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
-	t.Run("identical directories", func(t *testing.T) {
+	cases := [][]string{
+		{},
+		{dirA},
+		{dirA, filePath},
+		{dirA, filepath.Join(dirA, "missing")},
+	}
+	for _, args := range cases {
 		var stdout, stderr bytes.Buffer
-		code := run([]string{dirA, dirB}, nil, &stdout, &stderr)
-		if code != 0 {
-			t.Fatalf("exit code = %d, want 0; stderr: %s", code, stderr.String())
+		code := run(args, nil, &stdout, &stderr)
+		if code != 2 {
+			t.Errorf("run(%v) exit code = %d, want 2", args, code)
 		}
-		if stdout.Len() != 0 {
-			t.Fatalf("expected empty diff output, got:\n%s", stdout.String())
-		}
-	})
-
-	t.Run("added file at end keeps previous lines intact", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(dirB, "z.txt"), []byte("z"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		var stdout, stderr bytes.Buffer
-		code := run([]string{dirA, dirB}, nil, &stdout, &stderr)
-		if code != 1 {
-			t.Fatalf("exit code = %d, want 1; stderr: %s", code, stderr.String())
-		}
-
-		diffOut := stdout.String()
-		if !strings.Contains(diffOut, "+├── z.txt") {
-			t.Fatalf("expected diff to contain '+├── z.txt', got:\n%s", diffOut)
-		}
-		if strings.Contains(diffOut, "-├── ") {
-			t.Fatalf("expected no removed sibling lines when adding z.txt, got:\n%s", diffOut)
-		}
-	})
-
-	t.Run("hidden flag includes dotfile diff", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(dirB, ".env"), []byte("K=V"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		var stdout, stderr bytes.Buffer
-		code := run([]string{"--all", dirA, dirB}, nil, &stdout, &stderr)
-		if code != 1 {
-			t.Fatalf("exit code = %d, want 1; stderr: %s", code, stderr.String())
-		}
-		if !strings.Contains(stdout.String(), "+├── .env") {
-			t.Fatalf("expected diff to contain '+├── .env', got:\n%s", stdout.String())
-		}
-	})
-
-	t.Run("invalid arguments exit 2", func(t *testing.T) {
-		filePath := filepath.Join(dirA, "a.txt")
-		cases := [][]string{
-			{},
-			{dirA},
-			{dirA, filePath},
-			{dirA, filepath.Join(dirA, "missing")},
-		}
-		for _, args := range cases {
-			var stdout, stderr bytes.Buffer
-			code := run(args, nil, &stdout, &stderr)
-			if code != 2 {
-				t.Errorf("run(%v) exit code = %d, want 2", args, code)
-			}
-		}
-	})
+	}
 }

@@ -1,4 +1,5 @@
 {
+  bashInteractive,
   bat,
   betterleaks,
   buildGo127Module,
@@ -14,6 +15,7 @@
   makeWrapper,
   riffdiff,
   ripgrep,
+  runCommand,
   stdenv,
   typos,
   ...
@@ -56,10 +58,10 @@ buildGo127Module (finalAttrs: {
       --prefix PATH : "${finalAttrs.wrapperPath}"
   '';
 
-  # Full unit and integration tests run in devShell (`go test ./...` / `task ci:dev`).
-  # Running them again in checkPhase (before wrapProgram) duplicates slow fork-heavy git tests.
-  # Verify the wrapped binary and wrapperPath integration in installCheckPhase instead.
-  doCheck = false;
+  # Run fast pure Go unit tests in checkPhase and move slow fork-heavy
+  # external-binary tests (git, fzf, direnv, bash, riff, bat) to passthru.tests
+  # so the main package stays fast to build and cache.
+  doCheck = true;
 
   doInstallCheck = true;
   installCheckPhase = ''
@@ -72,6 +74,30 @@ buildGo127Module (finalAttrs: {
     test -d "$worktree"
     runHook postInstallCheck
   '';
+
+  passthru.tests.integration =
+    runCommand "git-x-integration-tests"
+      {
+        nativeBuildInputs = [
+          finalAttrs.finalPackage.go
+          bashInteractive
+          bat
+          direnv
+          fzf
+          gitMinimal
+          riffdiff
+        ];
+      }
+      ''
+        export CGO_ENABLED=0
+        export HOME="$TMPDIR/home"
+        export GOCACHE="$TMPDIR/go-cache"
+        export GOPATH="$TMPDIR/gopath"
+        mkdir -p "$HOME" "$GOCACHE" "$GOPATH"
+        cd ${finalAttrs.src}
+        go test -tags=integration ./pkgs/by-name/gi/git-x/...
+        touch "$out"
+      '';
 
   vendorHash = null;
   src =

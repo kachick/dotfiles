@@ -300,22 +300,3 @@ func TestBatPreviewArgs(t *testing.T) {
 		t.Errorf("batPreviewArgs(140) = %v, want --terminal-width=140", got)
 	}
 }
-
-func TestRenderCmdPipelinePreservesWideSideBySideLine(t *testing.T) {
-	if _, err := exec.LookPath("riff"); err != nil {
-		t.Skip("riff not in PATH")
-	}
-	if _, err := exec.LookPath("bat"); err != nil {
-		t.Skip("bat not in PATH")
-	}
-
-	var stdout, stderr bytes.Buffer
-	if err := renderCmdPipeline(helperPipeCommand(t, "emit-wide-side-by-side"), 120, &stdout, &stderr); err != nil {
-		t.Fatalf("renderCmdPipeline() failed: %v (stderr=%q)", err, stderr.String())
-	}
-
-	gotLines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
-	if len(gotLines) != 1 {
-		t.Fatalf("renderCmdPipeline() wrapped a 120-column side-by-side line into %d lines:\n%s", len(gotLines), stdout.String())
-	}
-}

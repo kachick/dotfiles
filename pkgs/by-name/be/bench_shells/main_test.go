@@ -1,11 +1,9 @@
 package main
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestHasPrompt(t *testing.T) {
@@ -229,23 +227,5 @@ func TestBuildHyperfineArgsRespectsUserOverrides(t *testing.T) {
 	}
 	if !slices.Equal(gotOverride, wantOverride) {
 		t.Fatalf("override args mismatch:\ngot:  %v\nwant: %v", gotOverride, wantOverride)
-	}
-}
-
-func TestProbeShellPTY(t *testing.T) {
-	if _, err := os.Stat("/dev/ptmx"); err != nil {
-		t.Skipf("/dev/ptmx unavailable: %v", err)
-	}
-
-	if err := probeShell([]string{"bash", "--norc", "--noprofile", "-i"}, 5*time.Second, false); err != nil {
-		t.Fatalf("probeShell(bash) failed: %v", err)
-	}
-
-	if err := probeShell([]string{"bash", "--norc", "--noprofile", "-i"}, 5*time.Second, true); err != nil {
-		t.Fatalf("probeShell(bash, coldCache) failed: %v", err)
-	}
-
-	if err := probeShell([]string{"bash", "--norc", "--noprofile", "-c", "exit 1"}, 5*time.Second, false); err == nil {
-		t.Fatal("probeShell should fail when shell exits before printing a prompt")
 	}
 }

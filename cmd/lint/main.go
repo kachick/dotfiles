@@ -48,8 +48,8 @@ func main() {
 	linters := runner.Commands{
 		{Path: "shellcheck", Args: bashPaths},
 		{Path: "typos", Args: typosTargetedRoots},
-		{Path: "go", Args: []string{"vet", "./..."}},
-		{Path: "go", Args: []string{"fix", "-diff", "./..."}},
+		{Path: "go", Args: []string{"vet", "-tags=integration", "./..."}},
+		{Path: "go", Args: []string{"fix", "-tags=integration", "-diff", "./..."}},
 		{Path: "nixf-diagnose", Args: append([]string{"--"}, nixPaths...)},
 	}
 

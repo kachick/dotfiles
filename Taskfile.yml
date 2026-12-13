@@ -79,6 +79,13 @@ tasks:
     cmds:
       - ./dist/dot-task test {{.CLI_ARGS}}
 
+  test:pkg:
+    desc: Run Go integration tests inside a package Nix environment (pass -- <pkg> [go test args])
+    deps:
+      - build-cmd
+    cmds:
+      - ./dist/dot-task test-pkg {{.CLI_ARGS}}
+
   check:
     desc: Run full local verification (pass task names, --list, or --select)
     deps:

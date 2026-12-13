@@ -20,6 +20,8 @@ buildGo127Module (finalAttrs: {
     gitMinimal
   ];
 
+  checkFlags = [ "-tags=integration" ];
+
   vendorHash = null;
   src =
     with lib.fileset;
