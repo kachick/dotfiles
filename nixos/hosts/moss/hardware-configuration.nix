@@ -21,10 +21,15 @@
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
 
+  # Use the dm-crypt mapper path so systemd stage 1 does not time out waiting
+  # for the root filesystem during passphrase entry.
   fileSystems."/" = {
-    device = "/dev/disk/by-uuid/5d28ab01-55a9-451a-bfef-390befce99c5";
+    device = "/dev/mapper/luks-9a5e32e7-57f4-4c91-b605-29857a3a377d";
     fsType = "ext4";
   };
+
+  boot.initrd.luks.devices."luks-9a5e32e7-57f4-4c91-b605-29857a3a377d".device =
+    "/dev/disk/by-uuid/9a5e32e7-57f4-4c91-b605-29857a3a377d";
 
   fileSystems."/boot" = {
     device = "/dev/disk/by-uuid/CEEB-74E9";

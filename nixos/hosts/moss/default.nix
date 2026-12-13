@@ -31,6 +31,20 @@
   # https://github.com/NixOS/nixpkgs/issues/219239
   boot.initrd.kernelModules = [ "amdgpu" ];
 
+  # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/system/boot/luksroot.nix
+  boot.initrd.luks.devices."luks-9a5e32e7-57f4-4c91-b605-29857a3a377d" = {
+    allowDiscards = true; # See GH-1555 for the background
+
+    bypassWorkqueues = true;
+
+    # Unlock via enrolled FIDO2 tokens in systemd stage 1, falling back to
+    # passphrase after 10s when no key is attached.
+    crypttabExtraOpts = [
+      "fido2-device=auto"
+      "token-timeout=10"
+    ];
+  };
+
   boot.loader.systemd-boot = {
     enable = true;
     # https://discourse.nixos.org/t/no-space-left-on-boot/24019/20
