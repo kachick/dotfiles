@@ -30,6 +30,7 @@
     "rclone-ui": { "build": true, "test": true, "update": true },
     "shuck": { "build": true, "test": true, "update": true },
     "tree-diff": { "build": true, "test": true, "update": false },
+    "unlock-ssh-keys": { "build": true, "test": true, "update": false },
     "yaneuraou-avx2": { "build": true, "test": true, "update": false },
     "zed-editor": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" }
   }

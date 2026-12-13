@@ -42,6 +42,7 @@ in
 
     yubikey-manager # `ykman`
     yubico-piv-tool # Provides libykcs11.so for PIV PKCS#11
+    local.unlock-ssh-keys # Reload YubiKey PIV signing keys and passage-backed SSH login key
 
     # Returns `nocbor` for FIDO1 devices, such as the older Feitian OEM Google Titan.
     libfido2 # `fido2-token -L`, `fido2-token -I /dev/hidrawN`.

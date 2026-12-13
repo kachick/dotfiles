@@ -27,6 +27,27 @@ To use an interactive prompt instead of `ssh-keyscan`:
 ssh -o StrictHostKeyChecking=ask <host>
 ```
 
+## Key Roles & Unlocking
+
+`Host *` pins `IdentityFile ~/.ssh/id_mldsa44_ed25519` with `IdentitiesOnly yes`, so Git signing keys loaded into `ssh-agent` are never sent to remote SSH hosts.
+
+| Role                     | Key / Storage                                             | Unlock & Cache                                                                                            |
+| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| SSH login                | Local `ssh-mldsa44-ed25519` (`~/.ssh/id_mldsa44_ed25519`) | `unlock-ssh-keys` via `passage` (`ssh/passphrase`) or first `ssh` prompt; `ssh-agent` caches up to 7 days |
+| Git commit signing       | Hardware token PIV (`ecdsa-sha2-nistp384` via PKCS#11)    | `unlock-ssh-keys` (prompts for PIV PIN; reload after boot, sleep, or replug)                              |
+| Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                      | Touch hardware token on `passage` access (does not use `ssh-agent`)                                       |
+
+```bash
+# Reload PIV signing key and load the SSH login key via passage (skips passage if already loaded)
+unlock-ssh-keys
+
+# Reload only the hardware token PIV signing key
+unlock-ssh-keys --signing-only
+
+# Load only the SSH login key (override the default ssh/passphrase entry if needed)
+unlock-ssh-keys --login-only --passage-entry ssh/passphrase
+```
+
 ## User Key (`ssh-mldsa44-ed25519`)
 
 NixOS `sshd` accepts only `ssh-mldsa44-ed25519` user keys registered in [keys.nix](./keys.nix):

@@ -37,9 +37,10 @@
         zizmor
         rumdl
 
-        # Required by Go package tests (`git-x`)
+        # Required by Go package tests (`git-x`, `unlock-ssh-keys`)
         fzf
         direnv
+        openssh
 
         typos-lsp # For zed-editor typos extension
       ])
