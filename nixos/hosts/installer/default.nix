@@ -67,6 +67,16 @@ in
     wheelNeedsPassword = false;
   };
 
+  # Match installation-cd-graphical-base.nix so wheel users in the passwordless
+  # live session are not blocked by polkit password dialogs (udisks2, GVfs, pkexec).
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
   # Set up the 'nixos' user using the project's standard mkUser helper.
   # This keeps default group memberships consistent with owner and ephemeral users.
   users.users.nixos = mkUser {
