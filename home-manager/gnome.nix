@@ -294,6 +294,7 @@
 
         # https://unix.stackexchange.com/questions/327975/how-to-change-the-gnome-panel-time-format
         clock-show-weekday = true;
+        show-battery-percentage = true;
       };
 
       "org/gnome/shell/extensions/dash-to-dock" = {
