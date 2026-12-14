@@ -59,20 +59,27 @@ in
     login.u2fAuth = true;
 
     # Covers GUI privilege escalation prompts.
-    polkit-1.u2fAuth = true;
+    # Place pam_u2f after pam_fprintd so hosts with fingerprint readers try
+    # fingerprint -> U2F -> password.
+    polkit-1 = {
+      u2fAuth = true;
+      rules.auth.u2f.order = config.security.pam.services.polkit-1.rules.auth.fprintd.order + 10;
+    };
 
     sudo = {
       u2fAuth = true;
-      rules.auth.skip-u2f-remote = mkSkipRemoteRule (
-        config.security.pam.services.sudo.rules.auth.u2f.order - 1
-      );
+      rules.auth = {
+        u2f.order = config.security.pam.services.sudo.rules.auth.fprintd.order + 10;
+        skip-u2f-remote = mkSkipRemoteRule (config.security.pam.services.sudo.rules.auth.u2f.order - 1);
+      };
     };
 
     sudo-i = {
       u2fAuth = true;
-      rules.auth.skip-u2f-remote = mkSkipRemoteRule (
-        config.security.pam.services.sudo-i.rules.auth.u2f.order - 1
-      );
+      rules.auth = {
+        u2f.order = config.security.pam.services.sudo-i.rules.auth.fprintd.order + 10;
+        skip-u2f-remote = mkSkipRemoteRule (config.security.pam.services.sudo-i.rules.auth.u2f.order - 1);
+      };
     };
   };
 }

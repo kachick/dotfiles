@@ -20,7 +20,6 @@
     ../../desktop/owner.nix
 
     ./hardware-configuration.nix
-    ./u2f.nix
   ];
 
   system.stateVersion = "24.11"; # NOTE: DON'T update this string even if new versions were enabled. See comments in generic/default.nix for details.
