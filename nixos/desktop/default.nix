@@ -382,13 +382,61 @@ in
     # that fails offline and misses first launch on fresh profiles (such as the Live ISO).
     # en-US is already built into pkgs.firefox.
     policies = {
-      ExtensionSettings."langpack-ja@firefox.mozilla.org" = {
-        installation_mode = "normal_installed";
-        install_url = "file://${firefoxLangpackJaXpi}";
+      AIControls = {
+        SidebarChatbot = {
+          Value = "blocked";
+          Locked = false;
+        };
+      };
+      ExtensionSettings = {
+        "langpack-ja@firefox.mozilla.org" = {
+          installation_mode = "normal_installed";
+          install_url = "file://${firefoxLangpackJaXpi}";
+        };
+        # Default extensions installed online on first launch while allowing manual removal and auto-updates.
+        # uBlock Origin
+        "uBlock0@raymondhill.net" = {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi";
+        };
+        # Bitwarden Password Manager
+        "{446900e4-71c2-419f-a6a7-df9c091e268b}" = {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/bitwarden-password-manager/latest.xpi";
+        };
+        # Qwacky (https://github.com/Lanshuns/Qwacky)
+        "qwacky@store-v1.0.1" = {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/qwacky/latest.xpi";
+        };
+        # TWP - Translate Web Pages
+        "{036a55b4-5e72-4d05-a06c-cba2dfcc134a}" = {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/traduzir-paginas-web/latest.xpi";
+        };
+        # Firefox Multi-Account Containers
+        "@testpilot-containers" = {
+          installation_mode = "normal_installed";
+          install_url = "https://addons.mozilla.org/firefox/downloads/latest/multi-account-containers/latest.xpi";
+        };
+      };
+      # Keep Status = "default" so user changes and Firefox Sync override these defaults.
+      Preferences = {
+        "sidebar.revamp" = {
+          Value = false;
+          Status = "default";
+        };
+        "sidebar.verticalTabs" = {
+          Value = false;
+          Status = "default";
+        };
       };
       # Set at policy level so Japanese UI still applies when a legacy ~/.mozilla/firefox
       # profile overrides Home Manager's ~/.config/mozilla/firefox/default/user.js.
       RequestedLocales = [ "ja" ];
+      SearchEngines = {
+        Default = "Google";
+      };
     };
   };
 
