@@ -5,6 +5,16 @@
   ...
 }:
 
+let
+  firefoxLangpackJa = lib.importJSON ../../config/firefox/langpack-ja.json;
+  firefoxLangpackJaXpi =
+    assert lib.assertMsg (firefoxLangpackJa.version == pkgs.firefox.version)
+      "config/firefox/langpack-ja.json version (${firefoxLangpackJa.version}) does not match pkgs.firefox.version (${pkgs.firefox.version}); run `nix run .#sync-firefox-langpack`";
+    pkgs.fetchurl {
+      url = "https://releases.mozilla.org/pub/firefox/releases/${firefoxLangpackJa.version}/linux-x86_64/xpi/ja.xpi";
+      hash = firefoxLangpackJa.hash;
+    };
+in
 {
   imports = [
     ./avatar.nix
@@ -367,13 +377,19 @@
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/programs/firefox.nix
   programs.firefox = {
     enable = true;
-    languagePacks = [
-      "en-US"
-      "ja"
-    ];
-    # Set at policy level so Japanese UI still applies when a legacy ~/.mozilla/firefox
-    # profile overrides Home Manager's ~/.config/mozilla/firefox/default/user.js.
-    policies.RequestedLocales = [ "ja" ];
+    # Bundle ja.xpi locally via fetchurl instead of `languagePacks = [ "ja" ]`,
+    # because nixpkgs's languagePacks points ExtensionSettings at an HTTPS URL
+    # that fails offline and misses first launch on fresh profiles (such as the Live ISO).
+    # en-US is already built into pkgs.firefox.
+    policies = {
+      ExtensionSettings."langpack-ja@firefox.mozilla.org" = {
+        installation_mode = "normal_installed";
+        install_url = "file://${firefoxLangpackJaXpi}";
+      };
+      # Set at policy level so Japanese UI still applies when a legacy ~/.mozilla/firefox
+      # profile overrides Home Manager's ~/.config/mozilla/firefox/default/user.js.
+      RequestedLocales = [ "ja" ];
+    };
   };
 
   i18n = {

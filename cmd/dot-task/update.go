@@ -24,5 +24,9 @@ func runUpdate(args []string, e env) error {
 		}
 	}
 
-	return e.runCmd("nix", "run", ".#bump_gomod", "--", ".", "cmd/winit-reg")
+	if err := e.runCmd("nix", "run", ".#bump_gomod", "--", ".", "cmd/winit-reg"); err != nil {
+		return err
+	}
+
+	return e.runCmd("nix", "run", ".#sync-firefox-langpack", "--", "--commit")
 }

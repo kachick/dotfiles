@@ -21,6 +21,6 @@ jobs:
     with:
       app-id: ${{ vars.SAMU_APP_ID }}
       flake-inputs: ${{ github.event_name == 'schedule' && github.event.schedule == '17 9 * * 1-6' && 'nixpkgs' || '' }} # Keep in sync with schedule cron above
-      post-commit-lock-file: nix run .#dedup-flake-inputs && nix run .#bump_gomod -- . cmd/winit-reg
+      post-commit-lock-file: nix run .#dedup-flake-inputs && nix run .#bump_gomod -- . cmd/winit-reg && nix run .#sync-firefox-langpack -- --commit
     secrets:
       APP_PRIVATE_KEY: ${{ secrets.SAMU_APP_PRIVATE_KEY }}

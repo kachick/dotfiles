@@ -277,6 +277,7 @@ func TestRunUpdate(t *testing.T) {
 			{name: "nix", args: []string{"run", ".#dedup-flake-inputs"}},
 			{name: "git", args: []string{"commit", "--no-gpg-sign", "-m", "flake.lock: Update", "flake.nix", "flake.lock"}},
 			{name: "nix", args: []string{"run", ".#bump_gomod", "--", ".", "cmd/winit-reg"}},
+			{name: "nix", args: []string{"run", ".#sync-firefox-langpack", "--", "--commit"}},
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)
@@ -298,6 +299,7 @@ func TestRunUpdate(t *testing.T) {
 			{name: "nix", args: []string{"flake", "update"}},
 			{name: "nix", args: []string{"run", ".#dedup-flake-inputs"}},
 			{name: "nix", args: []string{"run", ".#bump_gomod", "--", ".", "cmd/winit-reg"}},
+			{name: "nix", args: []string{"run", ".#sync-firefox-langpack", "--", "--commit"}},
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)
