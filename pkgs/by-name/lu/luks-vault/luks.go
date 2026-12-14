@@ -774,6 +774,23 @@ func openVault(path string, passwordOnly bool, stdout, stderr io.Writer) (string
 	return mountpoint, nil
 }
 
+func syncVaultFile(path string) error {
+	// Open read-only so fsync flushes backing-file dirty pages without failing on read-only mounts.
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open vault for sync: %w", err)
+	}
+	syncErr := f.Sync()
+	closeErr := f.Close()
+	if syncErr != nil {
+		return fmt.Errorf("sync vault file: %w", syncErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close vault after sync: %w", closeErr)
+	}
+	return nil
+}
+
 func closeVault(path string, stdout, stderr io.Writer) error {
 	canon := canonicalPath(path)
 	loops, err := queryLoopDevices()
@@ -803,22 +820,24 @@ func closeVault(path string, stdout, stderr io.Writer) error {
 	}
 	if info.LoopDev != "" {
 		// udisks2 sets autoclear on loop devices, so locking can detach the loop automatically.
+		stillAttached := true
 		if currentLoops, err := queryLoopDevices(); err == nil {
-			stillAttached := false
+			stillAttached = false
 			for _, dev := range currentLoops {
 				if dev == info.LoopDev {
 					stillAttached = true
 					break
 				}
 			}
-			if !stillAttached {
-				fmt.Fprintf(stdout, "Closed %s\n", filepath.Base(canon))
-				return nil
+		}
+		if stillAttached {
+			if _, err := runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", info.LoopDev}, false, stderr); err != nil {
+				return err
 			}
 		}
-		if _, err := runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", info.LoopDev}, false, stderr); err != nil {
-			return err
-		}
+	}
+	if err := syncVaultFile(canon); err != nil {
+		return err
 	}
 	fmt.Fprintf(stdout, "Closed %s\n", filepath.Base(canon))
 	return nil

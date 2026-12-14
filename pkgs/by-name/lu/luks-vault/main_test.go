@@ -276,6 +276,20 @@ func TestMenuLoopRelabelAction(t *testing.T) {
 	}
 }
 
+func TestSyncVaultFile(t *testing.T) {
+	tmp := t.TempDir()
+	vaultFile := filepath.Join(tmp, "vault.luks")
+	if err := os.WriteFile(vaultFile, []byte("payload"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncVaultFile(vaultFile); err != nil {
+		t.Fatalf("syncVaultFile on read-only file failed: %v", err)
+	}
+	if err := syncVaultFile(filepath.Join(tmp, "missing.luks")); err == nil {
+		t.Fatalf("syncVaultFile on missing file: expected error, got nil")
+	}
+}
+
 func TestRunHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if err := run([]string{"--help"}, &stdout, &stderr); err != nil {
