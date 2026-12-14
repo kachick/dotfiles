@@ -5,6 +5,7 @@
   cryptsetup,
   fzf,
   gum,
+  libfido2,
   systemd,
   udisks,
   util-linux,
@@ -56,6 +57,7 @@ buildGo127Module (finalAttrs: {
           cryptsetup
           fzf
           gum
+          libfido2
           systemd
           udisks
           util-linux

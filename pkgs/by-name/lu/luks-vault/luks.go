@@ -619,6 +619,19 @@ func setFilesystemLabel(mapperDev, label string, stderr io.Writer) error {
 	return nil
 }
 
+func unlockVaultLoop(vaultPath, loopDev string, passwordOnly bool, stderr io.Writer) (string, bool, error) {
+	if !passwordOnly {
+		dm, didUnlock, err := unlockLoopDeviceWithFido2(vaultPath, loopDev, stderr)
+		if err == nil {
+			return dm, didUnlock, nil
+		}
+		if !errors.Is(err, errNoFido2Match) {
+			fmt.Fprintf(stderr, "FIDO2 unlock did not succeed (%v); falling back to passphrase.\n", err)
+		}
+	}
+	return unlockLoopDevice(loopDev, stderr)
+}
+
 func relabelVault(path, label string, stdout, stderr io.Writer) error {
 	canon := canonicalPath(path)
 	if _, err := os.Stat(canon); err != nil {
@@ -663,7 +676,7 @@ func relabelVault(path, label string, stdout, stderr io.Writer) error {
 	unlockedHere := false
 	mapperDev := info.MapperDev
 	if mapperDev == "" {
-		dm, didUnlock, err := unlockLoopDevice(loopDev, stderr)
+		dm, didUnlock, err := unlockVaultLoop(canon, loopDev, false, stderr)
 		if err != nil {
 			return err
 		}
@@ -692,7 +705,7 @@ func relabelVault(path, label string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func openVault(path string, stdout, stderr io.Writer) (string, error) {
+func openVault(path string, passwordOnly bool, stdout, stderr io.Writer) (string, error) {
 	canon := canonicalPath(path)
 	if _, err := os.Stat(canon); err != nil {
 		return "", fmt.Errorf("vault file not found: %w", err)
@@ -731,7 +744,7 @@ func openVault(path string, stdout, stderr io.Writer) (string, error) {
 	unlockedHere := false
 	mapperDev := info.MapperDev
 	if mapperDev == "" {
-		dm, didUnlock, err := unlockLoopDevice(loopDev, stderr)
+		dm, didUnlock, err := unlockVaultLoop(canon, loopDev, passwordOnly, stderr)
 		if err != nil {
 			if createdLoop {
 				_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
@@ -937,22 +950,25 @@ func initVault(path, sizeRaw, label string, stdout, stderr io.Writer) error {
 }
 
 func luksSummary(path string) string {
+	var lines []string
+	if meta, err := readLuksMetadata(path); err == nil && len(meta.Slots) > 0 {
+		lines = append(lines, fmt.Sprintf("Keys:       %s", formatKeysOverview(meta)))
+		for _, s := range meta.Slots {
+			lines = append(lines, "  - "+formatKeySlotSummary(s))
+		}
+	}
+
 	cmd := exec.Command("cryptsetup", "luksDump", path)
 	out, err := cmd.Output()
 	if err != nil {
-		return ""
+		return strings.Join(lines, "\n")
 	}
-	var lines []string
 	for line := range strings.SplitSeq(string(out), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "Version:") ||
 			strings.HasPrefix(trimmed, "UUID:") ||
 			strings.HasPrefix(trimmed, "Cipher:") ||
-			strings.HasPrefix(trimmed, "PBKDF:") ||
-			strings.HasPrefix(trimmed, "Keyslots:") ||
-			strings.HasPrefix(trimmed, "Tokens:") ||
-			strings.Contains(trimmed, ": luks2") ||
-			strings.Contains(trimmed, ": systemd-") {
+			strings.HasPrefix(trimmed, "PBKDF:") {
 			lines = append(lines, line)
 		}
 	}

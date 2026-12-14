@@ -7,18 +7,27 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 const (
-	menuExpectKeys = "ctrl-n,ctrl-o,ctrl-x"
+	menuExpectKeys = "ctrl-n,ctrl-k,ctrl-o,ctrl-x"
 
-	menuActionOpen     = "Open (unlock & mount)"
-	menuActionClose    = "Close (unmount & lock)"
-	menuActionFiles    = "Open in file manager"
-	menuActionLabel    = "Rename label (ext4)"
-	menuActionInit     = "Create new vault (init)"
-	menuActionCloseAll = "Close all open vaults"
+	menuActionOpen       = "Open (YubiKey / passphrase)"
+	menuActionOpenManual = "Open with passphrase"
+	menuActionClose      = "Close (unmount & lock)"
+	menuActionFiles      = "Open in file manager"
+	menuActionKeys       = "Manage keys (YubiKey / FIDO2)"
+	menuActionLabel      = "Rename label (ext4)"
+	menuActionInit       = "Create new vault (init)"
+	menuActionCloseAll   = "Close all open vaults"
+
+	keyActionAdd    = "Add YubiKey (FIDO2)"
+	keyActionLabel  = "Label a key slot"
+	keyActionRemove = "Remove key slot"
+	keyActionBack   = "Back"
 )
 
 var errMenuCanceled = errors.New("selection canceled")
@@ -30,15 +39,22 @@ type menuChoice struct {
 }
 
 type menuUI struct {
-	listVaults   func() ([]vaultInfo, error)
-	selectItem   func(fzfArgs []string, input io.Reader, stderr io.Writer) (menuChoice, error)
-	chooseAction func(header string, options []string, stderr io.Writer) (string, error)
-	inputText    func(prompt, placeholder, value string, stderr io.Writer) (string, error)
-	openVault    func(path string, stdout, stderr io.Writer) (string, error)
-	closeVault   func(path string, stdout, stderr io.Writer) error
-	initVault    func(path, sizeRaw, label string, stdout, stderr io.Writer) error
-	relabelVault func(path, label string, stdout, stderr io.Writer) error
-	openFiles    func(mountpoint string) error
+	listVaults    func() ([]vaultInfo, error)
+	selectItem    func(fzfArgs []string, input io.Reader, stderr io.Writer) (menuChoice, error)
+	chooseAction  func(header string, options []string, stderr io.Writer) (string, error)
+	inputText     func(prompt, placeholder, value string, stderr io.Writer) (string, error)
+	inputOptional func(prompt, placeholder, value string, stderr io.Writer) (string, error)
+	confirm       func(prompt string, defaultYes bool, stderr io.Writer) (bool, error)
+	openVault     func(path string, passwordOnly bool, stdout, stderr io.Writer) (string, error)
+	closeVault    func(path string, stdout, stderr io.Writer) error
+	initVault     func(path, sizeRaw, label string, stdout, stderr io.Writer) error
+	relabelVault  func(path, label string, stdout, stderr io.Writer) error
+	openFiles     func(mountpoint string) error
+	readMeta      func(path string) (luksMetadata, error)
+	listFido2     func() ([]fido2Device, error)
+	enrollKey     func(path, devicePath, label string, stdout, stderr io.Writer) (int, error)
+	removeKey     func(path string, slotID int, stdout, stderr io.Writer) error
+	labelKey      func(path string, slotID int, label string, stderr io.Writer) error
 }
 
 func (ui menuUI) withDefaults() menuUI {
@@ -54,6 +70,12 @@ func (ui menuUI) withDefaults() menuUI {
 	if ui.inputText == nil {
 		ui.inputText = inputTextWithGum
 	}
+	if ui.inputOptional == nil {
+		ui.inputOptional = inputOptionalTextWithGum
+	}
+	if ui.confirm == nil {
+		ui.confirm = confirmWithGum
+	}
 	if ui.openVault == nil {
 		ui.openVault = openVault
 	}
@@ -68,6 +90,21 @@ func (ui menuUI) withDefaults() menuUI {
 	}
 	if ui.openFiles == nil {
 		ui.openFiles = openInFileManager
+	}
+	if ui.readMeta == nil {
+		ui.readMeta = readLuksMetadata
+	}
+	if ui.listFido2 == nil {
+		ui.listFido2 = listFido2Devices
+	}
+	if ui.enrollKey == nil {
+		ui.enrollKey = enrollFido2Key
+	}
+	if ui.removeKey == nil {
+		ui.removeKey = removeKeySlot
+	}
+	if ui.labelKey == nil {
+		ui.labelKey = setKeyslotLabel
 	}
 	return ui
 }
@@ -131,7 +168,7 @@ func formatMenuVaultLine(v vaultInfo) string {
 func menuFzfArgs(selfExe string) []string {
 	previewCmd := fmt.Sprintf("%s _preview {1}", shellQuote(selfExe))
 	header := fmt.Sprintf(
-		"ENTER: open/close | ^N: new | ^O: files | ^X: actions | ^/: preview\n%-20s %-10s %-10s %s",
+		"ENTER: open/close | ^N: new | ^K: keys | ^O: files | ^X: actions | ^/: preview\n%-20s %-10s %-10s %s",
 		"NAME", "STATE", "SIZE", "MOUNTPOINT",
 	)
 	return []string{
@@ -215,15 +252,7 @@ func chooseMenuActionWithGum(header string, options []string, stderr io.Writer) 
 }
 
 func inputTextWithGum(prompt, placeholder, value string, stderr io.Writer) (string, error) {
-	args := []string{
-		"input",
-		"--prompt=" + prompt,
-		"--placeholder=" + placeholder,
-	}
-	if value != "" {
-		args = append(args, "--value="+value)
-	}
-	val, err := runGumOutput(args, stderr)
+	val, err := inputOptionalTextWithGum(prompt, placeholder, value, stderr)
 	if err != nil {
 		return "", err
 	}
@@ -233,9 +262,236 @@ func inputTextWithGum(prompt, placeholder, value string, stderr io.Writer) (stri
 	return val, nil
 }
 
+func inputOptionalTextWithGum(prompt, placeholder, value string, stderr io.Writer) (string, error) {
+	args := []string{
+		"input",
+		"--prompt=" + prompt,
+		"--placeholder=" + placeholder,
+	}
+	if value != "" {
+		args = append(args, "--value="+value)
+	}
+	return runGumOutput(args, stderr)
+}
+
+func confirmWithGum(prompt string, defaultYes bool, stderr io.Writer) (bool, error) {
+	gumBin, err := exec.LookPath("gum")
+	if err != nil {
+		return false, err
+	}
+	args := []string{"confirm", prompt}
+	if defaultYes {
+		args = append(args, "--default=true")
+	} else {
+		args = append(args, "--default=false")
+	}
+	cmd := exec.Command(gumBin, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = stderr
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			switch exitErr.ExitCode() {
+			case 1:
+				return false, nil
+			case 130:
+				return false, errMenuCanceled
+			}
+		}
+		return false, fmt.Errorf("gum confirm failed: %w", err)
+	}
+	return true, nil
+}
+
 func openInFileManager(mountpoint string) error {
 	cmd := exec.Command("xdg-open", mountpoint)
 	return cmd.Start()
+}
+
+func pickFido2DeviceInteractive(ui menuUI, stderr io.Writer) (string, error) {
+	for {
+		devices, err := ui.listFido2()
+		if err != nil {
+			return "", err
+		}
+		switch len(devices) {
+		case 0:
+			retry, err := ui.confirm("No FIDO2 key detected. Plug in a YubiKey and retry?", true, stderr)
+			if err != nil {
+				return "", err
+			}
+			if !retry {
+				return "", errMenuCanceled
+			}
+		case 1:
+			fmt.Fprintf(stderr, "Using FIDO2 device %s (%s)\n", devices[0].Path, devices[0].Description)
+			return devices[0].Path, nil
+		default:
+			options := make([]string, 0, len(devices))
+			byOption := make(map[string]string, len(devices))
+			for _, d := range devices {
+				opt := fmt.Sprintf("%s  %s", d.Path, d.Description)
+				options = append(options, opt)
+				byOption[opt] = d.Path
+			}
+			chosen, err := ui.chooseAction("Select FIDO2 device to enroll", options, stderr)
+			if err != nil {
+				return "", err
+			}
+			return byOption[chosen], nil
+		}
+	}
+}
+
+func enrollOneFido2Interactive(ui menuUI, vaultPath string, stdout, stderr io.Writer) error {
+	devicePath, err := pickFido2DeviceInteractive(ui, stderr)
+	if err != nil {
+		return err
+	}
+	label, err := ui.inputOptional("Key label (optional, e.g. yk5c-main)> ", "yk5c-main", "", stderr)
+	if err != nil {
+		return err
+	}
+	_, err = ui.enrollKey(vaultPath, devicePath, label, stdout, stderr)
+	return err
+}
+
+func promptEnrollFido2Loop(ui menuUI, vaultPath string, askFirst bool, stdout, stderr io.Writer) error {
+	if askFirst {
+		ok, err := ui.confirm("Enroll a YubiKey (FIDO2) now? (passphrase remains as fallback)", true, stderr)
+		if err != nil || !ok {
+			return err
+		}
+	}
+	for {
+		if err := enrollOneFido2Interactive(ui, vaultPath, stdout, stderr); err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+		more, err := ui.confirm("Enroll another YubiKey (e.g. backup key)?", false, stderr)
+		if err != nil || !more {
+			return err
+		}
+		fmt.Fprintln(stderr, "Swap or plug in the next YubiKey before continuing.")
+	}
+}
+
+func chooseKeySlotInteractive(ui menuUI, header string, slots []luksKeySlot, stderr io.Writer) (luksKeySlot, error) {
+	options := make([]string, 0, len(slots))
+	byOption := make(map[string]luksKeySlot, len(slots))
+	for _, s := range slots {
+		opt := formatKeySlotSummary(s)
+		options = append(options, opt)
+		byOption[opt] = s
+	}
+	chosen, err := ui.chooseAction(header, options, stderr)
+	if err != nil {
+		return luksKeySlot{}, err
+	}
+	return byOption[chosen], nil
+}
+
+func runMenuKeys(ui menuUI, vaultPath string, stdout, stderr io.Writer) error {
+	ui = ui.withDefaults()
+	for {
+		meta, err := ui.readMeta(vaultPath)
+		if err != nil {
+			return err
+		}
+		var headerLines []string
+		headerLines = append(headerLines, fmt.Sprintf("Keys for %s (%s)", filepath.Base(vaultPath), formatKeysOverview(meta)))
+		for _, s := range meta.Slots {
+			headerLines = append(headerLines, "  - "+formatKeySlotSummary(s))
+		}
+		header := strings.Join(headerLines, "\n")
+
+		actions := []string{keyActionAdd, keyActionLabel}
+		if len(meta.Slots) > 1 {
+			actions = append(actions, keyActionRemove)
+		}
+		actions = append(actions, keyActionBack)
+
+		action, err := ui.chooseAction(header, actions, stderr)
+		if errors.Is(err, errMenuCanceled) || action == keyActionBack {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		switch action {
+		case keyActionAdd:
+			if err := promptEnrollFido2Loop(ui, vaultPath, false, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+			}
+		case keyActionLabel:
+			slot, err := chooseKeySlotInteractive(ui, "Select key slot to label", meta.Slots, stderr)
+			if errors.Is(err, errMenuCanceled) {
+				continue
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				continue
+			}
+			newLabel, err := ui.inputText("Key label> ", "yk5c-main", slot.Label, stderr)
+			if errors.Is(err, errMenuCanceled) {
+				continue
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				continue
+			}
+			if err := ui.labelKey(vaultPath, slot.SlotID, newLabel, stderr); err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+			} else {
+				fmt.Fprintf(stdout, "Labeled slot %d as %q\n", slot.SlotID, strings.TrimSpace(newLabel))
+			}
+		case keyActionRemove:
+			slot, err := chooseKeySlotInteractive(ui, "Select key slot to remove", meta.Slots, stderr)
+			if errors.Is(err, errMenuCanceled) {
+				continue
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				continue
+			}
+			prompt := fmt.Sprintf("Remove %s from %s?", formatKeySlotSummary(slot), filepath.Base(vaultPath))
+			if slot.Type == "password" && countSlotsByType(meta.Slots, "password") <= 1 {
+				prompt = fmt.Sprintf("WARNING: remove the ONLY passphrase slot (slot %d)? You will lose passphrase fallback!", slot.SlotID)
+			}
+			ok, err := ui.confirm(prompt, false, stderr)
+			if errors.Is(err, errMenuCanceled) || !ok {
+				continue
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				continue
+			}
+			if err := ui.removeKey(vaultPath, slot.SlotID, stdout, stderr); err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+			}
+		}
+	}
+}
+
+func countSlotsByType(slots []luksKeySlot, kind string) int {
+	n := 0
+	for _, s := range slots {
+		if s.Type == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func parseSlotArg(raw string) (int, error) {
+	id, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || id < 0 {
+		return -1, fmt.Errorf("invalid slot id %q", raw)
+	}
+	return id, nil
 }
 
 func runMenuInit(ui menuUI, stdout, stderr io.Writer) error {
@@ -248,7 +504,10 @@ func runMenuInit(ui menuUI, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return ui.initVault(path, size, "", stdout, stderr)
+	if err := ui.initVault(path, size, "", stdout, stderr); err != nil {
+		return err
+	}
+	return promptEnrollFido2Loop(ui, path, true, stdout, stderr)
 }
 
 func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
@@ -283,6 +542,15 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 				fmt.Fprintf(stderr, "error: %v\n", err)
 			}
 			continue
+		case "ctrl-k":
+			if !hasSelected {
+				fmt.Fprintf(stderr, "no vault selected\n")
+				continue
+			}
+			if err := runMenuKeys(ui, selected.Path, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+			}
+			continue
 		case "ctrl-o":
 			if !hasSelected || selected.Mountpoint == "" {
 				fmt.Fprintf(stderr, "vault is not mounted\n")
@@ -298,9 +566,9 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 				if selected.State == stateOpen {
 					actions = append(actions, menuActionFiles, menuActionClose)
 				} else {
-					actions = append(actions, menuActionOpen)
+					actions = append(actions, menuActionOpen, menuActionOpenManual)
 				}
-				actions = append(actions, menuActionLabel)
+				actions = append(actions, menuActionKeys, menuActionLabel)
 			}
 			actions = append(actions, menuActionInit, menuActionCloseAll)
 			header := "Vault action"
@@ -316,7 +584,11 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 			}
 			switch action {
 			case menuActionOpen:
-				if _, err := ui.openVault(selected.Path, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+				if _, err := ui.openVault(selected.Path, false, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+					fmt.Fprintf(stderr, "error: %v\n", err)
+				}
+			case menuActionOpenManual:
+				if _, err := ui.openVault(selected.Path, true, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
 					fmt.Fprintf(stderr, "error: %v\n", err)
 				}
 			case menuActionClose:
@@ -325,6 +597,10 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 				}
 			case menuActionFiles:
 				if err := ui.openFiles(selected.Mountpoint); err != nil {
+					fmt.Fprintf(stderr, "error: %v\n", err)
+				}
+			case menuActionKeys:
+				if err := runMenuKeys(ui, selected.Path, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
 					fmt.Fprintf(stderr, "error: %v\n", err)
 				}
 			case menuActionLabel:
@@ -368,7 +644,7 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 					fmt.Fprintf(stderr, "error: %v\n", err)
 				}
 			} else {
-				if _, err := ui.openVault(selected.Path, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+				if _, err := ui.openVault(selected.Path, false, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
 					fmt.Fprintf(stderr, "error: %v\n", err)
 				}
 			}

@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -202,7 +205,10 @@ func TestMenuLoopOpenAndQuit(t *testing.T) {
 			}
 			return menuChoice{}, errMenuCanceled
 		},
-		openVault: func(path string, stdout, _ io.Writer) (string, error) {
+		openVault: func(path string, passwordOnly bool, stdout, _ io.Writer) (string, error) {
+			if passwordOnly {
+				t.Errorf("expected default open to allow FIDO2 (passwordOnly=false)")
+			}
 			opened = path
 			_, _ = io.WriteString(stdout, "opened\n")
 			return "/run/media/owner/vault", nil
@@ -275,7 +281,259 @@ func TestRunHelp(t *testing.T) {
 	if err := run([]string{"--help"}, &stdout, &stderr); err != nil {
 		t.Fatalf("run --help failed: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "vault init") {
+	if !strings.Contains(stdout.String(), "vault init") || !strings.Contains(stdout.String(), "vault keys") {
 		t.Fatalf("help output missing expected usage: %s", stdout.String())
+	}
+}
+
+func TestParseLuksDumpJSONAndLabels(t *testing.T) {
+	cred1 := base64.StdEncoding.EncodeToString([]byte("dummy-cred-1"))
+	salt1 := base64.StdEncoding.EncodeToString([]byte("dummy-salt-1"))
+	cred2 := base64.StdEncoding.EncodeToString([]byte("dummy-cred-2"))
+	salt2 := base64.StdEncoding.EncodeToString([]byte("dummy-salt-2"))
+	raw := fmt.Sprintf(`{
+		"keyslots": {
+			"0": {"type": "luks2"},
+			"1": {"type": "luks2"},
+			"2": {"type": "luks2"}
+		},
+		"tokens": {
+			"0": {
+				"type": "systemd-fido2",
+				"keyslots": ["1"],
+				"fido2-credential": %q,
+				"fido2-salt": %q,
+				"fido2-rp": "io.systemd.cryptsetup",
+				"fido2-clientPin-required": true,
+				"fido2-up-required": true,
+				"fido2-uv-required": false
+			},
+			"1": {
+				"type": "systemd-fido2",
+				"keyslots": ["2"],
+				"fido2-credential": %q,
+				"fido2-salt": %q,
+				"fido2-clientPin-required": true,
+				"fido2-up-required": true
+			},
+			"2": {
+				"type": "luks-vault-label",
+				"keyslots": ["1"],
+				"label": "yk5c-main"
+			},
+			"3": {
+				"type": "luks-vault-label",
+				"keyslots": ["2"],
+				"label": "yk5c-backup"
+			}
+		}
+	}`, cred1, salt1, cred2, salt2)
+	meta, err := parseLuksDumpJSON([]byte(raw))
+	if err != nil {
+		t.Fatalf("parseLuksDumpJSON failed: %v", err)
+	}
+	if len(meta.Slots) != 3 {
+		t.Fatalf("got %d slots, want 3", len(meta.Slots))
+	}
+	if meta.Slots[0].SlotID != 0 || meta.Slots[0].Type != "password" {
+		t.Fatalf("slot 0 = %+v, want password", meta.Slots[0])
+	}
+	if meta.Slots[1].Type != "fido2" || meta.Slots[1].Label != "yk5c-main" || !meta.Slots[1].ClientPIN || !meta.Slots[1].UP {
+		t.Fatalf("slot 1 = %+v, want labeled fido2 with PIN+UP", meta.Slots[1])
+	}
+	if meta.Slots[2].Type != "fido2" || meta.Slots[2].Label != "yk5c-backup" {
+		t.Fatalf("slot 2 = %+v, want yk5c-backup", meta.Slots[2])
+	}
+	if got := formatKeysOverview(meta); got != "2 FIDO2, 1 password" {
+		t.Fatalf("formatKeysOverview = %q, want %q", got, "2 FIDO2, 1 password")
+	}
+	if len(meta.Fido2Tokens) != 2 || meta.Fido2Tokens[1].RP != defaultFido2RP {
+		t.Fatalf("Fido2Tokens = %+v, want 2 tokens with default RP fallback", meta.Fido2Tokens)
+	}
+}
+
+func TestParseFido2TokenList(t *testing.T) {
+	raw := "/dev/hidraw3: vendor=0x1050, product=0x0407 (Yubico YubiKey OTP+FIDO+CCID)\n" +
+		"/dev/hidraw5: vendor=0x1050, product=0x0407 (Yubico YubiKey FIDO+CCID)\n"
+	devs := parseFido2TokenList(raw)
+	if len(devs) != 2 {
+		t.Fatalf("got %d devices, want 2: %+v", len(devs), devs)
+	}
+	if devs[0].Path != "/dev/hidraw3" || !strings.Contains(devs[0].Description, "YubiKey") {
+		t.Fatalf("devs[0] = %+v", devs[0])
+	}
+}
+
+func TestFido2EnrollAndAssertHelpers(t *testing.T) {
+	enroll := strings.Join(fido2EnrollArgs("/dev/hidraw3", "/mnt/shared/vault.luks"), " ")
+	wantEnroll := "--fido2-device=/dev/hidraw3 --fido2-with-client-pin=yes --fido2-with-user-presence=yes /mnt/shared/vault.luks"
+	if enroll != wantEnroll {
+		t.Fatalf("fido2EnrollArgs = %q, want %q", enroll, wantEnroll)
+	}
+
+	secretB64 := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	assertOut := strings.Join([]string{
+		"Y2Ro",
+		"io.systemd.cryptsetup",
+		"YXV0aGRhdGE=",
+		"c2ln",
+		secretB64,
+	}, "\n") + "\n"
+	got, err := parseFido2HmacSecretOutput(assertOut)
+	if err != nil {
+		t.Fatalf("parseFido2HmacSecretOutput error: %v", err)
+	}
+	if string(got) != secretB64 {
+		t.Fatalf("hmac-secret = %q, want %q", string(got), secretB64)
+	}
+
+	if err := validateKeyLabel("yk5c-main"); err != nil {
+		t.Fatalf("validateKeyLabel(yk5c-main) failed: %v", err)
+	}
+	if err := validateKeyLabel("   "); err == nil {
+		t.Fatalf("validateKeyLabel(blank) expected error")
+	}
+	if err := validateKeyLabel("bad\nlabel"); err == nil {
+		t.Fatalf("validateKeyLabel(newline) expected error")
+	}
+}
+
+func TestCanRemoveKeySlot(t *testing.T) {
+	one := []luksKeySlot{{SlotID: 0, Type: "password"}}
+	if err := canRemoveKeySlot(one, 0); err == nil {
+		t.Fatalf("expected error removing last remaining keyslot")
+	}
+
+	two := []luksKeySlot{
+		{SlotID: 0, Type: "password"},
+		{SlotID: 1, Type: "fido2"},
+	}
+	if err := canRemoveKeySlot(two, 1); err != nil {
+		t.Fatalf("expected removing slot 1 to be allowed, got: %v", err)
+	}
+	if err := canRemoveKeySlot(two, 9); err == nil {
+		t.Fatalf("expected error removing missing slot 9")
+	}
+}
+
+func TestMenuKeysAddTwoYubiKeys(t *testing.T) {
+	var enrolled []string
+	selectCalls := 0
+	actionCalls := 0
+	confirmCalls := 0
+	inputCalls := 0
+
+	ui := menuUI{
+		listVaults: func() ([]vaultInfo, error) {
+			return []vaultInfo{{
+				Path:      "/mnt/shared/vault.luks",
+				Name:      "vault.luks",
+				SizeBytes: 512 * 1024 * 1024,
+				State:     stateLocked,
+			}}, nil
+		},
+		selectItem: func(_ []string, _ io.Reader, _ io.Writer) (menuChoice, error) {
+			selectCalls++
+			if selectCalls == 1 {
+				return menuChoice{Key: "ctrl-k", Path: "/mnt/shared/vault.luks"}, nil
+			}
+			return menuChoice{}, errMenuCanceled
+		},
+		readMeta: func(_ string) (luksMetadata, error) {
+			return luksMetadata{
+				Slots: []luksKeySlot{{SlotID: 0, Type: "password"}},
+			}, nil
+		},
+		chooseAction: func(_ string, _ []string, _ io.Writer) (string, error) {
+			actionCalls++
+			if actionCalls == 1 {
+				return keyActionAdd, nil
+			}
+			return keyActionBack, nil
+		},
+		listFido2: func() ([]fido2Device, error) {
+			return []fido2Device{{Path: "/dev/hidraw3", Description: "YubiKey"}}, nil
+		},
+		inputOptional: func(_, _, _ string, _ io.Writer) (string, error) {
+			inputCalls++
+			if inputCalls == 1 {
+				return "yk5c-main", nil
+			}
+			return "yk5c-backup", nil
+		},
+		confirm: func(_ string, _ bool, _ io.Writer) (bool, error) {
+			confirmCalls++
+			// Add a second YubiKey after the first, then stop.
+			return confirmCalls == 1, nil
+		},
+		enrollKey: func(_, devicePath, label string, _, _ io.Writer) (int, error) {
+			enrolled = append(enrolled, devicePath+":"+label)
+			return len(enrolled), nil
+		},
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := runMenuLoop("/bin/vault", ui, &stdout, &stderr); err != nil {
+		t.Fatalf("runMenuLoop failed: %v", err)
+	}
+	want := []string{"/dev/hidraw3:yk5c-main", "/dev/hidraw3:yk5c-backup"}
+	if !slices.Equal(enrolled, want) {
+		t.Fatalf("enrolled = %v, want %v", enrolled, want)
+	}
+}
+
+func TestSetKeyslotLabelRealLUKS2(t *testing.T) {
+	if _, err := exec.LookPath("cryptsetup"); err != nil {
+		t.Skip("cryptsetup not in PATH")
+	}
+	vaultFile := filepath.Join(t.TempDir(), "label-test.luks")
+	f, err := os.Create(vaultFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(32 * 1024 * 1024); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	// Use minimal PBKDF cost for fast unit tests.
+	cmd := exec.Command("cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000", "--key-file=-", vaultFile)
+	cmd.Stdin = strings.NewReader("test-passphrase")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("luksFormat failed: %v (%s)", err, string(out))
+	}
+
+	var stderr bytes.Buffer
+	if err := setKeyslotLabel(vaultFile, 0, "fallback-pass", &stderr); err != nil {
+		t.Fatalf("setKeyslotLabel failed: %v", err)
+	}
+	meta, err := readLuksMetadata(vaultFile)
+	if err != nil {
+		t.Fatalf("readLuksMetadata failed: %v", err)
+	}
+	if len(meta.Slots) != 1 || meta.Slots[0].Label != "fallback-pass" {
+		t.Fatalf("slots = %+v, want label fallback-pass", meta.Slots)
+	}
+
+	// Replacing a label should overwrite the old label token without leaving duplicates.
+	if err := setKeyslotLabel(vaultFile, 0, "recovery-pass", &stderr); err != nil {
+		t.Fatalf("setKeyslotLabel replace failed: %v", err)
+	}
+	meta, err = readLuksMetadata(vaultFile)
+	if err != nil {
+		t.Fatalf("readLuksMetadata after replace failed: %v", err)
+	}
+	if len(meta.LabelTokens) != 1 || meta.Slots[0].Label != "recovery-pass" {
+		t.Fatalf("after replace: tokens=%+v slots=%+v", meta.LabelTokens, meta.Slots)
+	}
+
+	cleanupLabelTokensForSlot(vaultFile, 0, &stderr)
+	meta, err = readLuksMetadata(vaultFile)
+	if err != nil {
+		t.Fatalf("readLuksMetadata after cleanup failed: %v", err)
+	}
+	if len(meta.LabelTokens) != 0 || meta.Slots[0].Label != "" {
+		t.Fatalf("after cleanup: tokens=%+v slots=%+v", meta.LabelTokens, meta.Slots)
 	}
 }

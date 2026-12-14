@@ -6,22 +6,53 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
-  vault                         # Interactive TUI menu
-  vault menu                    # Interactive TUI menu
-  vault init [PATH] [--size 512M] [--label NAME]
-  vault open [PATH]
+  vault                                           # Interactive TUI menu
+  vault menu                                      # Interactive TUI menu
+  vault init [PATH] [--size 512M] [--label NAME] [--no-fido2]
+  vault open [PATH] [--password]
   vault close [PATH|--all]
   vault label [PATH] [--name NAME]
+  vault keys [list] [PATH]
+  vault keys add [PATH] [--label NAME] [--device PATH]
+  vault keys label [PATH] [--slot N] [--name NAME]
+  vault keys remove [PATH] [--slot N]
   vault status
 
 Environment:
   VAULT_DIR   Extra directory to scan for *.luks containers
 `)
+}
+
+// reorderFlags moves flags before positional arguments so Go's flag.FlagSet
+// accepts forms like `vault open /path/to/vault.luks --password`.
+func reorderFlags(args []string, boolFlags []string) ([]string, []string) {
+	var flagArgs, posArgs []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			posArgs = append(posArgs, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagArgs = append(flagArgs, arg)
+			name := strings.TrimLeft(arg, "-")
+			isBool := arg == "-h" || arg == "--help" || slices.Contains(boolFlags, name)
+			if !strings.Contains(arg, "=") && !isBool && i+1 < len(args) {
+				i++
+				flagArgs = append(flagArgs, args[i])
+			}
+			continue
+		}
+		posArgs = append(posArgs, arg)
+	}
+	return flagArgs, posArgs
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
@@ -46,6 +77,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return cmdClose(args[1:], stdout, stderr)
 	case "label":
 		return cmdLabel(args[1:], stdout, stderr)
+	case "keys":
+		return cmdKeys(args[1:], stdout, stderr)
 	case "status":
 		return cmdStatus(stdout)
 	case "_preview":
@@ -68,25 +101,9 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	size := fs.String("size", defaultInitSize, "Container size (e.g. 256M, 1G)")
 	label := fs.String("label", "", "Filesystem label (defaults to file stem, max 16 chars)")
+	noFido2 := fs.Bool("no-fido2", false, "Skip interactive YubiKey (FIDO2) enrollment prompt")
 
-	// Reorder positional arguments after flags so `vault init /path --size 64M` works too.
-	var flagArgs, posArgs []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			posArgs = append(posArgs, args[i+1:]...)
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			flagArgs = append(flagArgs, arg)
-			if !strings.Contains(arg, "=") && arg != "-h" && arg != "--help" && i+1 < len(args) {
-				i++
-				flagArgs = append(flagArgs, args[i])
-			}
-			continue
-		}
-		posArgs = append(posArgs, arg)
-	}
+	flagArgs, posArgs := reorderFlags(args, []string{"no-fido2"})
 	if err := fs.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -100,7 +117,15 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 	if len(posArgs) > 1 {
 		return errors.New("vault init accepts at most one path argument")
 	}
-	return initVault(path, *size, *label, stdout, stderr)
+	if err := initVault(path, *size, *label, stdout, stderr); err != nil {
+		return err
+	}
+	if !*noFido2 && isTerminalFile(os.Stdin) && isTerminalFile(os.Stdout) {
+		if err := promptEnrollFido2Loop((menuUI{}).withDefaults(), path, true, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
+			return err
+		}
+	}
+	return nil
 }
 
 func resolveSingleVaultPath(args []string, wantOpen bool, stderr io.Writer) (string, error) {
@@ -157,14 +182,25 @@ func resolveSingleVaultPath(args []string, wantOpen bool, stderr io.Writer) (str
 }
 
 func cmdOpen(args []string, stdout, stderr io.Writer) error {
-	path, err := resolveSingleVaultPath(args, false, stderr)
+	fs := flag.NewFlagSet("vault open", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	passwordOnly := fs.Bool("password", false, "Skip FIDO2 and unlock with passphrase directly")
+
+	flagArgs, posArgs := reorderFlags(args, []string{"password"})
+	if err := fs.Parse(flagArgs); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	path, err := resolveSingleVaultPath(posArgs, false, stderr)
 	if err != nil {
 		if errors.Is(err, errMenuCanceled) {
 			return nil
 		}
 		return err
 	}
-	_, err = openVault(path, stdout, stderr)
+	_, err = openVault(path, *passwordOnly, stdout, stderr)
 	return err
 }
 
@@ -212,24 +248,7 @@ func cmdLabel(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	name := fs.String("name", "", "New ext4 volume label (defaults to file stem, max 16 bytes)")
 
-	// Reorder positional arguments after flags so `vault label /path --name foo` works too.
-	var flagArgs, posArgs []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			posArgs = append(posArgs, args[i+1:]...)
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			flagArgs = append(flagArgs, arg)
-			if !strings.Contains(arg, "=") && arg != "-h" && arg != "--help" && i+1 < len(args) {
-				i++
-				flagArgs = append(flagArgs, args[i])
-			}
-			continue
-		}
-		posArgs = append(posArgs, arg)
-	}
+	flagArgs, posArgs := reorderFlags(args, nil)
 	if err := fs.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -244,6 +263,246 @@ func cmdLabel(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	return relabelVault(path, *name, stdout, stderr)
+}
+
+func cmdKeys(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 {
+		return cmdKeysList(nil, stdout, stderr)
+	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprint(stdout, `Usage:
+  vault keys [list] [PATH]
+  vault keys add [PATH] [--label NAME] [--device PATH]
+  vault keys label [PATH] [--slot N] [--name NAME]
+  vault keys remove [PATH] [--slot N]
+`)
+		return nil
+	case "list":
+		return cmdKeysList(args[1:], stdout, stderr)
+	case "add":
+		return cmdKeysAdd(args[1:], stdout, stderr)
+	case "label":
+		return cmdKeysLabel(args[1:], stdout, stderr)
+	case "remove":
+		return cmdKeysRemove(args[1:], stdout, stderr)
+	default:
+		return cmdKeysList(args, stdout, stderr)
+	}
+}
+
+func cmdKeysList(args []string, stdout, stderr io.Writer) error {
+	path, err := resolveSingleVaultPath(args, false, stderr)
+	if err != nil {
+		if errors.Is(err, errMenuCanceled) {
+			return nil
+		}
+		return err
+	}
+	meta, err := readLuksMetadata(canonicalPath(path))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Vault: %s (%s)\n", canonicalPath(path), formatKeysOverview(meta))
+	for _, s := range meta.Slots {
+		fmt.Fprintf(stdout, "  %s\n", formatKeySlotSummary(s))
+	}
+	return nil
+}
+
+func cmdKeysAdd(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("vault keys add", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	device := fs.String("device", "", "FIDO2 device path (e.g. /dev/hidraw3; defaults to interactive detection)")
+	label := fs.String("label", "", "Optional label for this key slot (e.g. yk5c-main)")
+
+	flagArgs, posArgs := reorderFlags(args, nil)
+	if err := fs.Parse(flagArgs); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	path, err := resolveSingleVaultPath(posArgs, false, stderr)
+	if err != nil {
+		if errors.Is(err, errMenuCanceled) {
+			return nil
+		}
+		return err
+	}
+
+	ui := (menuUI{}).withDefaults()
+	devPath := strings.TrimSpace(*device)
+	keyLabel := strings.TrimSpace(*label)
+
+	if devPath == "" {
+		if isTerminalFile(os.Stdin) {
+			devPath, err = pickFido2DeviceInteractive(ui, stderr)
+			if err != nil {
+				if errors.Is(err, errMenuCanceled) {
+					return nil
+				}
+				return err
+			}
+		} else {
+			devPath = "auto"
+		}
+	}
+	if keyLabel == "" && isTerminalFile(os.Stdin) {
+		keyLabel, err = ui.inputOptional("Key label (optional, e.g. yk5c-main)> ", "yk5c-main", "", stderr)
+		if err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+	}
+	_, err = enrollFido2Key(path, devPath, keyLabel, stdout, stderr)
+	return err
+}
+
+func cmdKeysLabel(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("vault keys label", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	slotRaw := fs.String("slot", "", "Keyslot number to label")
+	name := fs.String("name", "", "Label text (max 64 bytes)")
+
+	flagArgs, posArgs := reorderFlags(args, nil)
+	if err := fs.Parse(flagArgs); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	path, err := resolveSingleVaultPath(posArgs, false, stderr)
+	if err != nil {
+		if errors.Is(err, errMenuCanceled) {
+			return nil
+		}
+		return err
+	}
+	canon := canonicalPath(path)
+	meta, err := readLuksMetadata(canon)
+	if err != nil {
+		return err
+	}
+
+	ui := (menuUI{}).withDefaults()
+	var slotID int
+	var currentLabel string
+	if strings.TrimSpace(*slotRaw) != "" {
+		slotID, err = parseSlotArg(*slotRaw)
+		if err != nil {
+			return err
+		}
+		for _, s := range meta.Slots {
+			if s.SlotID == slotID {
+				currentLabel = s.Label
+				break
+			}
+		}
+	} else {
+		slot, err := chooseKeySlotInteractive(ui, "Select key slot to label", meta.Slots, stderr)
+		if err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+		slotID = slot.SlotID
+		currentLabel = slot.Label
+	}
+
+	newLabel := strings.TrimSpace(*name)
+	if newLabel == "" {
+		newLabel, err = ui.inputText("Key label> ", "yk5c-main", currentLabel, stderr)
+		if err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+	}
+	if err := setKeyslotLabel(canon, slotID, newLabel, stderr); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Labeled slot %d as %q\n", slotID, strings.TrimSpace(newLabel))
+	return nil
+}
+
+func cmdKeysRemove(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("vault keys remove", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	slotRaw := fs.String("slot", "", "Keyslot number to remove")
+
+	flagArgs, posArgs := reorderFlags(args, nil)
+	if err := fs.Parse(flagArgs); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	path, err := resolveSingleVaultPath(posArgs, false, stderr)
+	if err != nil {
+		if errors.Is(err, errMenuCanceled) {
+			return nil
+		}
+		return err
+	}
+	canon := canonicalPath(path)
+	meta, err := readLuksMetadata(canon)
+	if err != nil {
+		return err
+	}
+	if len(meta.Slots) <= 1 {
+		return errors.New("refusing to remove the last remaining keyslot")
+	}
+
+	ui := (menuUI{}).withDefaults()
+	var target luksKeySlot
+	if strings.TrimSpace(*slotRaw) != "" {
+		slotID, err := parseSlotArg(*slotRaw)
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, s := range meta.Slots {
+			if s.SlotID == slotID {
+				target = s
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("keyslot %d not found", slotID)
+		}
+	} else {
+		target, err = chooseKeySlotInteractive(ui, "Select key slot to remove", meta.Slots, stderr)
+		if err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+	}
+
+	if isTerminalFile(os.Stdin) {
+		prompt := fmt.Sprintf("Remove %s from %s?", formatKeySlotSummary(target), filepath.Base(canon))
+		if target.Type == "password" && countSlotsByType(meta.Slots, "password") <= 1 {
+			prompt = fmt.Sprintf("WARNING: remove the ONLY passphrase slot (slot %d)? You will lose passphrase fallback!", target.SlotID)
+		}
+		ok, err := ui.confirm(prompt, false, stderr)
+		if err != nil {
+			if errors.Is(err, errMenuCanceled) {
+				return nil
+			}
+			return err
+		}
+		if !ok {
+			return nil
+		}
+	}
+	return removeKeySlot(canon, target.SlotID, stdout, stderr)
 }
 
 func cmdStatus(stdout io.Writer) error {

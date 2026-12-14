@@ -17,11 +17,20 @@ Live USB sessions share a writable exFAT partition (`/mnt/shared` on Live ISO, `
 vault
 
 # Create a new 512 MiB LUKS2 + ext4 container (defaults to /mnt/shared/vault.luks when writable)
+# Prompts to enroll one or more YubiKeys (FIDO2) after creating the fallback passphrase
 vault init --size 512M
+vault init --size 512M --no-fido2
 
-# Unlock and mount without sudo
+# Unlock and mount without sudo (tries enrolled YubiKeys first, falls back to passphrase)
 vault open
 vault open /path/to/custom.luks
+vault open --password /path/to/custom.luks
+
+# Manage enrolled YubiKeys (FIDO2) and per-slot labels stored in the LUKS2 header
+vault keys
+vault keys add /path/to/custom.luks --label yk5c-main
+vault keys label /path/to/custom.luks --slot 1 --name yk5c-backup
+vault keys remove /path/to/custom.luks --slot 1
 
 # Unmount, lock, and detach loop device
 vault close
@@ -61,6 +70,7 @@ flowchart LR
 
 - `udisks2` (`udisksctl`): System storage service that lets normal users attach, unlock, and mount volumes without `sudo`, and makes them show up in Nautilus.
 - Loop device (`/dev/loopN`, `losetup`): Linux kernel feature that treats a regular `.luks` file like a disk. `losetup` checks active file-to-loop links.
-- `dm-crypt` / LUKS2 (`cryptsetup`): Linux kernel disk encryption (`dm-crypt`) with the standard LUKS2 header format. Unlocking creates a decrypted virtual disk (`/dev/dm-N`). `cryptsetup` is used only to initialize headers (`luksFormat`) and inspect them (`luksDump`).
+- `dm-crypt` / LUKS2 (`cryptsetup`): Linux kernel disk encryption (`dm-crypt`) with the standard LUKS2 header format. Unlocking creates a decrypted virtual disk (`/dev/dm-N`). `cryptsetup` initializes headers (`luksFormat`), inspects JSON metadata (`luksDump`), and stores optional key-slot labels as standard LUKS2 tokens (`luks-vault-label`).
+- FIDO2 (`systemd-cryptenroll`, `libfido2`): Enrolls hardware keys with PIN and touch (`--fido2-with-client-pin=yes --fido2-with-user-presence=yes`) using standard `systemd-fido2` tokens. When unlocking, `vault` probes plugged-in keys silently (`fido2-assert`), derives the `hmac-secret` for the matching token, and passes it to `udisksctl unlock --key-file` through an in-memory pipe fd so unlocking still needs no `sudo`.
 - `ext4` / `busctl`: Standard Linux filesystem created inside `/dev/dm-N`. Because `udisksctl` has no format subcommand, `vault init` calls UDisks2's `Block.Format` D-Bus method through `busctl`.
 - `lsblk`: Reads the `/dev/loopN` -> `/dev/dm-N` -> mountpoint tree to detect container state (`locked`, `attached`, `unlocked`, or `open`).
