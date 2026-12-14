@@ -39,6 +39,7 @@ const (
 type vaultInfo struct {
 	Path       string
 	Name       string
+	Label      string
 	SizeBytes  int64
 	State      vaultState
 	LoopDev    string
@@ -170,6 +171,7 @@ func parseLosetupJSON(data []byte) (map[string]string, error) {
 type loopBlockStatus struct {
 	MapperDev  string
 	Mountpoint string
+	Label      string
 }
 
 func parseLsblkJSON(data []byte) (map[string]loopBlockStatus, error) {
@@ -191,6 +193,7 @@ func parseLsblkJSON(data []byte) (map[string]loopBlockStatus, error) {
 					if child.Type == "crypt" {
 						st.MapperDev = child.Name
 						st.Mountpoint = firstMountpoint(child)
+						st.Label = child.Label
 						break
 					}
 				}
@@ -313,6 +316,7 @@ func inspectVaultPath(path string, loops map[string]string, blocks map[string]lo
 		if blk, ok := blocks[loopDev]; ok && blk.MapperDev != "" {
 			info.MapperDev = blk.MapperDev
 			info.Mountpoint = blk.Mountpoint
+			info.Label = blk.Label
 			if blk.Mountpoint != "" {
 				info.State = stateOpen
 			} else {
@@ -541,6 +545,10 @@ func hasEncryptedInterface(udisksInfo string) bool {
 	return strings.Contains(udisksInfo, "org.freedesktop.UDisks2.Encrypted:")
 }
 
+func hasFilesystemInterface(udisksInfo string) bool {
+	return strings.Contains(udisksInfo, "org.freedesktop.UDisks2.Filesystem:")
+}
+
 // Wait for udev/blkid to attach the UDisks2.Encrypted interface to a freshly mapped loop device.
 func waitForEncryptedDevice(loopDev string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
@@ -554,6 +562,134 @@ func waitForEncryptedDevice(loopDev string, timeout time.Duration) error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// Wait for udev/blkid to attach the UDisks2.Filesystem interface to a freshly unlocked mapper device.
+func waitForFilesystemDevice(mapperDev string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		out, err := runCommandCapture("udisksctl", []string{"info", "--block-device", mapperDev}, false, io.Discard)
+		if err == nil && hasFilesystemInterface(out) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s did not appear as a filesystem in udisks2 within %s", mapperDev, timeout)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func validateExt4Label(label string) error {
+	if strings.TrimSpace(label) == "" {
+		return errors.New("label must not be empty")
+	}
+	// ext4 volume labels are limited to 16 bytes.
+	if len(label) > 16 {
+		return fmt.Errorf("label %q is %d bytes (ext4 max is 16 bytes)", label, len(label))
+	}
+	if strings.ContainsAny(label, "/\x00") {
+		return fmt.Errorf("label %q contains invalid characters", label)
+	}
+	return nil
+}
+
+func setFilesystemLabel(mapperDev, label string, stderr io.Writer) error {
+	infoOut, err := runCommandCapture("udisksctl", []string{"info", "--block-device", mapperDev}, false, stderr)
+	if err != nil {
+		return err
+	}
+	objPath, err := parseUdisksObjectPath(infoOut)
+	if err != nil {
+		return err
+	}
+	// Update label via UDisks2 D-Bus Filesystem.SetLabel so no sudo is required on desktop or Live ISO.
+	_, err = runCommandCapture("busctl", []string{
+		"call",
+		"org.freedesktop.UDisks2",
+		objPath,
+		"org.freedesktop.UDisks2.Filesystem",
+		"SetLabel",
+		"sa{sv}",
+		label,
+		"0",
+	}, false, stderr)
+	if err != nil {
+		return fmt.Errorf("udisks2 Filesystem.SetLabel failed: %w", err)
+	}
+	return nil
+}
+
+func relabelVault(path, label string, stdout, stderr io.Writer) error {
+	canon := canonicalPath(path)
+	if _, err := os.Stat(canon); err != nil {
+		return fmt.Errorf("vault file not found: %w", err)
+	}
+	if !isLuksFile(canon) {
+		return fmt.Errorf("%s is not a valid LUKS container", canon)
+	}
+	if label == "" {
+		label = sanitizeExt4Label(canon)
+	}
+	if err := validateExt4Label(label); err != nil {
+		return err
+	}
+
+	loops, _ := queryLoopDevices()
+	blocks, _ := queryLsblk()
+	info := inspectVaultPath(canon, loops, blocks)
+
+	createdLoop := false
+	loopDev := info.LoopDev
+	if loopDev == "" {
+		out, err := runCommandCapture("udisksctl", []string{"loop-setup", "--file", canon}, false, stderr)
+		if err != nil {
+			return err
+		}
+		loopDev, err = parseLoopSetupOutput(out)
+		if err != nil {
+			return err
+		}
+		createdLoop = true
+		defer func() {
+			if createdLoop {
+				_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
+			}
+		}()
+		if err := waitForEncryptedDevice(loopDev, 5*time.Second); err != nil {
+			return err
+		}
+	}
+
+	unlockedHere := false
+	mapperDev := info.MapperDev
+	if mapperDev == "" {
+		dm, didUnlock, err := unlockLoopDevice(loopDev, stderr)
+		if err != nil {
+			return err
+		}
+		mapperDev = dm
+		unlockedHere = didUnlock
+		defer func() {
+			if unlockedHere {
+				_, _ = runCommandCapture("udisksctl", []string{"lock", "--block-device", loopDev}, false, io.Discard)
+			}
+		}()
+		if err := waitForFilesystemDevice(mapperDev, 5*time.Second); err != nil {
+			return err
+		}
+	}
+
+	fmt.Fprintf(stderr, "Setting label of %s to %q...\n", filepath.Base(canon), label)
+	if err := setFilesystemLabel(mapperDev, label, stderr); err != nil {
+		return err
+	}
+
+	if info.State == stateOpen {
+		fmt.Fprintf(stdout, "Updated label of %s to %q (reopen to mount under the new name)\n", filepath.Base(canon), label)
+	} else {
+		fmt.Fprintf(stdout, "Updated label of %s to %q\n", filepath.Base(canon), label)
+	}
+	return nil
 }
 
 func openVault(path string, stdout, stderr io.Writer) (string, error) {

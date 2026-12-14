@@ -16,6 +16,7 @@ const (
 	menuActionOpen     = "Open (unlock & mount)"
 	menuActionClose    = "Close (unmount & lock)"
 	menuActionFiles    = "Open in file manager"
+	menuActionLabel    = "Rename label (ext4)"
 	menuActionInit     = "Create new vault (init)"
 	menuActionCloseAll = "Close all open vaults"
 )
@@ -36,6 +37,7 @@ type menuUI struct {
 	openVault    func(path string, stdout, stderr io.Writer) (string, error)
 	closeVault   func(path string, stdout, stderr io.Writer) error
 	initVault    func(path, sizeRaw, label string, stdout, stderr io.Writer) error
+	relabelVault func(path, label string, stdout, stderr io.Writer) error
 	openFiles    func(mountpoint string) error
 }
 
@@ -60,6 +62,9 @@ func (ui menuUI) withDefaults() menuUI {
 	}
 	if ui.initVault == nil {
 		ui.initVault = initVault
+	}
+	if ui.relabelVault == nil {
+		ui.relabelVault = relabelVault
 	}
 	if ui.openFiles == nil {
 		ui.openFiles = openInFileManager
@@ -295,6 +300,7 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 				} else {
 					actions = append(actions, menuActionOpen)
 				}
+				actions = append(actions, menuActionLabel)
 			}
 			actions = append(actions, menuActionInit, menuActionCloseAll)
 			header := "Vault action"
@@ -319,6 +325,19 @@ func runMenuLoop(selfExe string, ui menuUI, stdout, stderr io.Writer) error {
 				}
 			case menuActionFiles:
 				if err := ui.openFiles(selected.Mountpoint); err != nil {
+					fmt.Fprintf(stderr, "error: %v\n", err)
+				}
+			case menuActionLabel:
+				suggested := sanitizeExt4Label(selected.Path)
+				newLabel, err := ui.inputText("New ext4 label (max 16 bytes)> ", suggested, suggested, stderr)
+				if errors.Is(err, errMenuCanceled) {
+					continue
+				}
+				if err != nil {
+					fmt.Fprintf(stderr, "error: %v\n", err)
+					continue
+				}
+				if err := ui.relabelVault(selected.Path, newLabel, stdout, stderr); err != nil && !errors.Is(err, errMenuCanceled) {
 					fmt.Fprintf(stderr, "error: %v\n", err)
 				}
 			case menuActionInit:

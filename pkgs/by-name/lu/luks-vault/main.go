@@ -16,6 +16,7 @@ func usage(w io.Writer) {
   vault init [PATH] [--size 512M] [--label NAME]
   vault open [PATH]
   vault close [PATH|--all]
+  vault label [PATH] [--name NAME]
   vault status
 
 Environment:
@@ -43,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return cmdOpen(args[1:], stdout, stderr)
 	case "close":
 		return cmdClose(args[1:], stdout, stderr)
+	case "label":
+		return cmdLabel(args[1:], stdout, stderr)
 	case "status":
 		return cmdStatus(stdout)
 	case "_preview":
@@ -204,6 +207,45 @@ func cmdClose(args []string, stdout, stderr io.Writer) error {
 	return closeVault(path, stdout, stderr)
 }
 
+func cmdLabel(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("vault label", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "New ext4 volume label (defaults to file stem, max 16 bytes)")
+
+	// Reorder positional arguments after flags so `vault label /path --name foo` works too.
+	var flagArgs, posArgs []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			posArgs = append(posArgs, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagArgs = append(flagArgs, arg)
+			if !strings.Contains(arg, "=") && arg != "-h" && arg != "--help" && i+1 < len(args) {
+				i++
+				flagArgs = append(flagArgs, args[i])
+			}
+			continue
+		}
+		posArgs = append(posArgs, arg)
+	}
+	if err := fs.Parse(flagArgs); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	path, err := resolveSingleVaultPath(posArgs, false, stderr)
+	if err != nil {
+		if errors.Is(err, errMenuCanceled) {
+			return nil
+		}
+		return err
+	}
+	return relabelVault(path, *name, stdout, stderr)
+}
+
 func cmdStatus(stdout io.Writer) error {
 	vaults, err := discoverVaults()
 	if err != nil {
@@ -236,6 +278,9 @@ func cmdPreview(args []string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "Path:       %s\n", v.Path)
 	fmt.Fprintf(stdout, "State:      %s\n", v.State)
 	fmt.Fprintf(stdout, "Size:       %s\n", formatBytes(v.SizeBytes))
+	if v.Label != "" {
+		fmt.Fprintf(stdout, "Label:      %s\n", v.Label)
+	}
 	if v.LoopDev != "" {
 		fmt.Fprintf(stdout, "Loop:       %s\n", v.LoopDev)
 	}

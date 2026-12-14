@@ -27,6 +27,10 @@ vault open /path/to/custom.luks
 vault close
 vault close --all
 
+# Rename the inner ext4 volume label (defaults to the current file stem)
+vault label /path/to/renamed.luks
+vault label /path/to/renamed.luks --name custom-label
+
 # Print current container states
 vault status
 ```
