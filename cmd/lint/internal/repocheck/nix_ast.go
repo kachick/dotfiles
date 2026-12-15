@@ -21,9 +21,30 @@ type nixNode struct {
 	Start int              `json:"start"`
 	End   int              `json:"end"`
 	Path  []jsontext.Value `json:"path"`
-	Value *nixNode         `json:"value"`
-	Binds []*nixNode       `json:"binds"`
-	Parts []jsontext.Value `json:"parts"`
+	// Value holds a child node on "bind" nodes, or a literal scalar on "int"/"float" nodes.
+	Value   jsontext.Value   `json:"value"`
+	Binds   []*nixNode       `json:"binds"`
+	Parts   []jsontext.Value `json:"parts"`
+	Body    *nixNode         `json:"body"`
+	Func    *nixNode         `json:"func"`
+	Args    []*nixNode       `json:"args"`
+	Subject *nixNode         `json:"subject"`
+	Name    string           `json:"name"`
+	Then    *nixNode         `json:"then"`
+	Else    *nixNode         `json:"else"`
+	Items   []*nixNode       `json:"items"`
+	Expr    *nixNode         `json:"expr"`
+}
+
+func (n *nixNode) bindValue() *nixNode {
+	if n == nil || n.Value.Kind() != '{' {
+		return nil
+	}
+	var child nixNode
+	if err := json.Unmarshal(n.Value, &child); err != nil {
+		return nil
+	}
+	return &child
 }
 
 type flakeInputURL struct {
@@ -69,7 +90,7 @@ func extractFlakeInputURLs(root *nixNode, src []byte) []flakeInputURL {
 		if !ok || len(segs) == 0 || segs[0] != "inputs" {
 			continue
 		}
-		collectInputURLs(segs[1:], bind.Value, src, &urls)
+		collectInputURLs(segs[1:], bind.bindValue(), src, &urls)
 	}
 	return urls
 }
@@ -110,7 +131,7 @@ func collectInputURLs(relPath []string, val *nixNode, src []byte, out *[]flakeIn
 		nextPath := make([]string, 0, len(relPath)+len(segs))
 		nextPath = append(nextPath, relPath...)
 		nextPath = append(nextPath, segs...)
-		collectInputURLs(nextPath, bind.Value, src, out)
+		collectInputURLs(nextPath, bind.bindValue(), src, out)
 	}
 }
 

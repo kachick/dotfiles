@@ -75,9 +75,10 @@ func main() {
 	}
 
 	var (
-		wg          sync.WaitGroup
-		lintersErr  error
-		ietsLintErr error
+		wg           sync.WaitGroup
+		lintersErr   error
+		ietsLintErr  error
+		mkDefaultErr error
 	)
 
 	wg.Go(func() {
@@ -92,10 +93,13 @@ func main() {
 			}
 			log.Printf("iets eval-jobs (%d jobs)\n", count)
 		})
+		wg.Go(func() {
+			mkDefaultErr = repocheck.CheckMkDefaultUsage(".")
+		})
 	}
 	wg.Wait()
 
-	if err := errors.Join(lintersErr, ietsLintErr); err != nil {
+	if err := errors.Join(lintersErr, ietsLintErr, mkDefaultErr); err != nil {
 		log.Fatalln(err)
 	}
 }

@@ -30,11 +30,11 @@ in
   # LUKS passphrase prompts on the console.
   boot = {
     plymouth = {
-      enable = lib.mkDefault true;
-      theme = lib.mkDefault "bgrt-large";
+      enable = true;
+      theme = "bgrt-large";
       themePackages = [ bgrtLargeTheme ];
     };
-    consoleLogLevel = lib.mkDefault 3;
+    consoleLogLevel = 3;
     kernelParams = [
       "quiet"
       "udev.log_level=3"
@@ -60,7 +60,7 @@ in
       # Avoid "auto": switching UEFI console modes triggers multi-second monitor
       # re-syncs that eat into the 5s boot timeout and delay Plymouth, while
       # still picking small text on 4K displays.
-      consoleMode = lib.mkDefault "keep";
+      consoleMode = "keep";
       editor = false;
       memtest86.enable = true;
     };

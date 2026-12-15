@@ -1,7 +1,6 @@
 {
   pkgs,
   config,
-  lib,
   ...
 }:
 
@@ -14,7 +13,7 @@
   programs.vim = {
     # Enabling this may cause collisions. Do not add in packages list
     enable = true;
-    packageConfigurable = lib.mkDefault pkgs.vim;
+    packageConfigurable = pkgs.vim;
 
     settings = {
       background = "dark";

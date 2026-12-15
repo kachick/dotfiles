@@ -23,6 +23,7 @@ func RunAll(root string) error {
 		CheckZizmorIgnores(root),
 		CheckBashHeaders(root),
 		CheckFlakeRenovateTracking(root),
+		CheckMkDefaultAllows(root),
 	)
 }
 

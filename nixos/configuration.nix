@@ -19,7 +19,7 @@
   ];
 
   # Bootloader.
-  boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
+  boot.loader.efi.canTouchEfiVariables = true;
 
   # Clear /tmp on boot to break the loop where weekly nix-gc updates atime on
   # /tmp/*/result gcroots before systemd-tmpfiles' 10-day cleanup runs.
@@ -57,7 +57,7 @@
 
   # Skip eager /etc/bashrc bash-completion loading (~13ms in bash, ~28ms in login brush).
   # Interactive user shells load bash-completion lazily on first Tab via Home Manager.
-  programs.bash.completion.enable = lib.mkDefault false;
+  programs.bash.completion.enable = false;
 
   # Disable graphical and desktop assets by default on common base.
   # Desktop configurations re-enable fontconfig in ./desktop/font.nix
@@ -134,7 +134,7 @@
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/ssh/sshd.nix
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
-    enable = lib.mkDefault true;
+    enable = true;
     # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
     hostKeys = [
       {
