@@ -54,7 +54,8 @@ func main() {
 	}
 
 	heavyOrTrivial := runner.Commands{
-		{Path: "rumdl", Args: []string{"check", "."}},
+		// Disable rumdl cache so parallel Nix flake evaluation does not race with .rumdl_cache writes.
+		{Path: "rumdl", Args: []string{"check", "--no-cache", "."}},
 		{Path: "zizmor", Args: []string{"--pedantic", "--no-config", "."}},
 		{Path: "ghadiag", Args: []string{}},
 		{Path: "kanata", Args: []string{"--check", "--cfg", "config/keyboards/kanata.kbd"}},
