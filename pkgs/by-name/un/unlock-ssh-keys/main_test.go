@@ -84,7 +84,9 @@ func TestFlagValidationAndErrors(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 		}
-		if !strings.Contains(stderr.String(), "--signing-only") || !strings.Contains(stderr.String(), "--login-only") {
+		if !strings.Contains(stderr.String(), "--signing-only") ||
+			!strings.Contains(stderr.String(), "--login-only") ||
+			!strings.Contains(stderr.String(), "--signing-key") {
 			t.Errorf("help output missing expected flags: %s", stderr.String())
 		}
 	})
@@ -155,64 +157,135 @@ func TestAskpassSocketServesOnceAndRejectsWrongPrompt(t *testing.T) {
 	}
 }
 
-func TestUnlockSigningDisablesAskpass(t *testing.T) {
+func TestRunCachesSharedPassageEntryAcrossKeys(t *testing.T) {
 	tmpDir := t.TempDir()
-	fakeLib := filepath.Join(tmpDir, "libykcs11.so")
-	if err := os.WriteFile(fakeLib, []byte("stub"), 0o600); err != nil {
-		t.Fatalf("write fake lib: %v", err)
+	loginKey := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	signingKey := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
+	for _, p := range []string{loginKey, signingKey} {
+		if err := os.WriteFile(p, []byte("stub"), 0o600); err != nil {
+			t.Fatalf("write fake key %s: %v", p, err)
+		}
 	}
 
-	logFile := filepath.Join(tmpDir, "ssh-add.log")
-	fakeSSHAdd := filepath.Join(tmpDir, "ssh-add")
-	script := fmt.Sprintf(`#!/bin/sh
-printf 'args=%%s|require=%%s|askpass=%%s\n' "$*" "${SSH_ASKPASS_REQUIRE:-<unset>}" "${SSH_ASKPASS:-<unset>}" >> %q
-if [ "${1:-}" = "-e" ]; then
-  exit 1
-fi
-exit 0
-`, logFile)
-	if err := os.WriteFile(fakeSSHAdd, []byte(script), 0o700); err != nil {
-		t.Fatalf("write fake ssh-add: %v", err)
-	}
+	logFile := filepath.Join(tmpDir, "calls.log")
+	deps := fakeKeyUnlockDeps(t, tmpDir, logFile)
 
-	env := map[string]string{
-		"PATH":                os.Getenv("PATH"),
-		"SSH_AUTH_SOCK":       filepath.Join(tmpDir, "agent.sock"),
-		"SSH_ASKPASS":         "/bad/askpass",
-		"SSH_ASKPASS_REQUIRE": "force",
-	}
 	var stderr bytes.Buffer
-	deps := runtimeDeps{
-		stdin:     strings.NewReader(""),
-		stdout:    io.Discard,
-		stderr:    &stderr,
-		environ:   func() []string { return mapToEnv(env) },
-		getenv:    func(k string) string { return env[k] },
-		homeDir:   func() (string, error) { return tmpDir, nil },
-		sshAddBin: fakeSSHAdd,
-	}
-
-	code := run([]string{"--signing-only", "--pkcs11-lib", fakeLib}, deps)
+	deps.stderr = &stderr
+	code := run([]string{"--key", loginKey, "--signing-key", signingKey}, deps)
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
 	}
 
-	rawLog, err := os.ReadFile(logFile)
+	got := readNonEmptyLines(t, logFile)
+	want := []string{
+		"passage:ssh/passphrase",
+		"ssh-add:" + loginKey,
+		"ssh-add:" + signingKey,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+}
+
+func TestRunSupportsSeparateSigningPassageEntry(t *testing.T) {
+	tmpDir := t.TempDir()
+	loginKey := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	signingKey := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
+	for _, p := range []string{loginKey, signingKey} {
+		if err := os.WriteFile(p, []byte("stub"), 0o600); err != nil {
+			t.Fatalf("write fake key %s: %v", p, err)
+		}
+	}
+
+	logFile := filepath.Join(tmpDir, "calls.log")
+	deps := fakeKeyUnlockDeps(t, tmpDir, logFile)
+
+	var stderr bytes.Buffer
+	deps.stderr = &stderr
+	code := run([]string{
+		"--key", loginKey,
+		"--signing-key", signingKey,
+		"--passage-entry", "ssh/login",
+		"--signing-passage-entry", "ssh/signing",
+	}, deps)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0 (stderr: %s)", code, stderr.String())
+	}
+
+	got := readNonEmptyLines(t, logFile)
+	want := []string{
+		"passage:ssh/login",
+		"ssh-add:" + loginKey,
+		"passage:ssh/signing",
+		"ssh-add:" + signingKey,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+}
+
+func fakeKeyUnlockDeps(t *testing.T, tmpDir, logFile string) runtimeDeps {
+	t.Helper()
+
+	fakeSSHKeygen := filepath.Join(tmpDir, "ssh-keygen")
+	keygenScript := `#!/bin/sh
+printf '256 SHA256:fp-%s test@host (KEY)\n' "$(basename "$2")"
+`
+	if err := os.WriteFile(fakeSSHKeygen, []byte(keygenScript), 0o700); err != nil {
+		t.Fatalf("write fake ssh-keygen: %v", err)
+	}
+
+	fakePassage := filepath.Join(tmpDir, "passage")
+	passageScript := fmt.Sprintf(`#!/bin/sh
+printf 'passage:%%s\n' "$2" >> %q
+printf 'test-passphrase\n'
+`, logFile)
+	if err := os.WriteFile(fakePassage, []byte(passageScript), 0o700); err != nil {
+		t.Fatalf("write fake passage: %v", err)
+	}
+
+	fakeSSHAdd := filepath.Join(tmpDir, "ssh-add")
+	sshAddScript := fmt.Sprintf(`#!/bin/sh
+if [ "${1:-}" = "-l" ]; then
+  exit 1
+fi
+printf 'ssh-add:%%s\n' "$1" >> %q
+exit 0
+`, logFile)
+	if err := os.WriteFile(fakeSSHAdd, []byte(sshAddScript), 0o700); err != nil {
+		t.Fatalf("write fake ssh-add: %v", err)
+	}
+
+	env := map[string]string{
+		"PATH":          os.Getenv("PATH"),
+		"SSH_AUTH_SOCK": filepath.Join(tmpDir, "agent.sock"),
+	}
+	return runtimeDeps{
+		stdin:        strings.NewReader(""),
+		stdout:       io.Discard,
+		stderr:       io.Discard,
+		environ:      func() []string { return mapToEnv(env) },
+		getenv:       func(k string) string { return env[k] },
+		homeDir:      func() (string, error) { return tmpDir, nil },
+		executable:   func() (string, error) { return "/bin/true", nil },
+		sshAddBin:    fakeSSHAdd,
+		sshKeygenBin: fakeSSHKeygen,
+		passageBin:   fakePassage,
+	}
+}
+
+func readNonEmptyLines(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read log: %v", err)
+		t.Fatalf("read %s: %v", path, err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(rawLog)), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 ssh-add calls, got %d:\n%s", len(lines), string(rawLog))
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return nil
 	}
-	wantRemove := fmt.Sprintf("args=-e %s|require=never|askpass=<unset>", fakeLib)
-	wantAdd := fmt.Sprintf("args=-s %s|require=never|askpass=<unset>", fakeLib)
-	if lines[0] != wantRemove {
-		t.Errorf("first call = %q, want %q", lines[0], wantRemove)
-	}
-	if lines[1] != wantAdd {
-		t.Errorf("second call = %q, want %q", lines[1], wantAdd)
-	}
+	return strings.Split(trimmed, "\n")
 }
 
 func mapToEnv(m map[string]string) []string {

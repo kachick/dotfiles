@@ -23,15 +23,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestUnlockLoginWithRealSSHAgent(t *testing.T) {
+func TestUnlockKeysWithRealSSHAgent(t *testing.T) {
 	tmpDir := t.TempDir()
 	agentSock := startTestSSHAgent(t)
 
 	passphrase := "battery-staple-test-passphrase"
-	keyPath := filepath.Join(tmpDir, "id_mldsa44_ed25519")
-	keygenCmd := exec.Command("ssh-keygen", "-t", "mldsa44-ed25519", "-N", passphrase, "-f", keyPath, "-q")
-	if out, err := keygenCmd.CombinedOutput(); err != nil {
-		t.Fatalf("ssh-keygen failed: %v (%s)", err, string(out))
+	loginKeyPath := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	signingKeyPath := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
+
+	for _, args := range [][]string{
+		{"-t", "mldsa44-ed25519", "-N", passphrase, "-f", loginKeyPath, "-q"},
+		{"-t", "ecdsa", "-b", "384", "-N", passphrase, "-f", signingKeyPath, "-q"},
+	} {
+		keygenCmd := exec.Command("ssh-keygen", args...)
+		if out, err := keygenCmd.CombinedOutput(); err != nil {
+			t.Fatalf("ssh-keygen %v failed: %v (%s)", args, err, string(out))
+		}
 	}
 
 	countFile := filepath.Join(tmpDir, "passage.count")
@@ -73,23 +80,25 @@ cat %q
 		}
 	}
 
-	// First run loads the key into ssh-agent via passage + one-shot askpass socket.
+	// First run loads both keys into ssh-agent with a single passage call.
 	var stderr1 bytes.Buffer
-	if code := run([]string{"--login-only", "--key", keyPath}, newDeps(&stderr1)); code != 0 {
+	if code := run([]string{"--key", loginKeyPath, "--signing-key", signingKeyPath}, newDeps(&stderr1)); code != 0 {
 		t.Fatalf("first unlock failed with code %d (stderr: %s)", code, stderr1.String())
 	}
 	if count := countLines(t, countFile); count != 1 {
 		t.Fatalf("passage invocations after first run = %d, want 1", count)
 	}
 
-	loaded, err := isKeyLoaded(keyPath, newDeps(&bytes.Buffer{}))
-	if err != nil || !loaded {
-		t.Fatalf("expected key to be loaded in ssh-agent (loaded=%v, err=%v)", loaded, err)
+	for _, keyPath := range []string{loginKeyPath, signingKeyPath} {
+		loaded, err := isKeyLoaded(keyPath, newDeps(&bytes.Buffer{}))
+		if err != nil || !loaded {
+			t.Fatalf("expected key %s to be loaded in ssh-agent (loaded=%v, err=%v)", keyPath, loaded, err)
+		}
 	}
 
-	// Second run detects the loaded key and skips passage.
+	// Second run detects both loaded keys and skips passage.
 	var stderr2 bytes.Buffer
-	if code := run([]string{"--login-only", "--key", keyPath}, newDeps(&stderr2)); code != 0 {
+	if code := run([]string{"--key", loginKeyPath, "--signing-key", signingKeyPath}, newDeps(&stderr2)); code != 0 {
 		t.Fatalf("second unlock failed with code %d (stderr: %s)", code, stderr2.String())
 	}
 	if count := countLines(t, countFile); count != 1 {
@@ -110,12 +119,12 @@ cat %q
 	}
 
 	var stderr3 bytes.Buffer
-	if code := run([]string{"--login-only", "--key", keyPath}, newDeps(&stderr3)); code == 0 {
+	if code := run([]string{"--signing-only", "--signing-key", signingKeyPath}, newDeps(&stderr3)); code == 0 {
 		t.Fatalf("expected failure with wrong passphrase, got exit 0")
 	}
-	loaded, err = isKeyLoaded(keyPath, newDeps(&bytes.Buffer{}))
+	loaded, err := isKeyLoaded(signingKeyPath, newDeps(&bytes.Buffer{}))
 	if err != nil || loaded {
-		t.Fatalf("expected key to remain unloaded after wrong passphrase (loaded=%v, err=%v)", loaded, err)
+		t.Fatalf("expected signing key to remain unloaded after wrong passphrase (loaded=%v, err=%v)", loaded, err)
 	}
 }
 

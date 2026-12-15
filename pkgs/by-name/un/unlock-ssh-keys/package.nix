@@ -56,7 +56,7 @@ buildGo127Module {
   '';
 
   meta = {
-    description = "Load YubiKey PIV Git signing keys and passage-backed SSH login keys into ssh-agent";
+    description = "Load passage-backed SSH login and Git signing keys into ssh-agent";
     license = lib.licenses.mit;
     mainProgram = "unlock-ssh-keys";
   };

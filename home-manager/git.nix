@@ -63,12 +63,11 @@ in
     settings = {
       gpg = {
         # GitHub Persistent Commit Signature Verification keeps past commits Verified after key rotation.
+        # https://blog.github.com/changelog/2024-11-12-persistent-commit-signature-verification-now-in-public-preview/
+        # https://github.com/kachick/times_kachick/issues/252
         format = "ssh";
 
         ssh = {
-          # Wrap ssh-keygen to prompt on /dev/tty during YubiKey PIV touch waits
-          # and retry across the fixed 15s hardware touch timeout.
-          program = lib.getExe pkgs.local.git-ssh-sign;
           allowedSignersFile = "${config.xdg.configHome}/git/allowed_signers";
         };
       };

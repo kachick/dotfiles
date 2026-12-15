@@ -15,20 +15,27 @@ import (
 )
 
 const (
-	defaultPassageEntry = "ssh/passphrase"
-	defaultKeyRelPath   = ".ssh/id_mldsa44_ed25519"
-	defaultPKCS11Rel    = "pkcs11/libykcs11.so"
+	defaultPassageEntry      = "ssh/passphrase"
+	defaultLoginKeyRelPath   = ".ssh/id_mldsa44_ed25519"
+	defaultSigningKeyRelPath = ".ssh/id_ecdsa_p384_signing"
 
 	envAskpassSock = "UNLOCK_SSH_KEYS_ASKPASS_SOCK"
 	envAskpassKey  = "UNLOCK_SSH_KEYS_ASKPASS_KEY"
 )
 
 type options struct {
-	signingOnly  bool
-	loginOnly    bool
+	signingOnly         bool
+	loginOnly           bool
+	passageEntry        string
+	signingPassageEntry string
+	keyPath             string
+	signingKeyPath      string
+}
+
+type keyTarget struct {
+	label        string
+	path         string
 	passageEntry string
-	keyPath      string
-	pkcs11Lib    string
 }
 
 type runtimeDeps struct {
@@ -74,28 +81,30 @@ func run(args []string, deps runtimeDeps) int {
 		return 1
 	}
 
-	defaultKey := filepath.Join(homeDir, defaultKeyRelPath)
-	defaultPKCS11 := filepath.Join(xdgDataHome(homeDir, deps.getenv), defaultPKCS11Rel)
+	defaultLoginKey := filepath.Join(homeDir, defaultLoginKeyRelPath)
+	defaultSigningKey := filepath.Join(homeDir, defaultSigningKeyRelPath)
 
 	var opts options
 	fs := flag.NewFlagSet("unlock-ssh-keys", flag.ContinueOnError)
 	fs.SetOutput(deps.stderr)
-	fs.BoolVar(&opts.signingOnly, "signing-only", false, "only reload YubiKey PIV signing keys")
-	fs.BoolVar(&opts.loginOnly, "login-only", false, "only load the SSH login key via passage")
+	fs.BoolVar(&opts.signingOnly, "signing-only", false, "only load the SSH Git signing key")
+	fs.BoolVar(&opts.loginOnly, "login-only", false, "only load the SSH login key")
 	fs.StringVar(&opts.passageEntry, "passage-entry", defaultPassageEntry, "passage entry holding the SSH login key passphrase")
-	fs.StringVar(&opts.keyPath, "key", defaultKey, "path to the SSH login private key")
-	fs.StringVar(&opts.pkcs11Lib, "pkcs11-lib", defaultPKCS11, "path to the PKCS#11 library for YubiKey PIV")
+	fs.StringVar(&opts.signingPassageEntry, "signing-passage-entry", "", "passage entry holding the SSH Git signing key passphrase (defaults to --passage-entry)")
+	fs.StringVar(&opts.keyPath, "key", defaultLoginKey, "path to the SSH login private key")
+	fs.StringVar(&opts.signingKeyPath, "signing-key", defaultSigningKey, "path to the SSH Git signing private key")
 	fs.Usage = func() {
 		fmt.Fprintf(deps.stderr, "Usage: unlock-ssh-keys [options]\n\n")
-		fmt.Fprintf(deps.stderr, "Load YubiKey PIV Git signing keys and the SSH login key into ssh-agent.\n")
-		fmt.Fprintf(deps.stderr, "Skips passage when the SSH login key is already loaded in ssh-agent.\n\n")
+		fmt.Fprintf(deps.stderr, "Load the SSH login key and Git signing key into ssh-agent via passage.\n")
+		fmt.Fprintf(deps.stderr, "Skips passage for keys already loaded in ssh-agent.\n\n")
 		fmt.Fprintf(deps.stderr, "Options:\n")
-		fmt.Fprintf(deps.stderr, "  --signing-only           only reload YubiKey PIV signing keys\n")
-		fmt.Fprintf(deps.stderr, "  --login-only             only load the SSH login key via passage\n")
-		fmt.Fprintf(deps.stderr, "  --passage-entry string   passage entry for the SSH login key (default %q)\n", defaultPassageEntry)
-		fmt.Fprintf(deps.stderr, "  --key string             path to the SSH login private key (default %q)\n", defaultKey)
-		fmt.Fprintf(deps.stderr, "  --pkcs11-lib string      path to the YubiKey PKCS#11 library (default %q)\n", defaultPKCS11)
-		fmt.Fprintf(deps.stderr, "  --help                   show this help message\n")
+		fmt.Fprintf(deps.stderr, "  --signing-only                   only load the SSH Git signing key\n")
+		fmt.Fprintf(deps.stderr, "  --login-only                     only load the SSH login key\n")
+		fmt.Fprintf(deps.stderr, "  --passage-entry string           passage entry for the SSH login key (default %q)\n", defaultPassageEntry)
+		fmt.Fprintf(deps.stderr, "  --signing-passage-entry string   passage entry for the SSH Git signing key (defaults to --passage-entry)\n")
+		fmt.Fprintf(deps.stderr, "  --key string                     path to the SSH login private key (default %q)\n", defaultLoginKey)
+		fmt.Fprintf(deps.stderr, "  --signing-key string             path to the SSH Git signing private key (default %q)\n", defaultSigningKey)
+		fmt.Fprintf(deps.stderr, "  --help                           show this help message\n")
 	}
 
 	if err := fs.Parse(args); err != nil {
@@ -116,35 +125,39 @@ func run(args []string, deps runtimeDeps) int {
 	}
 
 	opts.keyPath = expandTilde(opts.keyPath, homeDir)
-	opts.pkcs11Lib = expandTilde(opts.pkcs11Lib, homeDir)
+	opts.signingKeyPath = expandTilde(opts.signingKeyPath, homeDir)
+	signingPassageEntry := opts.signingPassageEntry
+	if signingPassageEntry == "" {
+		signingPassageEntry = opts.passageEntry
+	}
 
 	if deps.getenv("SSH_AUTH_SOCK") == "" {
 		fmt.Fprintf(deps.stderr, "Error: SSH_AUTH_SOCK is not set; start ssh-agent first\n")
 		return 1
 	}
 
+	var targets []keyTarget
+	if !opts.signingOnly {
+		targets = append(targets, keyTarget{
+			label:        "SSH login key",
+			path:         opts.keyPath,
+			passageEntry: opts.passageEntry,
+		})
+	}
 	if !opts.loginOnly {
-		if err := unlockSigning(opts.pkcs11Lib, deps); err != nil {
-			fmt.Fprintf(deps.stderr, "Error: %v\n", err)
-			return 1
-		}
+		targets = append(targets, keyTarget{
+			label:        "SSH Git signing key",
+			path:         opts.signingKeyPath,
+			passageEntry: signingPassageEntry,
+		})
 	}
 
-	if !opts.signingOnly {
-		if err := unlockLogin(opts.keyPath, opts.passageEntry, deps); err != nil {
-			fmt.Fprintf(deps.stderr, "Error: %v\n", err)
-			return 1
-		}
+	if err := unlockKeys(targets, deps); err != nil {
+		fmt.Fprintf(deps.stderr, "Error: %v\n", err)
+		return 1
 	}
 
 	return 0
-}
-
-func xdgDataHome(homeDir string, getenv func(string) string) string {
-	if v := getenv("XDG_DATA_HOME"); v != "" {
-		return v
-	}
-	return filepath.Join(homeDir, ".local", "share")
 }
 
 func expandTilde(path, homeDir string) string {
@@ -157,62 +170,60 @@ func expandTilde(path, homeDir string) string {
 	return path
 }
 
-func unlockSigning(pkcs11Lib string, deps runtimeDeps) error {
-	if _, err := os.Stat(pkcs11Lib); err != nil {
-		return fmt.Errorf("PKCS#11 library not found at %s: %w", pkcs11Lib, err)
+func unlockKeys(targets []keyTarget, deps runtimeDeps) error {
+	// Cache passphrases per passage entry for this run so sharing one entry
+	// across login and signing keys only requires a single FIDO2 touch.
+	passphrases := make(map[string][]byte)
+	defer func() {
+		for k, v := range passphrases {
+			clear(v)
+			delete(passphrases, k)
+		}
+	}()
+
+	var exePath string
+	for _, target := range targets {
+		if _, err := os.Stat(target.path); err != nil {
+			return fmt.Errorf("%s not found at %s: %w", target.label, target.path, err)
+		}
+
+		loaded, err := isKeyLoaded(target.path, deps)
+		if err != nil {
+			return err
+		}
+		if loaded {
+			fmt.Fprintf(deps.stderr, "%s is already loaded in ssh-agent; skipping passage.\n", target.label)
+			continue
+		}
+
+		passphrase, cached := passphrases[target.passageEntry]
+		if !cached {
+			fmt.Fprintf(deps.stderr, "Unlocking %s via passage (%s)...\n", target.label, target.passageEntry)
+			passphrase, err = readPassphraseFromPassage(target.passageEntry, deps)
+			if err != nil {
+				return err
+			}
+			passphrases[target.passageEntry] = passphrase
+		} else {
+			fmt.Fprintf(deps.stderr, "Unlocking %s...\n", target.label)
+		}
+
+		if exePath == "" {
+			exePath, err = deps.executable()
+			if err != nil {
+				return fmt.Errorf("resolve executable path: %w", err)
+			}
+		}
+
+		if err := addKeyWithPassphrase(target, passphrase, exePath, deps); err != nil {
+			return err
+		}
 	}
 
-	baseEnv := sanitizeAskpassEnv(deps.environ(), map[string]string{
-		"SSH_ASKPASS_REQUIRE": "never",
-	})
-
-	// Ignore removal errors because the PKCS#11 module is not loaded yet after a fresh boot.
-	removeCmd := exec.Command(deps.sshAddBin, "-e", pkcs11Lib)
-	removeCmd.Env = baseEnv
-	_ = removeCmd.Run()
-
-	fmt.Fprintf(deps.stderr, "Reloading YubiKey PIV signing key...\n")
-	fmt.Fprintf(deps.stderr, "Enter the YubiKey PIV PIN (6-8 chars) at the prompt below.\n")
-
-	// Force SSH_ASKPASS_REQUIRE=never so no askpass helper can feed a wrong
-	// passphrase into PIV (3 wrong tries lock the PIV PIN).
-	addCmd := exec.Command(deps.sshAddBin, "-s", pkcs11Lib)
-	addCmd.Env = baseEnv
-	addCmd.Stdin = deps.stdin
-	addCmd.Stdout = deps.stdout
-	addCmd.Stderr = deps.stderr
-	if err := addCmd.Run(); err != nil {
-		return fmt.Errorf("load YubiKey PIV signing key: %w", err)
-	}
 	return nil
 }
 
-func unlockLogin(keyPath, passageEntry string, deps runtimeDeps) error {
-	if _, err := os.Stat(keyPath); err != nil {
-		return fmt.Errorf("SSH login key not found at %s: %w", keyPath, err)
-	}
-
-	loaded, err := isKeyLoaded(keyPath, deps)
-	if err != nil {
-		return err
-	}
-	if loaded {
-		fmt.Fprintf(deps.stderr, "SSH login key is already loaded in ssh-agent; skipping passage.\n")
-		return nil
-	}
-
-	fmt.Fprintf(deps.stderr, "Unlocking SSH login key via passage (%s)...\n", passageEntry)
-	passphrase, err := readPassphraseFromPassage(passageEntry, deps)
-	if err != nil {
-		return err
-	}
-	defer clear(passphrase)
-
-	exePath, err := deps.executable()
-	if err != nil {
-		return fmt.Errorf("resolve executable path: %w", err)
-	}
-
+func addKeyWithPassphrase(target keyTarget, passphrase []byte, exePath string, deps runtimeDeps) error {
 	// Serve the passphrase once over an owner-only Unix socket instead of
 	// passing secrets through environment variables or temporary files.
 	sockPath, cleanup, err := servePassphraseOnce(passphrase, deps.getenv("XDG_RUNTIME_DIR"))
@@ -221,17 +232,17 @@ func unlockLogin(keyPath, passageEntry string, deps runtimeDeps) error {
 	}
 	defer cleanup()
 
-	addCmd := exec.Command(deps.sshAddBin, keyPath)
+	addCmd := exec.Command(deps.sshAddBin, target.path)
 	addCmd.Env = sanitizeAskpassEnv(deps.environ(), map[string]string{
 		"SSH_ASKPASS":         exePath,
 		"SSH_ASKPASS_REQUIRE": "force",
 		envAskpassSock:        sockPath,
-		envAskpassKey:         keyPath,
+		envAskpassKey:         target.path,
 	})
 	addCmd.Stdout = deps.stdout
 	addCmd.Stderr = deps.stderr
 	if err := addCmd.Run(); err != nil {
-		return fmt.Errorf("load SSH login key: %w", err)
+		return fmt.Errorf("load %s: %w", target.label, err)
 	}
 	return nil
 }
@@ -245,11 +256,11 @@ func isKeyLoaded(keyPath string, deps runtimeDeps) (bool, error) {
 	keygenCmd.Env = baseEnv
 	keygenOut, err := keygenCmd.CombinedOutput()
 	if err != nil {
-		return false, fmt.Errorf("inspect SSH login key fingerprint: %w (%s)", err, strings.TrimSpace(string(keygenOut)))
+		return false, fmt.Errorf("inspect SSH key fingerprint (%s): %w (%s)", keyPath, err, strings.TrimSpace(string(keygenOut)))
 	}
 	fingerprint, ok := parseFingerprint(string(keygenOut))
 	if !ok {
-		return false, fmt.Errorf("parse SSH login key fingerprint from ssh-keygen output")
+		return false, fmt.Errorf("parse SSH key fingerprint from ssh-keygen output (%s)", keyPath)
 	}
 
 	listCmd := exec.Command(deps.sshAddBin, "-l")
@@ -408,7 +419,7 @@ func runAskpass(args []string, sockPath, expectedKey string, stdout, stderr io.W
 
 // matchesPassphrasePrompt allows only local key passphrase prompts across
 // ssh, ssh-add, and ssh-keygen so SSH_ASKPASS_REQUIRE=force never answers
-// remote password, host-key, or PIV PIN prompts.
+// remote password or host-key prompts.
 func matchesPassphrasePrompt(prompt, keyPath string) bool {
 	trimmed := strings.TrimSuffix(prompt, " ")
 	switch trimmed {

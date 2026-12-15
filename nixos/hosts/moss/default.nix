@@ -110,8 +110,6 @@
   home-manager.sharedModules = [
     {
       dotfiles.llama-cpp.plamoDevice = "none";
-      programs.git.settings.user.signingkey =
-        "key::${(import ../../../config/ssh/signing-keys.nix).nano}";
     }
   ];
 }

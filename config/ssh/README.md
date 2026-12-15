@@ -31,17 +31,17 @@ ssh -o StrictHostKeyChecking=ask <host>
 
 `Host *` pins `IdentityFile ~/.ssh/id_mldsa44_ed25519` with `IdentitiesOnly yes`, so Git signing keys loaded into `ssh-agent` are never sent to remote SSH hosts.
 
-| Role                     | Key / Storage                                             | Unlock & Cache                                                                                            |
-| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| SSH login                | Local `ssh-mldsa44-ed25519` (`~/.ssh/id_mldsa44_ed25519`) | `unlock-ssh-keys` via `passage` (`ssh/passphrase`) or first `ssh` prompt; `ssh-agent` caches up to 7 days |
-| Git commit signing       | Hardware token PIV (`ecdsa-sha2-nistp384` via PKCS#11)    | `unlock-ssh-keys` (prompts for PIV PIN; reload after boot, sleep, or replug)                              |
-| Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                      | Touch hardware token on `passage` access (does not use `ssh-agent`)                                       |
+| Role                     | Key / Storage                                                | Unlock & Cache                                                                                                      |
+| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| SSH login                | Local `ssh-mldsa44-ed25519` (`~/.ssh/id_mldsa44_ed25519`)    | `unlock-ssh-keys` via `passage` (`ssh/passphrase`) or first `ssh` prompt; `ssh-agent` caches up to 7 days           |
+| Git commit signing       | Local `ecdsa-sha2-nistp384` (`~/.ssh/id_ecdsa_p384_signing`) | `unlock-ssh-keys` via `passage` (shares `ssh/passphrase` by default for one FIDO2 touch); `ssh-agent` caches 7 days |
+| Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                         | Touch hardware token on `passage` access (does not use `ssh-agent`)                                                 |
 
 ```bash
-# Reload PIV signing key and load the SSH login key via passage (skips passage if already loaded)
+# Load both SSH login and Git signing keys via passage (skips keys already loaded)
 unlock-ssh-keys
 
-# Reload only the hardware token PIV signing key
+# Load only the SSH Git signing key (pass --signing-passage-entry if stored separately)
 unlock-ssh-keys --signing-only
 
 # Load only the SSH login key (override the default ssh/passphrase entry if needed)
@@ -59,4 +59,36 @@ ssh-keygen -t mldsa44-ed25519
 # Check local and agent keys when debugging Permission denied
 ssh-keygen -lf ~/.ssh/id_mldsa44_ed25519.pub
 ssh-add -l
+```
+
+## Git Signing Key (`ecdsa-sha2-nistp384`)
+
+Git commit signing uses a separate per-host `ecdsa-sha2-nistp384` software key until GitHub accepts `ssh-mldsa44-ed25519` commit signatures. Because `Host *` pins `IdentityFile ~/.ssh/id_mldsa44_ed25519` with `IdentitiesOnly yes`, this signing key is never offered for SSH login.
+
+GitHub Persistent Commit Signature Verification keeps past commits Verified even after rotating or deleting old signing keys:
+
+- <https://blog.github.com/changelog/2024-11-12-persistent-commit-signature-verification-now-in-public-preview/>
+- <https://github.com/kachick/times_kachick/issues/252>
+
+Keep retired public keys in [signing-keys.nix](./signing-keys.nix) so local `git verify-commit` and `git log --show-signature` also verify older commits.
+
+```bash
+# Generate a per-machine P-384 signing key (use the ssh/passphrase passphrase for single-touch unlock)
+ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_p384_signing
+
+# Register the public key as a GitHub Signing Key and append it to config/ssh/signing-keys.nix
+cat ~/.ssh/id_ecdsa_p384_signing.pub
+```
+
+For optional one-off Git signing directly from a YubiKey PIV slot:
+
+```bash
+# Load the PIV key (disable askpass so PIV PIN prompts stay interactive)
+SSH_ASKPASS_REQUIRE=never ssh-add -s ~/.local/share/pkcs11/libykcs11.so
+
+# Sign a commit with a specific PIV public key from config/ssh/signing-keys.nix
+git -c user.signingkey="key::ecdsa-sha2-nistp384 ..." commit
+
+# Unload the PIV module when done
+ssh-add -e ~/.local/share/pkcs11/libykcs11.so
 ```

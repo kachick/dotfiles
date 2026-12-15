@@ -205,9 +205,6 @@ jobs:
           - name: ghadiag
             run: go run ./cmd/ci-build package ghadiag
 
-          - name: git-ssh-sign
-            run: go run ./cmd/ci-build package git-ssh-sign
-
           - name: git-x
             run: go run ./cmd/ci-build package git-x
 
