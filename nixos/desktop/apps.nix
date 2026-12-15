@@ -16,6 +16,17 @@
     podman-desktop
 
     # As signal, it heavyly relies on their service, the delay of waiting stable version does not make sense
-    signal-desktop
+    # Force gnome-libsecret so non-GNOME desktops (such as COSMIC) still use
+    # org.freedesktop.secrets (oo7) instead of falling back to basic storage.
+    # Wrap via symlinkJoin because nixpkgs removed signal-desktop's commandLineArgs override.
+    (symlinkJoin {
+      name = "signal-desktop-${signal-desktop.version}";
+      paths = [ signal-desktop ];
+      nativeBuildInputs = [ makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/signal-desktop \
+          --add-flags "--password-store=gnome-libsecret"
+      '';
+    })
   ];
 }

@@ -137,20 +137,15 @@ in
   # using a screen reader or system TTS to avoid large voice data (such as mbrola-voices).
   services.speechd.enable = false;
 
-  services.gnome = {
-    # We need gnome-keyring even though recommended to be uninstalled by gnupg.
-    # - As far as I see, It is used by following applications: gnome-online-accounts, vscode, signal-desktop, google-chrome.
-    # - `pass-secret` families didn't work on GOA. See GH-1034 and GH-1036.
-    #
-    # https://wiki.gnupg.org/GnomeKeyring
-    #
-    # Require mkforce if you absolutely want to disable. See https://discourse.nixos.org/t/gpg-smartcard-for-ssh/33689/3
-    gnome-keyring.enable = true;
+  # Use oo7 instead of gnome-keyring so GNOME and future COSMIC sessions share
+  # one desktop-neutral Secret Service daemon with systemd-creds (TPM2) unlock.
+  services.oo7.enable = true;
 
-    # Disabling SSH_AUTH_SOCK by gnome-keyring. If you avoid GH-714 but need GH-1015, you also need this
-    # See also https://github.com/NixOS/nixpkgs/pull/379731
-    #
-    # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/pkgs/by-name/gn/gnome-keyring/package.nix
+  services.gnome = {
+    gnome-keyring.enable = false;
+
+    # Disabling SSH_AUTH_SOCK by gcr-ssh-agent so services.ssh-agent stays the sole agent.
+    # Keep explicit false because the GNOME desktop module defaults this to true.
     gcr-ssh-agent.enable = false;
 
     # I disables GOA since nixos-25.11(GNOME 49.1) because of GOA is broken on Nautilus: https://gitlab.gnome.org/GNOME/gnome-build-meta/-/issues/960

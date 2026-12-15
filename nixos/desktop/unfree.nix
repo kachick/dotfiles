@@ -15,12 +15,16 @@
     # Unset NIXOS_OZONE_WL for vscode to avoid CLI unknown-option warnings from
     # nixpkgs generic.nix flags. Electron 38+ defaults to Wayland auto-detection
     # and Chromium enables Wayland text-input-v3 by default (since 2025-04).
+    # Force gnome-libsecret so non-GNOME desktops (such as COSMIC) still use
+    # org.freedesktop.secrets (oo7) instead of falling back to basic storage.
     (symlinkJoin {
       name = "vscode-${vscode.version}";
       paths = [ vscode ];
       nativeBuildInputs = [ makeWrapper ];
       postBuild = ''
-        wrapProgram $out/bin/code --unset NIXOS_OZONE_WL
+        wrapProgram $out/bin/code \
+          --unset NIXOS_OZONE_WL \
+          --add-flags "--password-store=gnome-libsecret"
       '';
     })
 
@@ -36,7 +40,11 @@
     # if you changed hostname and chrome doesn't run, see https://askubuntu.com/questions/476918/google-chrome-wont-start-after-changing-hostname
     # `rm -rf ~/.config/google-chrome/Singleton*`
     #
-    google-chrome
+    # Force gnome-libsecret so non-GNOME desktops (such as COSMIC) still use
+    # org.freedesktop.secrets (oo7) instead of falling back to basic storage.
+    (google-chrome.override {
+      commandLineArgs = "--password-store=gnome-libsecret";
+    })
 
     local.antigravity-cli
     local.antigravity-hub

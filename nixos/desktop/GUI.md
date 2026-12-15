@@ -29,6 +29,30 @@ Don't use fcitx5. It causes crashes. See GH-1128 for details.
 Home Manager generates and syncs `~/.config/mozc/config1.db` from `config/mozc/keymap-msime-customized.txt` via `mozc-config`, so manual GUI keymap import is no longer needed.
 Run `mozc-config diff` to inspect local GUI changes against the generated config, or `mozc-config reload` to refresh IBus and `mozc_server`.
 
+## Keyring (oo7)
+
+Desktop sessions use `oo7` (`oo7-daemon` and `oo7-portal`) instead of `gnome-keyring`.
+To unlock the keyring automatically when logging in via FIDO2 (`pam_u2f`) or fingerprint without typing a second password, seal the keyring encryption password with `systemd-creds` (TPM2).
+This relies on full-disk encryption (LUKS) so offline disk access cannot abuse unpinned TPM2 credentials.
+
+```bash
+# Back up legacy gnome-keyring files before first oo7 start
+cp --archive ~/.local/share/keyrings ~/.local/share/keyrings.bak
+
+# Seal the keyring password (use the existing login keyring password to migrate legacy entries)
+mkdir --parents "${XDG_CONFIG_HOME:-$HOME/.config}/credstore.encrypted"
+systemd-ask-password -n | systemd-creds encrypt --user \
+	--name=oo7.keyring-encryption-password - \
+	"${XDG_CONFIG_HOME:-$HOME/.config}/credstore.encrypted/oo7.keyring-encryption-password"
+
+# After rebooting or re-logging in, confirm oo7 owns org.freedesktop.secrets and is unlocked
+busctl --user status org.freedesktop.secrets
+busctl --user get-property org.freedesktop.secrets \
+	/org/freedesktop/secrets/collection/login \
+	org.freedesktop.Secret.Collection Locked
+oo7-cli list
+```
+
 ## KDE
 
 The definition will be recorded in `~/.config/kglobalshortcutsrc`, however editing and managing by hand is a hard thing.
