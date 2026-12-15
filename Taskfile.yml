@@ -142,8 +142,15 @@ tasks:
     internal: true
     deps:
       - mkdir
+    # List Go source roots instead of '**/*.go': root-level globs walk '.direnv' and 'result'
+    # symlinks, making hashing slow and silently dropping Go files on walk errors.
     sources:
-      - '**/*.go'
+      - '*.go'
+      - 'cmd/**/*.go'
+      - 'containers/**/*.go'
+      - 'internal/**/*.go'
+      - 'nixos/**/*.go'
+      - 'pkgs/**/*.go'
       - 'go.mod'
     generates:
       - dist/**
