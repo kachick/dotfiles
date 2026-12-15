@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunCheckSampleNixos(t *testing.T) {
@@ -83,10 +84,28 @@ func TestRunNixosISO(t *testing.T) {
 		}
 
 		var calls []recordedCall
+		var stdout bytes.Buffer
+		clock := time.Date(2026, 12, 16, 3, 0, 0, 0, time.UTC)
+
 		e := testEnv(&calls)
+		e.stdout = &stdout
+		e.now = func() time.Time { return clock }
 		e.cmdOutput = func(name string, args ...string) ([]byte, error) {
 			calls = append(calls, recordedCall{name: name, args: args})
+			clock = clock.Add(12*time.Second + 340*time.Millisecond)
 			return []byte(isoOutDir + "\n"), nil
+		}
+		e.runCmd = func(name string, args ...string) error {
+			calls = append(calls, recordedCall{name: name, args: args})
+			switch name {
+			case "cp":
+				clock = clock.Add(1200 * time.Millisecond)
+			case "sync":
+				clock = clock.Add(26*time.Second + 500*time.Millisecond)
+			case "nix":
+				clock = clock.Add(400 * time.Millisecond)
+			}
+			return nil
 		}
 
 		if err := run([]string{"nixos-iso", destDir}, e); err != nil {
@@ -112,6 +131,22 @@ func TestRunNixosISO(t *testing.T) {
 		}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)
+		}
+
+		wantOutput := strings.Join([]string{
+			"[1/4] Building installer ISO...",
+			"[1/4] Done (12.3s)",
+			"[2/4] Copying ISO (3 B) to " + destDir + "...",
+			"[2/4] Done (1.2s)",
+			"[3/4] Syncing disks...",
+			"[3/4] Done (26.5s)",
+			"[4/4] Deleting ISO store path...",
+			"[4/4] Done (400ms)",
+			"Total: 40.4s",
+			"",
+		}, "\n")
+		if stdout.String() != wantOutput {
+			t.Fatalf("stdout =\n%s\nwant:\n%s", stdout.String(), wantOutput)
 		}
 	})
 

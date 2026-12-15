@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const sampleHardwareConfig = `{ ... }: {
@@ -70,8 +71,12 @@ func runNixosISO(args []string, e env) error {
 		return fmt.Errorf("destination directory is missing or not writable (%s): %w", destDir, err)
 	}
 
+	totalStart := nowTime(e)
+
 	// Build on local storage with --no-link instead of targeting USB directly, so
 	// USB flash only takes one sequential copy and the ISO path can be deleted right away.
+	stepStart := nowTime(e)
+	logLine(e, "[1/4] Building installer ISO...")
 	out, err := e.cmdOutput(
 		"nix", "build",
 		".#nixosConfigurations.installer.config.system.build.isoImage",
@@ -80,6 +85,8 @@ func runNixosISO(args []string, e env) error {
 	if err != nil {
 		return fmt.Errorf("building installer ISO: %w", err)
 	}
+	logLine(e, "[1/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))
+
 	isoDir := strings.TrimSpace(string(out))
 	if isoDir == "" {
 		return fmt.Errorf("nix build returned empty output path")
@@ -93,13 +100,66 @@ func runNixosISO(args []string, e env) error {
 		return fmt.Errorf("expected 1 ISO under %s/iso, found %d", isoDir, len(isoFiles))
 	}
 
+	isoSize := "unknown size"
+	if info, err := os.Stat(isoFiles[0]); err == nil {
+		isoSize = formatByteSize(info.Size())
+	}
+
+	stepStart = nowTime(e)
+	logLine(e, "[2/4] Copying ISO (%s) to %s...", isoSize, destDir)
 	if err := e.runCmd("cp", "--verbose", isoFiles[0], destDir+string(filepath.Separator)); err != nil {
 		return err
 	}
+	logLine(e, "[2/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))
+
+	stepStart = nowTime(e)
+	logLine(e, "[3/4] Syncing disks...")
 	if err := e.runCmd("sync"); err != nil {
 		return err
 	}
-	return e.runCmd("nix", "store", "delete", isoDir)
+	logLine(e, "[3/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))
+
+	stepStart = nowTime(e)
+	logLine(e, "[4/4] Deleting ISO store path...")
+	if err := e.runCmd("nix", "store", "delete", isoDir); err != nil {
+		return err
+	}
+	logLine(e, "[4/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))
+
+	logLine(e, "Total: %s", formatDuration(nowTime(e).Sub(totalStart)))
+	return nil
+}
+
+func logLine(e env, format string, args ...any) {
+	if e.stdout != nil {
+		fmt.Fprintf(e.stdout, format+"\n", args...)
+	}
+}
+
+func nowTime(e env) time.Time {
+	if e.now != nil {
+		return e.now()
+	}
+	return time.Now()
+}
+
+func formatDuration(d time.Duration) string {
+	return d.Round(100 * time.Millisecond).String()
+}
+
+func formatByteSize(bytes int64) string {
+	const (
+		mib = 1024 * 1024
+		gib = 1024 * mib
+	)
+	switch {
+	case bytes >= gib:
+		return fmt.Sprintf("%.2f GiB", float64(bytes)/float64(gib))
+	case bytes >= mib:
+		return fmt.Sprintf("%.1f MiB", float64(bytes)/float64(mib))
+	default:
+		return fmt.Sprintf("%d B", bytes)
+	}
 }
 
 func ensureWritableDir(dir string) error {

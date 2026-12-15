@@ -42,8 +42,8 @@ in
   # Match NixOS 26.11 default recommendation and prevent evaluation warning
   boot.zfs.forceImportRoot = false;
 
-  # Balance image size and build time (nixpkgs defaults to level 19, which is slow for local builds)
-  isoImage.squashfsCompression = "zstd -Xcompression-level 6";
+  # Favor fast local rebuilds over maximum compression (nixpkgs defaults to level 19)
+  isoImage.squashfsCompression = "zstd -Xcompression-level 1";
 
   # Lead with "Live" instead of nixpkgs's default " Installer" suffix so the boot
   # menu makes it clear this entry starts a live session without touching disks.
