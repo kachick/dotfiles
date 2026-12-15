@@ -33,6 +33,7 @@
     # Default bootloader for desktop systems
     loader.systemd-boot = {
       enable = lib.mkDefault true;
+      consoleMode = lib.mkDefault "auto";
       memtest86.enable = true;
     };
   };
