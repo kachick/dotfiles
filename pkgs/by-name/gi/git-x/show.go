@@ -846,14 +846,22 @@ func runShow(args []string, workDir string, stdin io.Reader, stdout, stderr io.W
 		translationText = translated
 	}
 
-	// Fetch git show with ANSI colors
-	gitShowArgs := append([]string{"show", "--color=always"}, parsed.gitArgs...)
+	// Disable textconv and external diff drivers by default so encrypted repos
+	// (such as passage stores with diff.age.textconv) do not run interactive
+	// decryptors or expose plaintext in preview caches; explicit --textconv in
+	// parsed.gitArgs still overrides this.
+	gitShowArgs := append([]string{"show", "--no-textconv", "--no-ext-diff", "--color=always"}, parsed.gitArgs...)
 	gitShowCmd := exec.Command("git", gitShowArgs...)
 	if workDir != "" {
 		gitShowCmd.Dir = workDir
 	}
 	showBytes, err := gitShowCmd.Output()
 	if err != nil {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			if msg := strings.TrimSpace(string(exitErr.Stderr)); msg != "" {
+				return fmt.Errorf("git show failed: %w: %s", err, msg)
+			}
+		}
 		return fmt.Errorf("git show failed: %w", err)
 	}
 

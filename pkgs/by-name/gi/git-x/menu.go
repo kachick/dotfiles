@@ -316,7 +316,8 @@ func renderPlainCommitInDir(workDir, revRaw string, stdout, stderr io.Writer) er
 	if rev == "" {
 		return nil
 	}
-	cmd := exec.Command("git", "show", "--color=always", rev)
+	// Avoid invoking textconv/ext-diff drivers (e.g. passage age decryptors) during previews.
+	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", rev)
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
@@ -328,7 +329,7 @@ func renderTagPreview(workDir, tag string, stdout, stderr io.Writer) error {
 	if tag == "" {
 		return nil
 	}
-	cmd := exec.Command("git", "show", "--color=always", tag)
+	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", tag)
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
@@ -955,7 +956,8 @@ func handleMenuCommitsStep(
 	fzfSock := filepath.Join(cacheDir, "fzf.sock")
 	workerCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go runCommitTranslationWorker(workerCtx, selfExe, gitDir, cacheDir, fzfSock, stderr)
+	// Discard background worker stderr so prefetch errors never corrupt fzf's TUI.
+	go runCommitTranslationWorker(workerCtx, selfExe, gitDir, cacheDir, fzfSock, io.Discard)
 
 	fzfArgs := menuCommitFzfArgs(selfExe, gitDir, cacheDir, fzfSock, query, jaDefault)
 	choice, err := ui.selectCommitItem(gitDir, fzfArgs, stderr)

@@ -19,3 +19,11 @@ func TestRenderCmdPipelinePreservesWideSideBySideLine(t *testing.T) {
 		t.Fatalf("renderCmdPipeline() wrapped a 120-column side-by-side line into %d lines:\n%s", len(gotLines), stdout.String())
 	}
 }
+
+func TestRenderCmdPipelinePropagatesProducerError(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	err := renderCmdPipeline(helperPipeCommand(t, "consumer-fail"), 120, &stdout, &stderr)
+	if err == nil {
+		t.Fatalf("renderCmdPipeline() = nil, want producer exit error")
+	}
+}

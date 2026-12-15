@@ -163,16 +163,29 @@ func renderCmdPipeline(cmd1 *exec.Cmd, columns int, stdout, stderr io.Writer) er
 		return err
 	}
 
+	err1Ch := make(chan error, 1)
 	go func() {
-		_ = cmd1.Wait()
+		err := cmd1.Wait()
 		_ = w1.Close()
+		err1Ch <- err
 	}()
+	err2Ch := make(chan error, 1)
 	go func() {
-		_ = cmd2.Wait()
+		err := cmd2.Wait()
 		_ = w2.Close()
+		err2Ch <- err
 	}()
 
-	return cmd3.Wait()
+	err3 := cmd3.Wait()
+	err1 := <-err1Ch
+	err2 := <-err2Ch
+	if err1 != nil {
+		return err1
+	}
+	if err2 != nil {
+		return err2
+	}
+	return err3
 }
 
 func renderCommitInDir(selfExe, workDir, rev, placeholder string, columns int, stdout, stderr io.Writer) error {
