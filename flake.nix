@@ -45,6 +45,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Why track lanzaboote as an external flake input?
+    # NixOS/nixpkgs#496059 (lanzaboote-tool/uefi-stub) has not reached nixos-unstable yet,
+    # and the NixOS module still lives upstream. checks.nix flags when nixpkgs catches up.
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+      # Only used by upstream devShell/checks.
+      inputs.pre-commit.follows = "";
+    };
+
     kanata-tray = {
       url = "github:kachick/kanata-tray/cgo-disabled";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -116,13 +116,23 @@ let
     }
   ];
 
-  staleWorkaroundErrors = lib.pipe staleWorkaroundRules [
-    (builtins.filter (rule: lib.versionAtLeast rule.upstream rule.minVersion))
-    (map (
-      rule:
-      "Drop ${rule.target}: nixpkgs now provides ${rule.name} ${rule.upstream} (>= ${rule.minVersion})"
-    ))
-  ];
+  # nixpkgs keeps a removed-package throw alias for lanzaboote-tool, so check
+  # lanzaboote-uefi-stub (added in NixOS/nixpkgs#496059) or a non-throwing tool.
+  lanzabooteInNixpkgs =
+    upstreamPkgs ? lanzaboote-uefi-stub
+    || (
+      upstreamPkgs ? lanzaboote-tool && (builtins.tryEval upstreamPkgs.lanzaboote-tool.version).success
+    );
+
+  staleWorkaroundErrors =
+    (lib.pipe staleWorkaroundRules [
+      (builtins.filter (rule: lib.versionAtLeast rule.upstream rule.minVersion))
+      (map (
+        rule:
+        "Drop ${rule.target}: nixpkgs now provides ${rule.name} ${rule.upstream} (>= ${rule.minVersion})"
+      ))
+    ])
+    ++ (lib.optional lanzabooteInNixpkgs "Check flake.nix (inputs.lanzaboote): nixpkgs now provides lanzaboote packages (NixOS/nixpkgs#496059)");
 in
 {
   pkgs-list-exists =
