@@ -34,6 +34,7 @@
     loader.systemd-boot = {
       enable = lib.mkDefault true;
       consoleMode = lib.mkDefault "auto";
+      editor = false;
       memtest86.enable = true;
     };
   };
