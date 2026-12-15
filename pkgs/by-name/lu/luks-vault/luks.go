@@ -560,7 +560,7 @@ func waitForEncryptedDevice(loopDev string, timeout time.Duration) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("%s did not appear as an encrypted LUKS device in udisks2 within %s", loopDev, timeout)
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 
@@ -619,17 +619,95 @@ func setFilesystemLabel(mapperDev, label string, stderr io.Writer) error {
 	return nil
 }
 
-func unlockVaultLoop(vaultPath, loopDev string, passwordOnly bool, stderr io.Writer) (string, bool, error) {
-	if !passwordOnly {
-		dm, didUnlock, err := unlockLoopDeviceWithFido2(vaultPath, loopDev, stderr)
+type vaultUnlockOps struct {
+	resolveFido2   func(vaultPath string, stderr io.Writer) ([]byte, error)
+	loopSetup      func(vaultPath string, stderr io.Writer) (string, error)
+	loopDelete     func(loopDev string)
+	waitEncrypted  func(loopDev string, timeout time.Duration) error
+	unlockWithKey  func(loopDev string, key []byte, stderr io.Writer) (string, bool, error)
+	unlockWithPass func(loopDev string, stderr io.Writer) (string, bool, error)
+}
+
+func defaultVaultUnlockOps() vaultUnlockOps {
+	return vaultUnlockOps{
+		resolveFido2: resolveFido2Secret,
+		loopSetup: func(vaultPath string, stderr io.Writer) (string, error) {
+			out, err := runCommandCapture("udisksctl", []string{"loop-setup", "--file", vaultPath}, false, stderr)
+			if err != nil {
+				return "", err
+			}
+			return parseLoopSetupOutput(out)
+		},
+		loopDelete: func(loopDev string) {
+			_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
+		},
+		waitEncrypted:  waitForEncryptedDevice,
+		unlockWithKey:  unlockLoopDeviceWithKeyBytes,
+		unlockWithPass: unlockLoopDevice,
+	}
+}
+
+type attachedVault struct {
+	LoopDev      string
+	MapperDev    string
+	CreatedLoop  bool
+	UnlockedHere bool
+}
+
+func attachAndUnlockVault(info vaultInfo, passwordOnly bool, ops vaultUnlockOps, stderr io.Writer) (attachedVault, error) {
+	res := attachedVault{
+		LoopDev:   info.LoopDev,
+		MapperDev: info.MapperDev,
+	}
+
+	var fidoSecret []byte
+	if res.MapperDev == "" && !passwordOnly {
+		secret, err := ops.resolveFido2(info.Path, stderr)
 		if err == nil {
-			return dm, didUnlock, nil
-		}
-		if !errors.Is(err, errNoFido2Match) {
+			fidoSecret = secret
+			defer clear(fidoSecret)
+		} else if !errors.Is(err, errNoFido2Match) {
 			fmt.Fprintf(stderr, "FIDO2 unlock did not succeed (%v); falling back to passphrase.\n", err)
 		}
 	}
-	return unlockLoopDevice(loopDev, stderr)
+
+	if res.LoopDev == "" {
+		loopDev, err := ops.loopSetup(info.Path, stderr)
+		if err != nil {
+			return attachedVault{}, err
+		}
+		res.LoopDev = loopDev
+		res.CreatedLoop = true
+		if err := ops.waitEncrypted(res.LoopDev, 5*time.Second); err != nil {
+			ops.loopDelete(res.LoopDev)
+			return attachedVault{}, err
+		}
+	}
+
+	if res.MapperDev != "" {
+		return res, nil
+	}
+
+	if fidoSecret != nil {
+		dm, didUnlock, err := ops.unlockWithKey(res.LoopDev, fidoSecret, stderr)
+		if err == nil {
+			res.MapperDev = dm
+			res.UnlockedHere = didUnlock
+			return res, nil
+		}
+		fmt.Fprintf(stderr, "FIDO2 unlock did not succeed (%v); falling back to passphrase.\n", err)
+	}
+
+	dm, didUnlock, err := ops.unlockWithPass(res.LoopDev, stderr)
+	if err != nil {
+		if res.CreatedLoop {
+			ops.loopDelete(res.LoopDev)
+		}
+		return attachedVault{}, err
+	}
+	res.MapperDev = dm
+	res.UnlockedHere = didUnlock
+	return res, nil
 }
 
 func relabelVault(path, label string, stdout, stderr io.Writer) error {
@@ -651,49 +729,26 @@ func relabelVault(path, label string, stdout, stderr io.Writer) error {
 	blocks, _ := queryLsblk()
 	info := inspectVaultPath(canon, loops, blocks)
 
-	createdLoop := false
-	loopDev := info.LoopDev
-	if loopDev == "" {
-		out, err := runCommandCapture("udisksctl", []string{"loop-setup", "--file", canon}, false, stderr)
-		if err != nil {
-			return err
-		}
-		loopDev, err = parseLoopSetupOutput(out)
-		if err != nil {
-			return err
-		}
-		createdLoop = true
-		defer func() {
-			if createdLoop {
-				_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
-			}
-		}()
-		if err := waitForEncryptedDevice(loopDev, 5*time.Second); err != nil {
-			return err
-		}
+	attached, err := attachAndUnlockVault(info, false, defaultVaultUnlockOps(), stderr)
+	if err != nil {
+		return err
 	}
-
-	unlockedHere := false
-	mapperDev := info.MapperDev
-	if mapperDev == "" {
-		dm, didUnlock, err := unlockVaultLoop(canon, loopDev, false, stderr)
-		if err != nil {
-			return err
+	defer func() {
+		if attached.UnlockedHere {
+			_, _ = runCommandCapture("udisksctl", []string{"lock", "--block-device", attached.LoopDev}, false, io.Discard)
 		}
-		mapperDev = dm
-		unlockedHere = didUnlock
-		defer func() {
-			if unlockedHere {
-				_, _ = runCommandCapture("udisksctl", []string{"lock", "--block-device", loopDev}, false, io.Discard)
-			}
-		}()
-		if err := waitForFilesystemDevice(mapperDev, 5*time.Second); err != nil {
+		if attached.CreatedLoop {
+			_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", attached.LoopDev}, false, io.Discard)
+		}
+	}()
+	if info.MapperDev == "" {
+		if err := waitForFilesystemDevice(attached.MapperDev, 5*time.Second); err != nil {
 			return err
 		}
 	}
 
 	fmt.Fprintf(stderr, "Setting label of %s to %q...\n", filepath.Base(canon), label)
-	if err := setFilesystemLabel(mapperDev, label, stderr); err != nil {
+	if err := setFilesystemLabel(attached.MapperDev, label, stderr); err != nil {
 		return err
 	}
 
@@ -723,46 +778,19 @@ func openVault(path string, passwordOnly bool, stdout, stderr io.Writer) (string
 		return info.Mountpoint, nil
 	}
 
-	createdLoop := false
-	loopDev := info.LoopDev
-	if loopDev == "" {
-		out, err := runCommandCapture("udisksctl", []string{"loop-setup", "--file", canon}, false, stderr)
-		if err != nil {
-			return "", err
-		}
-		loopDev, err = parseLoopSetupOutput(out)
-		if err != nil {
-			return "", err
-		}
-		createdLoop = true
-		if err := waitForEncryptedDevice(loopDev, 5*time.Second); err != nil {
-			_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
-			return "", err
-		}
-	}
-
-	unlockedHere := false
-	mapperDev := info.MapperDev
-	if mapperDev == "" {
-		dm, didUnlock, err := unlockVaultLoop(canon, loopDev, passwordOnly, stderr)
-		if err != nil {
-			if createdLoop {
-				_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
-			}
-			return "", err
-		}
-		mapperDev = dm
-		unlockedHere = didUnlock
+	attached, err := attachAndUnlockVault(info, passwordOnly, defaultVaultUnlockOps(), stderr)
+	if err != nil {
+		return "", err
 	}
 
 	fmt.Fprintf(stderr, "Mounting %s...\n", filepath.Base(canon))
-	out, err := runCommandCapture("udisksctl", []string{"mount", "--block-device", mapperDev}, false, stderr)
+	out, err := runCommandCapture("udisksctl", []string{"mount", "--block-device", attached.MapperDev}, false, stderr)
 	if err != nil {
-		if unlockedHere {
-			_, _ = runCommandCapture("udisksctl", []string{"lock", "--block-device", loopDev}, false, io.Discard)
+		if attached.UnlockedHere {
+			_, _ = runCommandCapture("udisksctl", []string{"lock", "--block-device", attached.LoopDev}, false, io.Discard)
 		}
-		if createdLoop {
-			_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", loopDev}, false, io.Discard)
+		if attached.CreatedLoop {
+			_, _ = runCommandCapture("udisksctl", []string{"loop-delete", "--block-device", attached.LoopDev}, false, io.Discard)
 		}
 		return "", err
 	}

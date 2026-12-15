@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseByteSize(t *testing.T) {
@@ -550,4 +552,138 @@ func TestSetKeyslotLabelRealLUKS2(t *testing.T) {
 	if len(meta.LabelTokens) != 0 || meta.Slots[0].Label != "" {
 		t.Fatalf("after cleanup: tokens=%+v slots=%+v", meta.LabelTokens, meta.Slots)
 	}
+}
+
+func TestAttachAndUnlockVaultOrder(t *testing.T) {
+	info := vaultInfo{
+		Path:  "/mnt/shared/vault.luks",
+		Name:  "vault.luks",
+		State: stateLocked,
+	}
+
+	t.Run("fido2 derives before loop-setup", func(t *testing.T) {
+		var order []string
+		secretBuf := []byte("derived-secret")
+		var stderr bytes.Buffer
+		res, err := attachAndUnlockVault(info, false, vaultUnlockOps{
+			resolveFido2: func(_ string, _ io.Writer) ([]byte, error) {
+				order = append(order, "resolve-fido2")
+				return secretBuf, nil
+			},
+			loopSetup: func(_ string, _ io.Writer) (string, error) {
+				order = append(order, "loop-setup")
+				return "/dev/loop3", nil
+			},
+			loopDelete: func(_ string) {
+				order = append(order, "loop-delete")
+			},
+			waitEncrypted: func(_ string, _ time.Duration) error {
+				order = append(order, "wait-encrypted")
+				return nil
+			},
+			unlockWithKey: func(loopDev string, key []byte, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-key:"+loopDev)
+				if string(key) != "derived-secret" {
+					t.Fatalf("unexpected key %q", string(key))
+				}
+				return "/dev/dm-4", true, nil
+			},
+			unlockWithPass: func(_ string, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-pass")
+				return "", false, errors.New("should not prompt for passphrase")
+			},
+		}, &stderr)
+		if err != nil {
+			t.Fatalf("attachAndUnlockVault failed: %v", err)
+		}
+		wantOrder := []string{"resolve-fido2", "loop-setup", "wait-encrypted", "unlock-key:/dev/loop3"}
+		if !slices.Equal(order, wantOrder) {
+			t.Fatalf("order = %v, want %v", order, wantOrder)
+		}
+		if res.LoopDev != "/dev/loop3" || res.MapperDev != "/dev/dm-4" || !res.CreatedLoop || !res.UnlockedHere {
+			t.Fatalf("unexpected result: %+v", res)
+		}
+		for _, b := range secretBuf {
+			if b != 0 {
+				t.Fatalf("expected derived secret buffer to be cleared")
+			}
+		}
+	})
+
+	t.Run("no fido2 match falls back to passphrase without warning", func(t *testing.T) {
+		var order []string
+		var stderr bytes.Buffer
+		_, err := attachAndUnlockVault(info, false, vaultUnlockOps{
+			resolveFido2: func(_ string, _ io.Writer) ([]byte, error) {
+				order = append(order, "resolve-fido2")
+				return nil, errNoFido2Match
+			},
+			loopSetup: func(_ string, _ io.Writer) (string, error) {
+				order = append(order, "loop-setup")
+				return "/dev/loop4", nil
+			},
+			loopDelete: func(_ string) {
+				order = append(order, "loop-delete")
+			},
+			waitEncrypted: func(_ string, _ time.Duration) error {
+				order = append(order, "wait-encrypted")
+				return nil
+			},
+			unlockWithKey: func(_ string, _ []byte, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-key")
+				return "", false, nil
+			},
+			unlockWithPass: func(loopDev string, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-pass:"+loopDev)
+				return "/dev/dm-5", true, nil
+			},
+		}, &stderr)
+		if err != nil {
+			t.Fatalf("attachAndUnlockVault failed: %v", err)
+		}
+		wantOrder := []string{"resolve-fido2", "loop-setup", "wait-encrypted", "unlock-pass:/dev/loop4"}
+		if !slices.Equal(order, wantOrder) {
+			t.Fatalf("order = %v, want %v", order, wantOrder)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("unexpected stderr on errNoFido2Match: %q", stderr.String())
+		}
+	})
+
+	t.Run("passwordOnly skips fido2 and cleans up loop on failure", func(t *testing.T) {
+		var order []string
+		var stderr bytes.Buffer
+		_, err := attachAndUnlockVault(info, true, vaultUnlockOps{
+			resolveFido2: func(_ string, _ io.Writer) ([]byte, error) {
+				order = append(order, "resolve-fido2")
+				return nil, nil
+			},
+			loopSetup: func(_ string, _ io.Writer) (string, error) {
+				order = append(order, "loop-setup")
+				return "/dev/loop5", nil
+			},
+			loopDelete: func(loopDev string) {
+				order = append(order, "loop-delete:"+loopDev)
+			},
+			waitEncrypted: func(_ string, _ time.Duration) error {
+				order = append(order, "wait-encrypted")
+				return nil
+			},
+			unlockWithKey: func(_ string, _ []byte, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-key")
+				return "", false, nil
+			},
+			unlockWithPass: func(_ string, _ io.Writer) (string, bool, error) {
+				order = append(order, "unlock-pass")
+				return "", false, errors.New("wrong passphrase")
+			},
+		}, &stderr)
+		if err == nil {
+			t.Fatalf("expected error on passphrase failure")
+		}
+		wantOrder := []string{"loop-setup", "wait-encrypted", "unlock-pass", "loop-delete:/dev/loop5"}
+		if !slices.Equal(order, wantOrder) {
+			t.Fatalf("order = %v, want %v", order, wantOrder)
+		}
+	})
 }

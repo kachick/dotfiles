@@ -482,18 +482,21 @@ func unlockLoopDeviceWithKeyBytes(loopDev string, key []byte, stderr io.Writer) 
 	return dm, true, err
 }
 
-func unlockLoopDeviceWithFido2(vaultPath, loopDev string, stderr io.Writer) (string, bool, error) {
+// resolveFido2Secret probes plugged-in FIDO2 keys and derives the hmac-secret
+// before udisksctl loop-setup runs, so GNOME does not pop up a passphrase
+// dialog for a new encrypted loop device while waiting for PIN and touch.
+func resolveFido2Secret(vaultPath string, stderr io.Writer) ([]byte, error) {
 	meta, err := readLuksMetadata(vaultPath)
 	if err != nil || len(meta.Fido2Tokens) == 0 {
-		return "", false, errNoFido2Match
+		return nil, errNoFido2Match
 	}
 	devices, err := listFido2Devices()
 	if err != nil || len(devices) == 0 {
-		return "", false, errNoFido2Match
+		return nil, errNoFido2Match
 	}
 	cdh, err := randomClientDataHashB64()
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 
 	var matchedDev fido2Device
@@ -513,7 +516,7 @@ func unlockLoopDeviceWithFido2(vaultPath, loopDev string, stderr io.Writer) (str
 		}
 	}
 	if !found {
-		return "", false, errNoFido2Match
+		return nil, errNoFido2Match
 	}
 
 	keyDesc := fmt.Sprintf("slot %d", matchedTok.Keyslot)
@@ -522,13 +525,7 @@ func unlockLoopDeviceWithFido2(vaultPath, loopDev string, stderr io.Writer) (str
 	}
 	fmt.Fprintf(stderr, "Unlocking with FIDO2 key %s on %s (enter PIN and touch key)...\n", keyDesc, matchedDev.Path)
 
-	secret, err := deriveFido2Passphrase(matchedDev.Path, matchedTok, stderr)
-	if err != nil {
-		return "", false, err
-	}
-	defer clear(secret)
-
-	return unlockLoopDeviceWithKeyBytes(loopDev, secret, stderr)
+	return deriveFido2Passphrase(matchedDev.Path, matchedTok, stderr)
 }
 
 func findAddedSlot(before, after []luksKeySlot) (int, bool) {
