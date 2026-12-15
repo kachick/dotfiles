@@ -3,10 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
+	"os/exec"
 	"sync"
+	"time"
 
 	"github.com/kachick/dotfiles/cmd/lint/internal/fileutils"
 	"github.com/kachick/dotfiles/cmd/lint/internal/ietslint"
@@ -55,7 +59,6 @@ func main() {
 
 	heavyOrTrivial := runner.Commands{
 		{Path: "rumdl", Args: []string{"check", "."}},
-		{Path: "zizmor", Args: []string{"--pedantic", "--no-config", "."}},
 		{Path: "ghadiag", Args: []string{}},
 		{Path: "kanata", Args: []string{"--check", "--cfg", "config/keyboards/kanata.kbd"}},
 	}
@@ -79,12 +82,18 @@ func main() {
 		lintersErr   error
 		ietsLintErr  error
 		mkDefaultErr error
+		zizmorErr    error
 	)
 
 	wg.Go(func() {
 		lintersErr = linters.ParallelRun()
 	})
 	if *allFlag {
+		wg.Go(func() {
+			zizmorErr = runZizmor(func() ([]byte, error) {
+				return exec.Command("zizmor", "--pedantic", "--no-config", ".").CombinedOutput()
+			}, time.Sleep)
+		})
 		wg.Go(func() {
 			count, err := ietslint.Run(".")
 			if err != nil {
@@ -99,7 +108,25 @@ func main() {
 	}
 	wg.Wait()
 
-	if err := errors.Join(lintersErr, ietsLintErr, mkDefaultErr); err != nil {
+	if err := errors.Join(lintersErr, ietsLintErr, mkDefaultErr, zizmorErr); err != nil {
 		log.Fatalln(err)
+	}
+}
+
+func runZizmor(run func() ([]byte, error), sleep func(time.Duration)) error {
+	delays := []time.Duration{2 * time.Second, 5 * time.Second}
+	for attempt := 0; ; attempt++ {
+		output, err := run()
+		log.Printf("zizmor --pedantic --no-config .\n%s\n", output)
+		if err == nil {
+			return nil
+		}
+		if attempt == len(delays) ||
+			!bytes.Contains(output, []byte("'known-vulnerable-actions' audit failed")) ||
+			!bytes.Contains(output, []byte("error sending request for url (https://api.github.com/advisories?")) {
+			return fmt.Errorf("zizmor: %w", err)
+		}
+		log.Printf("retrying zizmor after advisory API request failure in %s", delays[attempt])
+		sleep(delays[attempt])
 	}
 }
