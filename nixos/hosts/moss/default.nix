@@ -18,6 +18,7 @@
     outputs.nixosModules.hardware
     outputs.nixosModules.cloudflare-warp
     outputs.nixosModules.swap
+    outputs.nixosModules.tpm2-totp
     outputs.nixosModules.vulkan-compute
     ../../desktop/owner.nix
 

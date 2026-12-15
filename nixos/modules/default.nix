@@ -30,5 +30,6 @@
   cloudflare-warp = ./cloudflare-warp.nix;
   secure-boot = ./secure-boot.nix;
   swap = ./swap.nix;
+  tpm2-totp = ./tpm2-totp.nix;
   vulkan-compute = ./vulkan-compute.nix;
 }
