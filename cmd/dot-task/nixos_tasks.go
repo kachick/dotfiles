@@ -113,8 +113,9 @@ func runNixosISO(args []string, e env) error {
 	logLine(e, "[2/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))
 
 	stepStart = nowTime(e)
-	logLine(e, "[3/4] Syncing disks...")
-	if err := e.runCmd("sync"); err != nil {
+	logLine(e, "[3/4] Syncing destination filesystem...")
+	// Limit sync to the destination filesystem so unrelated mounts (e.g. encrypted vaults) do not stall USB writes.
+	if err := e.runCmd("sync", "--file-system", destDir); err != nil {
 		return err
 	}
 	logLine(e, "[3/4] Done (%s)", formatDuration(nowTime(e).Sub(stepStart)))

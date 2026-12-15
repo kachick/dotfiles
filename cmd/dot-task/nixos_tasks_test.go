@@ -123,6 +123,7 @@ func TestRunNixosISO(t *testing.T) {
 			},
 			{
 				name: "sync",
+				args: []string{"--file-system", destDir},
 			},
 			{
 				name: "nix",
@@ -138,7 +139,7 @@ func TestRunNixosISO(t *testing.T) {
 			"[1/4] Done (12.3s)",
 			"[2/4] Copying ISO (3 B) to " + destDir + "...",
 			"[2/4] Done (1.2s)",
-			"[3/4] Syncing disks...",
+			"[3/4] Syncing destination filesystem...",
 			"[3/4] Done (26.5s)",
 			"[4/4] Deleting ISO store path...",
 			"[4/4] Done (400ms)",
