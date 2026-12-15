@@ -15,6 +15,7 @@
     "filen-cli-rs": { "build": true, "test": true, "update": true },
     "gh-actions-lock": { "build": true, "test": true, "update": true },
     "ghadiag": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
+    "git-ssh-sign": { "build": true, "test": true, "update": false },
     "git-x": { "build": true, "test": true, "update": false },
     "hcpu_shogi": { "build": true, "test": true, "update": false },
     "ibus": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" },

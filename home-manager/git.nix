@@ -66,7 +66,9 @@ in
         format = "ssh";
 
         ssh = {
-          program = lib.getExe' pkgs.openssh "ssh-keygen";
+          # Wrap ssh-keygen to prompt on /dev/tty during YubiKey PIV touch waits
+          # and retry across the fixed 15s hardware touch timeout.
+          program = lib.getExe pkgs.local.git-ssh-sign;
           allowedSignersFile = "${config.xdg.configHome}/git/allowed_signers";
         };
       };
