@@ -45,6 +45,10 @@ in
   # Favor fast local rebuilds over maximum compression (nixpkgs defaults to level 19)
   isoImage.squashfsCompression = "zstd -Xcompression-level 1";
 
+  # Override installation-cd-minimal.nix's "minimal" edition so ISO filenames
+  # and MultiOS-USB auto-detect entries clearly say "live".
+  isoImage.edition = "live";
+
   # Lead with "Live" instead of nixpkgs's default " Installer" suffix so the boot
   # menu makes it clear this entry starts a live session without touching disks.
   isoImage.prependToMenuLabel = "Live ";
@@ -102,9 +106,29 @@ in
   # Support loopback ISO boot (e.g. MultiOS-USB) under systemd initrd.
   # Upstream nixpkgs skips `/boot/grub/loopback.cfg` when systemd initrd is enabled,
   # and stage 1 does not yet attach `findiso=` or bundle exfat in initrd.
+  # When GRUB runs in UEFI Secure Boot lockdown, warn before loading the unsigned
+  # NixOS kernel so the menu points straight to UEFI setup instead of failing silently.
   isoImage.contents = [
     {
-      source = pkgs.writeText "loopback.cfg" "source /EFI/BOOT/grub.cfg\n";
+      source = pkgs.writeText "loopback.cfg" ''
+        if [ "$lockdown" = "y" ]; then
+          set timeout=-1
+          menuentry 'Secure Boot is ON: NixOS Live ISO needs Secure Boot OFF.' {
+            true
+          }
+          menuentry 'Disable Secure Boot in UEFI, finish setup, then turn it back ON.' {
+            true
+          }
+          menuentry 'Reboot to UEFI Firmware Setup' --class settings {
+            fwsetup
+          }
+          submenu 'Continue to NixOS boot menu anyway ->' {
+            source /EFI/BOOT/grub.cfg
+          }
+        else
+          source /EFI/BOOT/grub.cfg
+        fi
+      '';
       target = "/boot/grub/loopback.cfg";
     }
   ];

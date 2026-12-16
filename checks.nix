@@ -133,6 +133,40 @@ let
       ))
     ])
     ++ (lib.optional lanzabooteInNixpkgs "Check flake.nix (inputs.lanzaboote): nixpkgs now provides lanzaboote packages (NixOS/nixpkgs#496059)");
+
+  installerConfig = outputs.nixosConfigurations.installer.config;
+  installerFileName = installerConfig.image.fileName;
+  installerLoopbackEntry = lib.findFirst (
+    entry: entry.target == "/boot/grub/loopback.cfg"
+  ) null installerConfig.isoImage.contents;
+
+  installerIsoErrors =
+    (lib.optional (
+      !(lib.hasPrefix "nixos-live-" installerFileName)
+    ) "installer image.fileName must start with \"nixos-live-\", got \"${installerFileName}\"")
+    ++ (lib.optional (lib.hasInfix "minimal" installerFileName) "installer image.fileName must not contain \"minimal\", got \"${installerFileName}\"")
+    ++ (lib.optional (installerConfig.isoImage.prependToMenuLabel != "Live ")
+      "installer isoImage.prependToMenuLabel must be \"Live \", got \"${installerConfig.isoImage.prependToMenuLabel}\""
+    )
+    ++ (lib.optional (installerConfig.isoImage.appendToMenuLabel != " (Recovery & Installer)")
+      "installer isoImage.appendToMenuLabel must be \" (Recovery & Installer)\", got \"${installerConfig.isoImage.appendToMenuLabel}\""
+    )
+    ++ (lib.optional (
+      installerLoopbackEntry == null
+    ) "installer isoImage.contents is missing /boot/grub/loopback.cfg")
+    ++ (builtins.concatMap
+      (
+        mod:
+        lib.optional (
+          !(builtins.elem mod installerConfig.boot.initrd.kernelModules)
+        ) "installer boot.initrd.kernelModules is missing \"${mod}\" required for MultiOS-USB loopback boot"
+      )
+      [
+        "loop"
+        "exfat"
+        "nls_utf8"
+      ]
+    );
 in
 {
   pkgs-list-exists =
@@ -149,6 +183,36 @@ in
     lib.throwIf (goVersionErrors != [ ])
       "Go toolchain version mismatch:\n- ${lib.concatStringsSep "\n- " goVersionErrors}"
       (pkgs.runCommandLocal "check-go-toolchain-sync" { } "touch $out");
+
+  # Verify installer Live ISO filename, menu labels, initrd modules, and MultiOS-USB
+  # loopback.cfg syntax without building the full multi-gigabyte squashfs image.
+  installer-iso-config =
+    pkgs.runCommandLocal "check-installer-iso-config"
+      {
+        nativeBuildInputs = [
+          pkgs.gnugrep
+          pkgs.grub2_efi
+        ];
+      }
+      (
+        if installerIsoErrors != [ ] then
+          ''
+            cat >&2 <<'EOF'
+            Installer ISO configuration check failed:
+            ${lib.concatMapStringsSep "\n" (err: "- ${err}") installerIsoErrors}
+            EOF
+            exit 1
+          ''
+        else
+          ''
+            set -euo pipefail
+            grub-script-check ${installerLoopbackEntry.source}
+            grep -Fq 'source /EFI/BOOT/grub.cfg' ${installerLoopbackEntry.source}
+            grep -Fq '$lockdown' ${installerLoopbackEntry.source}
+            grep -Fq 'fwsetup' ${installerLoopbackEntry.source}
+            touch "$out"
+          ''
+      );
 
   # Fail at build time instead of using `assert` in overlays so `nix flake show`,
   # `nix-diff-closures`, and unrelated builds still finish when upstream catches up.

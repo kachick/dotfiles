@@ -91,6 +91,7 @@ flowchart TD
 ```
 
 - All writes under `/` and `/home/nixos` live in RAM (`tmpfs`) and vanish on shutdown.
+- NixOS Live ISO kernels are unsigned, so turn Secure Boot off in UEFI before booting this ISO (and turn it back on after setup); when MultiOS-USB boots under Secure Boot, `loopback.cfg` displays a notice and a UEFI Firmware Setup entry.
 - `MultiOS-USB` stays read-only at `/run/loopback-host` during Live boots to protect the mounted ISO, while `SHARED_DATA` mounts read-write at `/mnt/shared` for general files and local GGUF models.
 - `loopback-iso-finder.service` is skipped on direct-burn USBs and VMs because `findiso` is absent from `/proc/cmdline`.
 - Without a local GGUF on `/mnt/shared` or `/run/loopback-host`, `llama-plamo` does not auto-start to avoid filling `tmpfs`, while manual `plamo start` falls back to `-hf`.
