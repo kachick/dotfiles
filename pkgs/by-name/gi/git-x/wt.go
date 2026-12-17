@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,9 +42,14 @@ func sortWorktrees(wts []gitcmd.Worktree, containerDir, defaultBranch string) {
 	})
 }
 
+// Why not auto-allow when sibling .envrc bytes match:
+// An unchanged .envrc (such as `use flake` or `source_env`) can still execute
+// untrusted code from other files in the checked-out branch or PR (for example
+// flake.nix). Keep direnv fail-closed unless --trust or an explicit user prompt
+// approves the target worktree.
 func maybeAllowDirenv(
 	targetDir string,
-	existing []gitcmd.Worktree,
+	_ []gitcmd.Worktree,
 	trust bool,
 	confirmFn func(dirName string, stderr io.Writer) (bool, error),
 	stderr io.Writer,
@@ -64,26 +68,6 @@ func maybeAllowDirenv(
 
 	if trust {
 		return allowDirenv(targetDir, stderr)
-	}
-
-	targetBytes, err := os.ReadFile(envrcPath)
-	if err != nil {
-		return err
-	}
-
-	// Only auto-allow when a sibling worktree already has an allowed .envrc with identical content.
-	cleanTarget := filepath.Clean(targetDir)
-	for _, wt := range existing {
-		if filepath.Clean(wt.Path) == cleanTarget {
-			continue
-		}
-		siblingBytes, err := os.ReadFile(filepath.Join(wt.Path, ".envrc"))
-		if err != nil || !bytes.Equal(targetBytes, siblingBytes) {
-			continue
-		}
-		if isDirenvAllowed(wt.Path) {
-			return allowDirenv(targetDir, stderr)
-		}
 	}
 
 	if confirmFn == nil || isDirenvAllowed(targetDir) {
@@ -289,11 +273,11 @@ func checkoutWorktreeBranch(
 ) error {
 	switch {
 	case hasLocal:
-		if err := r.Stream("worktree", "add", targetDir, branch); err != nil {
+		if err := r.Stream("worktree", "add", "--", targetDir, branch); err != nil {
 			return err
 		}
 	case hasOrigin:
-		if err := r.Stream("worktree", "add", "--track", "-b", branch, targetDir, "origin/"+branch); err != nil {
+		if err := r.Stream("worktree", "add", "--track", "-b", branch, "--", targetDir, "origin/"+branch); err != nil {
 			return err
 		}
 	default:
@@ -357,7 +341,7 @@ func addSingleBranch(branch, baseRef string, trust bool, workDir string, stdout,
 		if !r.Ok("rev-parse", "--verify", "--quiet", baseRef+"^{commit}") {
 			return fmt.Errorf("base ref %q does not resolve to a commit", baseRef)
 		}
-		if err := r.Stream("worktree", "add", "--no-track", "-b", branch, targetDir, baseRef); err != nil {
+		if err := r.Stream("worktree", "add", "--no-track", "-b", branch, "--", targetDir, baseRef); err != nil {
 			return err
 		}
 		if err := maybeAllowDirenv(targetDir, existing, trust, nil, stderr); err != nil {
@@ -383,7 +367,7 @@ func addSingleBranch(branch, baseRef string, trust bool, workDir string, stdout,
 		default:
 			return errors.New("repository has no commits to base a new branch on")
 		}
-		if err := r.Stream("worktree", "add", "--no-track", "-b", branch, targetDir, resolvedBase); err != nil {
+		if err := r.Stream("worktree", "add", "--no-track", "-b", branch, "--", targetDir, resolvedBase); err != nil {
 			return err
 		}
 		if err := maybeAllowDirenv(targetDir, existing, trust, nil, stderr); err != nil {
@@ -480,7 +464,7 @@ func addExistingBranchesInteractive(
 
 	for _, branch := range selected {
 		targetDir := targetDirs[branch]
-		if err := r.Stream("worktree", "add", targetDir, branch); err != nil {
+		if err := r.Stream("worktree", "add", "--", targetDir, branch); err != nil {
 			return err
 		}
 		if err := maybeAllowDirenv(targetDir, existing, trust, ui.confirmDirenvAllow, stderr); err != nil {
@@ -515,7 +499,7 @@ func addNewBranchFromBaseUI(
 		return fmt.Errorf("base ref %q does not resolve to a commit", baseRef)
 	}
 
-	if err := r.Stream("worktree", "add", "--no-track", "-b", branch, targetDir, baseRef); err != nil {
+	if err := r.Stream("worktree", "add", "--no-track", "-b", branch, "--", targetDir, baseRef); err != nil {
 		return err
 	}
 	if err := maybeAllowDirenv(targetDir, existing, trust, ui.confirmDirenvAllow, stderr); err != nil {

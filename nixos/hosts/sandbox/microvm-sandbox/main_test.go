@@ -231,6 +231,30 @@ func TestPatchRunnerContent(t *testing.T) {
 			t.Fatal("expected error for comma in mount path")
 		}
 	})
+
+	t.Run("rejects unsafe characters in stateDir even when plain is false", func(t *testing.T) {
+		t.Parallel()
+		_, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
+			name:     "agent-4",
+			port:     2225,
+			stateDir: "/run/user/1000/bad'dir/agent-4",
+			plain:    false,
+		})
+		if err == nil {
+			t.Fatal("expected error for single quote in stateDir")
+		}
+	})
+}
+
+func TestSafeStateDirFor(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	for _, bad := range []string{"", ".", "..", "a/b", "../escape"} {
+		if _, err := safeStateDirFor(root, bad); err == nil {
+			t.Errorf("safeStateDirFor(%q, %q) succeeded, want error", root, bad)
+		}
+	}
 }
 
 func TestValidateMountPath(t *testing.T) {

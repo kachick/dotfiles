@@ -382,7 +382,7 @@ func TestRun_InteractiveMigration(t *testing.T) {
 		}
 	})
 
-	t.Run("migrates multiple selected branches and inherits direnv trust only for matching .envrc", func(t *testing.T) {
+	t.Run("migrates multiple selected branches and keeps extra worktrees fail-closed unless --trust", func(t *testing.T) {
 		isolateEnv(t)
 		_, repoDir := setupStandardClone(t, "main")
 
@@ -433,8 +433,8 @@ func TestRun_InteractiveMigration(t *testing.T) {
 		if state := direnvAllowedState(t, mainWT); state != 0 {
 			t.Errorf("expected mainWT .envrc allowed, got %d", state)
 		}
-		if state := direnvAllowedState(t, sameWT); state != 0 {
-			t.Errorf("expected sameWT matching .envrc allowed, got %d", state)
+		if state := direnvAllowedState(t, sameWT); state == 0 {
+			t.Errorf("expected sameWT extra worktree .envrc NOT to be auto-allowed without --trust, got %d", state)
 		}
 		if state := direnvAllowedState(t, tamperedWT); state == 0 {
 			t.Errorf("expected tamperedWT differing .envrc NOT to be allowed, got %d", state)

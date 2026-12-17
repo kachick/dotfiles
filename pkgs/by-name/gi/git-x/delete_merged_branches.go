@@ -273,7 +273,7 @@ func deleteBranchEntry(r, deleteRunner *gitcmd.Runner, entry localBranch, cwdRea
 
 		if dryRun {
 			fmt.Fprintf(stdout, "[dry-run] git worktree remove %s\n", entry.wtPath)
-		} else if err := r.Stream("worktree", "remove", entry.wtPath); err != nil {
+		} else if err := r.Stream("worktree", "remove", "--", entry.wtPath); err != nil {
 			// Never pass --force so dirty worktrees or main worktrees stay safe.
 			fmt.Fprintf(stderr, "Keeping worktree %s for branch %s\n", entry.wtPath, entry.name)
 			return nil
@@ -289,7 +289,7 @@ func deleteBranchEntry(r, deleteRunner *gitcmd.Runner, entry localBranch, cwdRea
 		fmt.Fprintf(stdout, "[dry-run] git branch %s %s\n", deleteFlag, entry.name)
 		return nil
 	}
-	return deleteRunner.Stream("branch", deleteFlag, entry.name)
+	return deleteRunner.Stream("branch", deleteFlag, "--", entry.name)
 }
 
 func runDeleteMergedBranches(args []string, workDir string, stdout, stderr io.Writer) error {

@@ -1,28 +1,31 @@
+if [ "${1:-}" = "--" ]; then
+	shift
+fi
 path="$1"
 filename=$(basename -- "$path")
 extension="${filename##*.}"
 
-IFS='; ' read -r -a mime <<<"$(file --dereference --brief --mime "$path")"
+IFS='; ' read -r -a mime <<<"$(file --dereference --brief --mime -- "$path")"
 
 case "${mime[0]}" in
 text/html)
-	cha "$path"
+	cha -- "$path"
 	;;
 text/*)
 	case "$extension" in
 	md | markdown)
-		leaf --inline ansi "$path"
+		leaf --inline ansi -- "$path"
 		;;
 	*)
-		bat --color=always "$path"
+		bat --color=always -- "$path"
 		;;
 	esac
 	;;
 inode/directory)
-	la --color=always "$path"
+	la --color=always -- "$path"
 	;;
 application/x-executable)
-	hexyl --color=always "$path" | less --RAW-CONTROL-CHARS
+	hexyl --color=always -- "$path" | less --RAW-CONTROL-CHARS
 	;;
 # image/*)
 # # TODO: Support images/PDF after using sixel supported terminals for main. Alacritty isn't
@@ -34,10 +37,10 @@ application/x-executable)
 
 	case "${mime[1]}" in
 	charset=binary)
-		hexyl --color=always "$path" | less --RAW-CONTROL-CHARS
+		hexyl --color=always -- "$path" | less --RAW-CONTROL-CHARS
 		;;
 	*)
-		bat --color=always "$path"
+		bat --color=always -- "$path"
 		;;
 	esac
 	;;

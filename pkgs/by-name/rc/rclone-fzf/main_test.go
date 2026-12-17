@@ -126,6 +126,15 @@ func TestResolveMountPath(t *testing.T) {
 			t.Fatal("expected error for empty remote name")
 		}
 	})
+
+	t.Run("rejects leading hyphen and path separators", func(t *testing.T) {
+		t.Setenv("XDG_DATA_HOME", "/custom/data")
+		for _, bad := range []string{"-flag:", "--daemon:", "a/b:", "../escape:"} {
+			if _, err := resolveMountPath(bad); err == nil {
+				t.Errorf("resolveMountPath(%q) succeeded, want error", bad)
+			}
+		}
+	})
 }
 
 func TestFormatMountEntries(t *testing.T) {

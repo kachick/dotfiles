@@ -255,6 +255,15 @@ func TestRunErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("rejects non-numeric PLAMO_PORT SSRF payload", func(t *testing.T) {
+		t.Setenv("PLAMO_PORT", "18080@evil.invalid/path#")
+		var stdout, stderr bytes.Buffer
+		err := run("trans", []string{"--no-cache", "hello"}, strings.NewReader(""), &stdout, &stderr)
+		if err == nil || !strings.Contains(err.Error(), "invalid --port / PLAMO_PORT") {
+			t.Fatalf("expected invalid port error, got: %v", err)
+		}
+	})
+
 	t.Run("root help", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		err := run("plamo", []string{"--help"}, strings.NewReader(""), &stdout, &stderr)

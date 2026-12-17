@@ -74,6 +74,30 @@ func TestInitializeLinters(t *testing.T) {
 			t.Fatal("expected error on invalid input, got nil")
 		}
 	})
+
+	t.Run("rejects ref names starting with hyphen or whitespace in email", func(t *testing.T) {
+		line := "-bad 1111111111111111111111111111111111111111 refs/heads/feature 2222222222222222222222222222222222222222"
+		if _, err := initializeLinters(line, "main", "dev@example.com"); err == nil {
+			t.Fatal("expected error for ref starting with '-'")
+		}
+		goodLine := "refs/heads/feature 1111111111111111111111111111111111111111 refs/heads/feature 2222222222222222222222222222222222222222"
+		if _, err := initializeLinters(goodLine, "main", "dev@example.com --all"); err == nil {
+			t.Fatal("expected error for whitespace in email")
+		}
+	})
+}
+
+func TestPlamoServerURLValidation(t *testing.T) {
+	t.Setenv("PLAMO_PORT", "18080@evil.invalid#")
+	if _, err := plamoServerURL(); err == nil {
+		t.Fatal("expected invalid PLAMO_PORT to fail")
+	}
+
+	t.Setenv("PLAMO_PORT", "18081")
+	got, err := plamoServerURL()
+	if err != nil || got != "http://127.0.0.1:18081" {
+		t.Fatalf("plamoServerURL() = (%q, %v), want (http://127.0.0.1:18081, nil)", got, err)
+	}
 }
 
 func TestRunPipedCommands(t *testing.T) {

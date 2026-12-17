@@ -107,6 +107,7 @@ buildGo127Module (finalAttrs: {
       fileset = unions [
         ../../../../go.mod
         ../../../../internal/plamocache
+        ../../../../internal/safeguard
         (difference ./. (maybeMissing ./README.md))
       ];
     };

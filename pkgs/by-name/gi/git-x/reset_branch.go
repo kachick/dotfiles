@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/gitcmd"
 )
@@ -97,6 +98,13 @@ func runResetBranch(args []string, workDir string, stdout, stderr io.Writer) err
 	} else {
 		fs.Usage()
 		return fmt.Errorf("expected at most 1 branch argument, got %d", len(remainingArgs))
+	}
+
+	if strings.HasPrefix(*remote, "-") {
+		return fmt.Errorf("invalid remote name: %q", *remote)
+	}
+	if strings.HasPrefix(targetBranch, "-") {
+		return fmt.Errorf("invalid branch name: %q", targetBranch)
 	}
 
 	if err := guardCleanBareDefaultWorktree(r, workDir, targetBranch, stdout, stderr); err != nil {

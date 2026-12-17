@@ -200,3 +200,68 @@ func TestSync_StateTrackingAndWarnOverwrite(t *testing.T) {
 		t.Fatalf("dst = %q, want v3\\n", gotDst)
 	}
 }
+
+func TestSync_PrevHashWithoutOnWrittenDoesNotPanic(t *testing.T) {
+	dstDir := t.TempDir()
+	dstPath := filepath.Join(dstDir, "config.toml")
+	if err := os.WriteFile(dstPath, []byte("v1\n"), 0o600); err != nil {
+		t.Fatalf("write initial dst: %v", err)
+	}
+	v1Hash := SHA256Hex([]byte("v1\n"))
+	fsys := fstest.MapFS{"config.toml": &fstest.MapFile{Data: []byte("v2\n")}}
+
+	res, err := Sync(
+		[]Entry{{SrcFS: fsys, SrcPath: "config.toml", DstPath: dstPath, Perm: 0o600}},
+		Options{
+			PrevHash: func(string) (string, bool) { return v1Hash, true },
+		},
+	)
+	if err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	if len(res) != 1 || res[0].Status != StatusUpdated {
+		t.Fatalf("got %+v, want single StatusUpdated", res)
+	}
+}
+
+func TestSync_DoesNotFollowSymlinksOnWriteOrBackup(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(dir, "outside.txt")
+	if err := os.WriteFile(outside, []byte("secret-outside\n"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	outsideBak := filepath.Join(dir, "outside-bak.txt")
+	if err := os.WriteFile(outsideBak, []byte("secret-bak\n"), 0o600); err != nil {
+		t.Fatalf("write outside-bak: %v", err)
+	}
+
+	dstPath := filepath.Join(dir, "target.txt")
+	if err := os.Symlink(outside, dstPath); err != nil {
+		t.Fatalf("symlink dst: %v", err)
+	}
+	if err := os.Symlink(outsideBak, dstPath+".bak"); err != nil {
+		t.Fatalf("symlink bak: %v", err)
+	}
+
+	fsys := fstest.MapFS{"target.txt": &fstest.MapFile{Data: []byte("new-data\n")}}
+	res, err := Sync(
+		[]Entry{{SrcFS: fsys, SrcPath: "target.txt", DstPath: dstPath, Perm: 0o600}},
+		Options{Conflict: ConflictBackup},
+	)
+	if err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	if len(res) != 1 || res[0].Status != StatusBackedUp {
+		t.Fatalf("got %+v, want StatusBackedUp", res)
+	}
+
+	if got, _ := os.ReadFile(outside); string(got) != "secret-outside\n" {
+		t.Fatalf("outside target modified via symlink: %q", got)
+	}
+	if got, _ := os.ReadFile(outsideBak); string(got) != "secret-bak\n" {
+		t.Fatalf("outside backup target modified via symlink: %q", got)
+	}
+	if info, err := os.Lstat(dstPath); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("dstPath should be a regular file, err=%v mode=%v", err, info.Mode())
+	}
+}

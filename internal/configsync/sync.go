@@ -13,6 +13,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/kachick/dotfiles/internal/safeguard"
 )
 
 // ConflictPolicy controls how Sync handles a destination file that differs from the source.
@@ -234,8 +236,10 @@ func syncOne(f fileSpec, opts Options, reader *bufio.Reader, overwriteAll *bool)
 			if err := writeTarget(f.dstPath, srcBytes, f.perm, f.dirPerm); err != nil {
 				return Result{}, err
 			}
-			if err := opts.OnWritten(f.dstPath, srcHash); err != nil {
-				return Result{}, err
+			if opts.OnWritten != nil {
+				if err := opts.OnWritten(f.dstPath, srcHash); err != nil {
+					return Result{}, err
+				}
 			}
 			return Result{SrcPath: f.srcPath, DstPath: f.dstPath, Status: StatusUpdated, Diff: diff}, nil
 		}
@@ -315,11 +319,21 @@ func syncOne(f fileSpec, opts Options, reader *bufio.Reader, overwriteAll *bool)
 			if err := writeTarget(f.dstPath, srcBytes, f.perm, f.dirPerm); err != nil {
 				return Result{}, err
 			}
+			if opts.OnWritten != nil {
+				if err := opts.OnWritten(f.dstPath, srcHash); err != nil {
+					return Result{}, err
+				}
+			}
 			return Result{SrcPath: f.srcPath, DstPath: f.dstPath, Status: StatusOverwritten, Diff: diff}, nil
 		case "a":
 			*overwriteAll = true
 			if err := writeTarget(f.dstPath, srcBytes, f.perm, f.dirPerm); err != nil {
 				return Result{}, err
+			}
+			if opts.OnWritten != nil {
+				if err := opts.OnWritten(f.dstPath, srcHash); err != nil {
+					return Result{}, err
+				}
 			}
 			return Result{SrcPath: f.srcPath, DstPath: f.dstPath, Status: StatusOverwritten, Diff: diff}, nil
 		case "b":
@@ -329,6 +343,11 @@ func syncOne(f fileSpec, opts Options, reader *bufio.Reader, overwriteAll *bool)
 			}
 			if err := writeTarget(f.dstPath, srcBytes, f.perm, f.dirPerm); err != nil {
 				return Result{}, err
+			}
+			if opts.OnWritten != nil {
+				if err := opts.OnWritten(f.dstPath, srcHash); err != nil {
+					return Result{}, err
+				}
 			}
 			return Result{SrcPath: f.srcPath, DstPath: f.dstPath, Status: StatusBackedUp, Diff: diff, BackupPath: backupPath}, nil
 		default:
@@ -368,37 +387,27 @@ func promptChoice(reader *bufio.Reader, out io.Writer, dstPath string) (string, 
 
 func backupFile(dstPath string) (string, error) {
 	backupPath := dstPath + ".bak"
+	info, err := os.Lstat(dstPath)
+	if err != nil {
+		return "", fmt.Errorf("lstat %s for backup: %w", dstPath, err)
+	}
+	// Move symlinks directly instead of reading through them so backup never copies or follows a link target.
+	if info.Mode()&os.ModeSymlink != 0 {
+		if err := os.Rename(dstPath, backupPath); err != nil {
+			return "", fmt.Errorf("moving symlink %s to %s: %w", dstPath, backupPath, err)
+		}
+		return backupPath, nil
+	}
 	body, err := os.ReadFile(dstPath)
 	if err != nil {
 		return "", fmt.Errorf("reading %s for backup: %w", dstPath, err)
 	}
-	info, err := os.Stat(dstPath)
-	if err != nil {
-		return "", fmt.Errorf("stat %s for backup: %w", dstPath, err)
-	}
-	if err := os.WriteFile(backupPath, body, info.Mode().Perm()); err != nil {
+	if err := safeguard.WriteFileAtomic(backupPath, body, info.Mode().Perm(), defaultDirPerm); err != nil {
 		return "", fmt.Errorf("writing backup %s: %w", backupPath, err)
 	}
 	return backupPath, nil
 }
 
 func writeTarget(dstPath string, data []byte, perm, dirPerm fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(dstPath), dirPerm); err != nil {
-		return fmt.Errorf("creating parent directory for %s: %w", dstPath, err)
-	}
-	// Remove an existing symlink or read-only file before writing the writable copy.
-	if info, err := os.Lstat(dstPath); err == nil {
-		if (info.Mode()&os.ModeSymlink) != 0 || (info.Mode().Perm()&0o200) == 0 {
-			if err := os.Remove(dstPath); err != nil {
-				return fmt.Errorf("removing %s: %w", dstPath, err)
-			}
-		}
-	}
-	if err := os.WriteFile(dstPath, data, perm); err != nil {
-		return fmt.Errorf("writing %s: %w", dstPath, err)
-	}
-	if err := os.Chmod(dstPath, perm); err != nil {
-		return fmt.Errorf("chmod %s: %w", dstPath, err)
-	}
-	return nil
+	return safeguard.WriteFileAtomic(dstPath, data, perm, dirPerm)
 }

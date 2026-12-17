@@ -318,7 +318,7 @@ func removeWorktreeSafely(
 
 	// Never pass --force so dirty worktrees are not deleted without warning.
 	r := gitcmd.NewIsolated(ctx.ContainerDir, stderr, stderr)
-	if err := r.Stream("worktree", "remove", wt.Path); err != nil {
+	if err := r.Stream("worktree", "remove", "--", wt.Path); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "Removed worktree: %s\n", wt.Path)

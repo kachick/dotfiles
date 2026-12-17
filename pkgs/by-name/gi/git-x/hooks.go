@@ -116,7 +116,7 @@ func runHooksPrePush(args []string, stdin io.Reader, _, stderr io.Writer) error 
 		lineNumber += 1
 		lintersForEntry, err := initializeLinters(line, remoteDefaultBranch, email)
 		if err != nil {
-			fmt.Fprintln(stderr, "Error:", err)
+			return fmt.Errorf("line %d: %w", lineNumber, err)
 		}
 		for desc, linter := range lintersForEntry {
 			if linter.Tag == subcommand {
@@ -157,6 +157,13 @@ func initializeLinters(line string, remoteBranch string, email string) (map[stri
 		return nil, nil
 	}
 
+	if strings.HasPrefix(localRef, "-") || strings.HasPrefix(remoteBranch, "-") {
+		return nil, fmt.Errorf("invalid ref name starting with '-': local=%q remote=%q", localRef, remoteBranch)
+	}
+	if strings.ContainsAny(email, " \t\r\n") || strings.ContainsAny(remoteBranch, " \t\r\n") {
+		return nil, fmt.Errorf("invalid whitespace in hook parameters")
+	}
+
 	return map[string]githooks.Linter{
 		"prevent secrets in log and diff": {Tag: "betterleaks", Script: func() error {
 			// NOTE: betterleaks runs `git log -p` without `--no-textconv` and `--no-ext-diff`.
@@ -165,7 +172,7 @@ func initializeLinters(line string, remoteBranch string, email string) (map[stri
 			// Upstream is addressing this in https://github.com/betterleaks/betterleaks/pull/401.
 			// For now, repositories with such setups can bypass this hook with:
 			//   git config set hook.pre-push-no-leaks.enabled false
-			cmd := exec.Command("betterleaks", "--verbose", "git", fmt.Sprintf("--log-opts=--author=%s %s..%s", email, remoteBranch, localRef))
+			cmd := exec.Command("betterleaks", "--verbose", "git", fmt.Sprintf("--log-opts=--fixed-strings --author=%s %s..%s --", email, remoteBranch, localRef))
 			out, err := cmd.CombinedOutput()
 			log.Println(strings.Join(cmd.Args, " "))
 			log.Println(string(out))
@@ -176,7 +183,7 @@ func initializeLinters(line string, remoteBranch string, email string) (map[stri
 			// TODO: betterleaks v1 does not scan commit messages with the "git" subcommand.
 			// Consider replacing this separate stdin scan with --include=commit-messages when upgrading to betterleaks v2.
 			msgOut, msgErr := runPipedCommands(
-				[]string{"git", "log", "--author=" + email, "--format=%B", fmt.Sprintf("%s..%s", remoteBranch, localRef)},
+				[]string{"git", "log", "--fixed-strings", "--author=" + email, "--format=%B", fmt.Sprintf("%s..%s", remoteBranch, localRef), "--"},
 				[]string{"betterleaks", "--verbose", "stdin"},
 			)
 			log.Println(string(msgOut))
@@ -206,14 +213,14 @@ func initializeLinters(line string, remoteBranch string, email string) (map[stri
 // failing commits that fix existing typos.
 func checkCommitsTypos(remoteBranch, localRef, email string) ([]byte, error) {
 	revRange := fmt.Sprintf("%s..%s", remoteBranch, localRef)
-	messages, err := runCommandStdout([]string{"git", "log", "--author=" + email, "--format=%B", revRange})
+	messages, err := runCommandStdout([]string{"git", "log", "--fixed-strings", "--author=" + email, "--format=%B", revRange, "--"})
 	if err != nil {
 		return messages, err
 	}
 
 	patch, err := runCommandStdout([]string{
 		"git", "log", "--no-ext-diff", "--no-textconv",
-		"--author=" + email, "--format=", "--patch", "--unified=0", revRange,
+		"--fixed-strings", "--author=" + email, "--format=", "--patch", "--unified=0", revRange, "--",
 	})
 	if err != nil {
 		return patch, err

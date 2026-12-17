@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kachick/dotfiles/internal/safeguard"
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/gitcmd"
 )
 
@@ -20,12 +20,12 @@ const (
 	defaultLogFormat = "format:%C(cyan)%ad %C(auto)%h %C(auto)%s %C(auto)%d"
 )
 
-func plamoServerURL() string {
-	port := os.Getenv("PLAMO_PORT")
-	if port == "" {
-		port = defaultPlamoPort
+func plamoServerURL() (string, error) {
+	url, err := safeguard.LocalLoopbackURL(os.Getenv("PLAMO_PORT"), defaultPlamoPort)
+	if err != nil {
+		return "", fmt.Errorf("invalid PLAMO_PORT: %w", err)
 	}
-	return fmt.Sprintf("http://127.0.0.1:%s", port)
+	return url, nil
 }
 
 func isDir(path string) bool {
@@ -117,11 +117,15 @@ func isDirenvAllowed(dir string) bool {
 }
 
 func allowDirenv(dir string, stderr io.Writer) error {
-	cmd := exec.Command("direnv", "allow", dir)
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("resolve direnv target %s: %w", dir, err)
+	}
+	cmd := exec.Command("direnv", "allow", absDir)
 	cmd.Stdout = stderr
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("direnv allow %s: %w", dir, err)
+		return fmt.Errorf("direnv allow %s: %w", absDir, err)
 	}
 	return nil
 }
@@ -133,28 +137,12 @@ func allowDirenvIfTrusted(targetDir string, trusted bool, stderr io.Writer) erro
 	return allowDirenv(targetDir, stderr)
 }
 
-func maybeAllowExtraWorktreeDirenv(targetDir, currentWT string, wasTrusted, trust bool, stderr io.Writer) error {
-	envrcPath := filepath.Join(targetDir, ".envrc")
-	if !isRegularOrSymlinkNonDir(envrcPath) {
-		return nil
-	}
-	if trust {
-		return allowDirenv(targetDir, stderr)
-	}
-	if !wasTrusted {
-		return nil
-	}
-
-	targetBytes, err := os.ReadFile(envrcPath)
-	if err != nil {
-		return err
-	}
-	currentBytes, err := os.ReadFile(filepath.Join(currentWT, ".envrc"))
-	if err != nil || !bytes.Equal(targetBytes, currentBytes) {
-		return nil
-	}
-	// Only auto-allow when the extra worktree's .envrc matches the already-trusted current worktree.
-	return allowDirenv(targetDir, stderr)
+// Why not auto-allow extra worktrees when .envrc bytes match:
+// An identical .envrc (e.g. `use flake` or `source_env`) still executes code
+// loaded from other files in that branch such as flake.nix, so byte equality
+// alone is unsafe. Require explicit --trust instead.
+func maybeAllowExtraWorktreeDirenv(targetDir string, trust bool, stderr io.Writer) error {
+	return allowDirenvIfTrusted(targetDir, trust, stderr)
 }
 
 func shellQuote(s string) string {

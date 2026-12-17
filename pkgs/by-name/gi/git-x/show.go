@@ -697,7 +697,7 @@ func buildSystemPrompt(surroundingContext string) string {
 }
 
 func buildCommitContext(rev, workDir string) string {
-	cmd := exec.Command("git", "diff-tree", "--no-commit-id", "--name-only", "-r", rev)
+	cmd := exec.Command("git", "diff-tree", "--no-commit-id", "--name-only", "-r", rev, "--")
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
@@ -774,7 +774,7 @@ func translateMessage(ctx context.Context, serverURL, message, surroundingContex
 }
 
 func loadCommitTranslationInput(rev, workDir string) (msg, commitContext, systemPrompt string, err error) {
-	gitLogCmd := exec.Command("git", "log", "-1", "--format=%B", rev)
+	gitLogCmd := exec.Command("git", "log", "-1", "--format=%B", rev, "--")
 	if workDir != "" {
 		gitLogCmd.Dir = workDir
 	}
@@ -822,7 +822,10 @@ func runShow(args []string, workDir string, stdin io.Reader, stdout, stderr io.W
 		// Check persistent cache before llama-server health so cached commits stay readable offline.
 		translated, ok := plamocache.Read(cacheDir, cacheKey)
 		if !ok {
-			serverURL := plamoServerURL()
+			serverURL, err := plamoServerURL()
+			if err != nil {
+				return err
+			}
 			ctx := context.Background()
 			if err := checkServerHealth(ctx, serverURL); err != nil {
 				return fmt.Errorf("llama-server is not reachable at %s: %w\nStart the service with: plamo start", serverURL, err)

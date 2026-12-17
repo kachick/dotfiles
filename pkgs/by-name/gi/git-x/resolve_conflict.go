@@ -43,7 +43,7 @@ func runResolveConflict(args []string, workDir string, stdin io.Reader, stdout, 
 		return nil
 	}
 
-	rgArgs := append([]string{"--vimgrep", "--fixed-strings", "<<<<<< HEAD"}, unmerged...)
+	rgArgs := append([]string{"--vimgrep", "--fixed-strings", "--", "<<<<<< HEAD"}, unmerged...)
 	rgCmd := exec.Command("rg", rgArgs...)
 	if workDir != "" {
 		rgCmd.Dir = workDir
@@ -73,7 +73,7 @@ func runResolveConflict(args []string, workDir string, stdin io.Reader, stdout, 
 	const maxHsplitsPerBatch = 3
 	for i := 0; i < len(locations); i += maxHsplitsPerBatch {
 		end := min(i+maxHsplitsPerBatch, len(locations))
-		hxArgs := append([]string{"--hsplit"}, locations[i:end]...)
+		hxArgs := append([]string{"--hsplit", "--"}, locations[i:end]...)
 		hxCmd := exec.Command("hx", hxArgs...)
 		if workDir != "" {
 			hxCmd.Dir = workDir

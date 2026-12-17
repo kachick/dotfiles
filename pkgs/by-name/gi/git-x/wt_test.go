@@ -227,7 +227,7 @@ func TestRunWT_AddListPath(t *testing.T) {
 		}
 	})
 
-	t.Run("handles direnv trust fail-closed and propagates only identical trusted .envrc", func(t *testing.T) {
+	t.Run("handles direnv trust fail-closed even when sibling .envrc bytes match", func(t *testing.T) {
 		isolateEnv(t)
 		_, defaultWT := setupCleanBareRepo(t, "main", []string{"feat/tampered"}, "export SAFE_VAR=1\n")
 
@@ -259,8 +259,8 @@ func TestRunWT_AddListPath(t *testing.T) {
 			t.Fatalf("add trusted failed: %v, stderr: %s", err, stderr.String())
 		}
 		trustedWT := strings.TrimSpace(stdout.String())
-		if state := direnvAllowedState(t, trustedWT); state != 0 {
-			t.Fatalf("expected identical .envrc to be auto-allowed, got state=%d", state)
+		if state := direnvAllowedState(t, trustedWT); state == 0 {
+			t.Fatalf("expected identical .envrc NOT to be auto-allowed without --trust, got state=%d", state)
 		}
 
 		stdout.Reset()
@@ -392,7 +392,7 @@ func TestRunWT_AddInteractive(t *testing.T) {
 		}
 	})
 
-	t.Run("defaults bare add to interactive mode, excludes checked-out branches, propagates direnv trust, and prints single cd target", func(t *testing.T) {
+	t.Run("defaults bare add to interactive mode, excludes checked-out branches, keeps direnv fail-closed, and prints single cd target", func(t *testing.T) {
 		isolateEnv(t)
 		repoDir, defaultWT := setupCleanBareRepo(t, "main", nil, "export SHARED=1\n")
 
@@ -450,8 +450,8 @@ func TestRunWT_AddInteractive(t *testing.T) {
 		if got := runGit(t, tamperedWT, "symbolic-ref", "--short", "HEAD"); got != "feat/tampered-envrc" {
 			t.Errorf("tamperedWT branch = %q, want feat/tampered-envrc", got)
 		}
-		if state := direnvAllowedState(t, sameWT); state != 0 {
-			t.Errorf("expected sameWT .envrc auto-allowed, got %d", state)
+		if state := direnvAllowedState(t, sameWT); state == 0 {
+			t.Errorf("expected sameWT .envrc NOT to be auto-allowed without explicit approval, got %d", state)
 		}
 		if state := direnvAllowedState(t, tamperedWT); state == 0 {
 			t.Errorf("expected tamperedWT .envrc NOT to be auto-allowed, got %d", state)

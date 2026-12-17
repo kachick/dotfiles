@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/kachick/dotfiles/internal/safeguard"
 )
 
 const (
@@ -118,8 +120,11 @@ func stateRoot() string {
 	return filepath.Join(fmt.Sprintf("/run/user/%d", os.Getuid()), "microvm-sandbox")
 }
 
-func stateDirFor(root, name string) string {
-	return filepath.Join(root, name)
+func safeStateDirFor(root, name string) (string, error) {
+	if err := validateName(name); err != nil {
+		return "", err
+	}
+	return safeguard.SafeChildPath(root, name)
 }
 
 func validateName(name string) error {
@@ -244,6 +249,13 @@ func guestHostname(name string) string {
 }
 
 func patchRunnerContent(src string, opts patchOptions) (string, error) {
+	if err := validateName(opts.name); err != nil {
+		return "", err
+	}
+	if strings.ContainsAny(opts.stateDir, "',\r\n") {
+		return "", fmt.Errorf("state dir contains unsupported characters: %q", opts.stateDir)
+	}
+
 	requiredTokens := []string{
 		"-name sandbox",
 		"-chardev 'stdio,id=stdio,signal=off'",
@@ -400,7 +412,10 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 	}
 
 	root := stateRoot()
-	stateDir := stateDirFor(root, opts.name)
+	stateDir, err := safeStateDirFor(root, opts.name)
+	if err != nil {
+		return err
+	}
 	pidFile := filepath.Join(stateDir, "qemu.pid")
 	portFile := filepath.Join(stateDir, "ssh.port")
 
@@ -519,7 +534,10 @@ func printConsoleTail(path string, w io.Writer) {
 }
 
 func requireRunningPort(root, name string) (int, error) {
-	stateDir := stateDirFor(root, name)
+	stateDir, err := safeStateDirFor(root, name)
+	if err != nil {
+		return 0, err
+	}
 	if !isRunning(filepath.Join(stateDir, "qemu.pid")) {
 		return 0, fmt.Errorf("instance '%s' is not running", name)
 	}
@@ -739,7 +757,10 @@ func cmdStatus(stdout io.Writer) error {
 }
 
 func stopInstance(root, name string, stdout io.Writer) error {
-	stateDir := stateDirFor(root, name)
+	stateDir, err := safeStateDirFor(root, name)
+	if err != nil {
+		return err
+	}
 	info, err := os.Stat(stateDir)
 	if err != nil || !info.IsDir() {
 		return fmt.Errorf("instance '%s' is not found", name)
@@ -778,6 +799,9 @@ func stopAllInstances(root string, stdout io.Writer) error {
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() {
+			continue
+		}
+		if err := validateName(entry.Name()); err != nil {
 			continue
 		}
 		if err := stopInstance(root, entry.Name(), stdout); err != nil {

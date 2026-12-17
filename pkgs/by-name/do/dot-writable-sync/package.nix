@@ -18,6 +18,7 @@ buildGo127Module (finalAttrs: {
       fileset = unions [
         ../../../../go.mod
         ../../../../internal/configsync
+        ../../../../internal/safeguard
         ./.
       ];
     };

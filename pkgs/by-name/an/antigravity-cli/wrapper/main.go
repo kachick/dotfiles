@@ -116,6 +116,74 @@ func gitOutput(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// validateWorktreeCommonDir verifies that gitDir and commonDir form a genuine
+// linked worktree pair pointing back to topLevel's .git file. Without this
+// check, an untrusted repository could craft a .git/commondir file pointing at
+// an arbitrary host directory (such as ~/.ssh) and get read_file permission.
+func validateWorktreeCommonDir(gitDir, commonDir, topLevel string) (string, bool) {
+	if gitDir == "" || commonDir == "" || topLevel == "" || gitDir == commonDir {
+		return "", false
+	}
+	if !filepath.IsAbs(gitDir) || !filepath.IsAbs(commonDir) || !filepath.IsAbs(topLevel) {
+		return "", false
+	}
+
+	resolvedCommon, err := filepath.EvalSymlinks(commonDir)
+	if err != nil {
+		return "", false
+	}
+	if strings.ContainsAny(resolvedCommon, ")\r\n\x00") {
+		return "", false
+	}
+
+	// Verify commonDir looks like a real git directory (HEAD file and objects dir).
+	headInfo, err := os.Stat(filepath.Join(resolvedCommon, "HEAD"))
+	if err != nil || headInfo.IsDir() {
+		return "", false
+	}
+	objectsInfo, err := os.Stat(filepath.Join(resolvedCommon, "objects"))
+	if err != nil || !objectsInfo.IsDir() {
+		return "", false
+	}
+
+	resolvedGitDir, err := filepath.EvalSymlinks(gitDir)
+	if err != nil {
+		return "", false
+	}
+	worktreesDir := filepath.Join(resolvedCommon, "worktrees")
+	if filepath.Dir(resolvedGitDir) != worktreesDir {
+		return "", false
+	}
+
+	// Require bidirectional confirmation: commonDir/worktrees/<name>/gitdir must
+	// resolve back to topLevel/.git so an untrusted repo cannot point at another
+	// repository's .git directory or an arbitrary host path.
+	backRefBytes, err := os.ReadFile(filepath.Join(resolvedGitDir, "gitdir"))
+	if err != nil {
+		return "", false
+	}
+	backRef := strings.TrimSpace(string(backRefBytes))
+	if backRef == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(backRef) {
+		backRef = filepath.Join(resolvedGitDir, backRef)
+	}
+	resolvedBackRef, err := filepath.EvalSymlinks(backRef)
+	if err != nil {
+		return "", false
+	}
+	resolvedDotGit, err := filepath.EvalSymlinks(filepath.Join(topLevel, ".git"))
+	if err != nil {
+		return "", false
+	}
+	if resolvedBackRef != resolvedDotGit {
+		return "", false
+	}
+
+	return resolvedCommon, true
+}
+
 // Inject read-only sandbox access for the shared .git directory in linked
 // worktrees so read-only git commands keep working inside the sandbox.
 func buildInjectedArgs(args []string, home string) []string {
@@ -128,16 +196,20 @@ func buildInjectedArgs(args []string, home string) []string {
 		return args
 	}
 
+	topLevel, err := gitOutput("rev-parse", "--path-format=absolute", "--show-toplevel")
+	if err != nil || topLevel == "" {
+		return args
+	}
 	gitDir, err := gitOutput("rev-parse", "--path-format=absolute", "--git-dir")
 	if err != nil || gitDir == "" {
 		return args
 	}
 	commonDir, err := gitOutput("rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil || commonDir == "" || gitDir == commonDir || !filepath.IsAbs(commonDir) {
+	if err != nil {
 		return args
 	}
-	info, err := os.Stat(commonDir)
-	if err != nil || !info.IsDir() {
+	verifiedCommonDir, ok := validateWorktreeCommonDir(gitDir, commonDir, topLevel)
+	if !ok {
 		return args
 	}
 
@@ -147,7 +219,7 @@ func buildInjectedArgs(args []string, home string) []string {
 		return args
 	}
 
-	rule := fmt.Sprintf("read_file(%s)", commonDir)
+	rule := fmt.Sprintf("read_file(%s)", verifiedCommonDir)
 	merged, err := mergeSettingsJSON(data, rule)
 	if err != nil {
 		return args

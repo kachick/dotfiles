@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/kachick/dotfiles/internal/plamocache"
+	"github.com/kachick/dotfiles/internal/safeguard"
 )
 
 const (
@@ -337,7 +338,10 @@ func runTrans(progName string, args []string, stdin io.Reader, stdout, stderr io
 		}
 	}
 
-	serverURL := fmt.Sprintf("http://127.0.0.1:%s", port)
+	serverURL, err := safeguard.LocalLoopbackURL(port, defaultPort)
+	if err != nil {
+		return fmt.Errorf("invalid --port / PLAMO_PORT: %w", err)
+	}
 
 	ctx := context.Background()
 	client := &http.Client{Timeout: 1 * time.Second}

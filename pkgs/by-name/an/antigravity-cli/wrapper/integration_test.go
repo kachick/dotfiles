@@ -65,4 +65,25 @@ func TestBuildInjectedArgsInWorktree(t *testing.T) {
 	if len(gotWT) != 3 || gotWT[0] != "--settings" || gotWT[2] != "--mode=auto" {
 		t.Fatalf("worktree args = %v, want [--settings <json> --mode=auto]", gotWT)
 	}
+
+	// Untrusted repository crafting .git/commondir pointing at an arbitrary host directory must not get read_file permission.
+	secretDir := filepath.Join(tmp, "secret")
+	if err := os.MkdirAll(secretDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	evilRepo := filepath.Join(tmp, "evil")
+	evilGitDir := filepath.Join(evilRepo, ".git")
+	if err := os.MkdirAll(evilGitDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit("-C", evilRepo, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(evilGitDir, "commondir"), []byte(secretDir+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(evilRepo)
+	gotEvil := buildInjectedArgs([]string{"--mode=auto"}, home)
+	if !reflect.DeepEqual(gotEvil, []string{"--mode=auto"}) {
+		t.Fatalf("crafted commondir must not inject --settings, got: %v", gotEvil)
+	}
 }

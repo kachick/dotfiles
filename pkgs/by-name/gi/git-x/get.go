@@ -219,7 +219,7 @@ func runGet(args []string, stdout, stderr io.Writer) error {
 		}
 		// Route git output to stderr so stdout only emits the final worktree path.
 		r := gitcmd.NewIsolated("", stderr, stderr)
-		if err := r.Stream("clone", "--bare", cloneURL, gitDir); err != nil {
+		if err := r.Stream("clone", "--bare", "--", cloneURL, gitDir); err != nil {
 			_ = os.Remove(repoDir)
 			return err
 		}

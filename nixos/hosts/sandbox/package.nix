@@ -21,6 +21,7 @@ pkgs.buildGo127Module {
       root = ../../..;
       fileset = unions [
         ../../../go.mod
+        ../../../internal/safeguard
         ./microvm-sandbox
       ];
     };

@@ -297,13 +297,13 @@ func wtRunPRWithDeps(args []string, workDir string, deps wtPRDeps, stdout, stder
 	if err != nil {
 		return err
 	}
-	if err := r.Stream("worktree", "add", "--detach", targetDir, baseRef); err != nil {
+	if err := r.Stream("worktree", "add", "--detach", "--", targetDir, baseRef); err != nil {
 		return err
 	}
 
 	forceCheckout := *force || shouldAutoForcePRCheckout(r, workDir, defaultBranch, targetRepo, localBranch, "", deps.lookupPRs, stderr)
 	if err := deps.checkoutPR(targetDir, prRef, targetRepo, explicitBranch, forceCheckout, stderr); err != nil {
-		_ = r.Stream("worktree", "remove", "--force", targetDir)
+		_ = r.Stream("worktree", "remove", "--force", "--", targetDir)
 		return err
 	}
 
@@ -421,7 +421,7 @@ func wtRunPromote(args []string, workDir string, stdout, stderr io.Writer) error
 		return fmt.Errorf("default branch %q does not exist locally or on origin", defaultBranch)
 	}
 
-	if err := r.Stream("worktree", "add", targetDir, curBranch); err != nil {
+	if err := r.Stream("worktree", "add", "--", targetDir, curBranch); err != nil {
 		// Best-effort rollback so the user stays on the original branch if worktree creation fails.
 		_ = curRunner.Stream("switch", curBranch)
 		return err

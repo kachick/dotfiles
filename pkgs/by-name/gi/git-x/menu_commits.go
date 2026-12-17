@@ -376,7 +376,7 @@ func loadCommitIndex(workDir string, limit int) ([]string, map[string]int) {
 }
 
 func fetchFollowingRevs(workDir, rev string) []string {
-	cmd := exec.Command("git", "log", "--format=%h", "-n", "3", rev)
+	cmd := exec.Command("git", "log", "--format=%h", "-n", "3", rev, "--")
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
@@ -392,7 +392,11 @@ func fetchFollowingRevs(workDir, rev string) []string {
 }
 
 func runCommitTranslationWorker(ctx context.Context, selfExe, workDir, cacheDir, fzfSock string, stderr io.Writer) {
-	serverURL := plamoServerURL()
+	serverURL, err := plamoServerURL()
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return
+	}
 
 	focusFile := filepath.Join(cacheDir, "current_focus")
 	serviceDownFile := filepath.Join(cacheDir, "service_down")

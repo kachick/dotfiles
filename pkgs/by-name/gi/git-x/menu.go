@@ -219,7 +219,7 @@ func (ui menuInteractiveUI) withDefaults() menuInteractiveUI {
 	}
 	if ui.browseRev == nil {
 		ui.browseRev = func(workDir, rev string, stderr io.Writer) error {
-			cmd := exec.Command("gh", "browse", rev)
+			cmd := exec.Command("gh", "browse", "--", rev)
 			if workDir != "" {
 				cmd.Dir = workDir
 			}
@@ -317,7 +317,7 @@ func renderPlainCommitInDir(workDir, revRaw string, stdout, stderr io.Writer) er
 		return nil
 	}
 	// Avoid invoking textconv/ext-diff drivers (e.g. passage age decryptors) during previews.
-	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", rev)
+	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", rev, "--")
 	if workDir != "" {
 		cmd.Dir = workDir
 	}
@@ -329,7 +329,7 @@ func renderTagPreview(workDir, tag string, stdout, stderr io.Writer) error {
 	if tag == "" {
 		return nil
 	}
-	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", tag)
+	cmd := exec.Command("git", "show", "--no-textconv", "--no-ext-diff", "--color=always", tag, "--")
 	if workDir != "" {
 		cmd.Dir = workDir
 	}

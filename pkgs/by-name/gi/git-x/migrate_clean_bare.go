@@ -258,9 +258,9 @@ func migrateRepo(repoDir string, opts migrateOptions, stdout, stderr io.Writer) 
 	hasBranch := r.Ok("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	var worktreeErr error
 	if hasBranch {
-		worktreeErr = r.Stream("worktree", "add", "--no-checkout", targetDir, branch)
+		worktreeErr = r.Stream("worktree", "add", "--no-checkout", "--", targetDir, branch)
 	} else {
-		worktreeErr = r.Stream("worktree", "add", "--orphan", "-b", branch, targetDir)
+		worktreeErr = r.Stream("worktree", "add", "--orphan", "-b", branch, "--", targetDir)
 	}
 	if worktreeErr != nil {
 		_ = os.RemoveAll(targetDir)
@@ -308,7 +308,7 @@ func migrateRepo(repoDir string, opts migrateOptions, stdout, stderr io.Writer) 
 
 	for _, extra := range extraBranches {
 		extraDir := targetDirs[extra]
-		if err := r.Stream("worktree", "add", extraDir, extra); err != nil {
+		if err := r.Stream("worktree", "add", "--", extraDir, extra); err != nil {
 			return err
 		}
 	}
@@ -322,7 +322,7 @@ func migrateRepo(repoDir string, opts migrateOptions, stdout, stderr io.Writer) 
 	}
 	for _, extra := range extraBranches {
 		extraDir := targetDirs[extra]
-		if err := maybeAllowExtraWorktreeDirenv(extraDir, targetDir, wasTrusted, opts.trust, stderr); err != nil {
+		if err := maybeAllowExtraWorktreeDirenv(extraDir, opts.trust, stderr); err != nil {
 			return err
 		}
 		fmt.Fprintf(stderr, "Added worktree: %s (branch %s)\n", extraDir, extra)

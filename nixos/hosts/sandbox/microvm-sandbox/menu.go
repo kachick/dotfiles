@@ -302,11 +302,10 @@ func renderInstancePreview(root, name string, stdout io.Writer) error {
 	if name == "" {
 		return nil
 	}
-	if err := validateName(name); err != nil {
+	stateDir, err := safeStateDirFor(root, name)
+	if err != nil {
 		return err
 	}
-
-	stateDir := stateDirFor(root, name)
 	if info, err := os.Stat(stateDir); err != nil || !info.IsDir() {
 		_, err := fmt.Fprintf(stdout, "Instance %q not found.\n", name)
 		return err

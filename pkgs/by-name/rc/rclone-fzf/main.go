@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/kachick/dotfiles/internal/safeguard"
 )
 
 const mountinfoPath = "/proc/self/mountinfo"
@@ -135,7 +137,7 @@ func formatMountEntries(entries []MountEntry, w io.Writer) error {
 
 func resolveMountPath(remote string) (string, error) {
 	name := strings.TrimSuffix(remote, ":")
-	if name == "" || name == "." || name == ".." || strings.Contains(name, "..") {
+	if name == "" || strings.HasPrefix(name, "-") {
 		return "", fmt.Errorf("invalid remote name: %q", remote)
 	}
 	dataHome := os.Getenv("XDG_DATA_HOME")
@@ -146,7 +148,12 @@ func resolveMountPath(remote string) (string, error) {
 		}
 		dataHome = filepath.Join(homeDir, ".local", "share")
 	}
-	return filepath.Join(dataHome, "mnt", "rclone", name), nil
+	baseDir := filepath.Join(dataHome, "mnt", "rclone")
+	target, err := safeguard.SafeChildPath(baseDir, name)
+	if err != nil {
+		return "", fmt.Errorf("invalid remote name: %q", remote)
+	}
+	return target, nil
 }
 
 func runListMounted(args []string, stdout, stderr io.Writer) error {
@@ -212,7 +219,7 @@ func runMount(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("create mount directory %s: %w", mountTo, err)
 	}
 
-	cmd := exec.Command("rclone", "mount", remote, mountTo, "--vfs-cache-mode", "writes", "--daemon")
+	cmd := exec.Command("rclone", "mount", "--vfs-cache-mode", "writes", "--daemon", "--", remote, mountTo)
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("rclone mount %s: %w", remote, err)
@@ -286,9 +293,9 @@ func runFzf(args []string, stdout, stderr io.Writer) error {
 		"--border-label-pos=2",
 		"--color=header:italic:underline,label:blue",
 		"--header", "Ctrl-/ (Mount) / Alt-A (Inspect)\n\n",
-		"--bind", fmt.Sprintf("ctrl-/:become(%s mount {})", shellQuote(selfExe)),
-		"--bind", "alt-a:become(rclone about {})",
-		"--bind", "enter:become(echo {})",
+		"--bind", fmt.Sprintf("ctrl-/:become(%s mount -- {})", shellQuote(selfExe)),
+		"--bind", "alt-a:become(rclone about -- {})",
+		"--bind", "enter:become(printf '%s\\n' {})",
 	}
 
 	fzfCmd := exec.Command("fzf", fzfArgs...)

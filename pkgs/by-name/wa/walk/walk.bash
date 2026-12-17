@@ -14,9 +14,9 @@ fi
 # So use '.' or fd command defaults
 
 # shellcheck disable=SC2016
-fd --type f --hidden --follow --exclude .git . "$@" |
+fd --type f --hidden --follow --exclude .git -- . "$@" |
 	fzf --query "$query" "${fzf_args[@]}" \
 		--with-shell 'bash -c' \
-		--preview 'preview {}' \
+		--preview 'preview -- {}' \
 		--preview-window 'right,60%,~3' \
-		--bind 'enter:become(case {} in *.md|*.markdown) exec leaf {} ;; *) exec "$EDITOR" {} ;; esac)'
+		--bind 'enter:become(case {} in *.md|*.markdown) exec leaf -- {} ;; *) exec "$EDITOR" -- {} ;; esac)'
