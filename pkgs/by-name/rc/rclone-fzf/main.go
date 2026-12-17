@@ -135,11 +135,20 @@ func formatMountEntries(entries []MountEntry, w io.Writer) error {
 	return tw.Flush()
 }
 
-func resolveMountPath(remote string) (string, error) {
+func normalizeRemote(remote string) (string, error) {
 	name := strings.TrimSuffix(remote, ":")
-	if name == "" || strings.HasPrefix(name, "-") {
+	if name == "" || strings.HasPrefix(name, "-") || strings.Contains(name, ":") {
 		return "", fmt.Errorf("invalid remote name: %q", remote)
 	}
+	return name + ":", nil
+}
+
+func resolveMountPath(remote string) (string, error) {
+	remoteSpec, err := normalizeRemote(remote)
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimSuffix(remoteSpec, ":")
 	dataHome := os.Getenv("XDG_DATA_HOME")
 	if dataHome == "" {
 		homeDir, err := os.UserHomeDir()
@@ -199,7 +208,10 @@ func runMount(args []string, stdout, stderr io.Writer) error {
 		return errors.New("requires exactly 1 argument: <remote>")
 	}
 
-	remote := fs.Arg(0)
+	remote, err := normalizeRemote(fs.Arg(0))
+	if err != nil {
+		return err
+	}
 	mountTo, err := resolveMountPath(remote)
 	if err != nil {
 		return err

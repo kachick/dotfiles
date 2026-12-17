@@ -94,6 +94,58 @@ func TestIsMountPoint(t *testing.T) {
 	}
 }
 
+func TestNormalizeRemote(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:  "preserves trailing colon",
+			input: "gdrive:",
+			want:  "gdrive:",
+		},
+		{
+			name:  "appends missing trailing colon to avoid local directory mount",
+			input: "vault",
+			want:  "vault:",
+		},
+		{
+			name:    "rejects empty string",
+			input:   "",
+			wantErr: true,
+		},
+		{
+			name:    "rejects bare colon",
+			input:   ":",
+			wantErr: true,
+		},
+		{
+			name:    "rejects leading hyphen",
+			input:   "-flag",
+			wantErr: true,
+		},
+		{
+			name:    "rejects embedded colon",
+			input:   "gdrive:subdir",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := normalizeRemote(tt.input)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("normalizeRemote(%q) err = %v, wantErr %v", tt.input, err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Fatalf("normalizeRemote(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolveMountPath(t *testing.T) {
 	t.Run("uses XDG_DATA_HOME and strips trailing colon", func(t *testing.T) {
 		t.Setenv("XDG_DATA_HOME", "/custom/data")
