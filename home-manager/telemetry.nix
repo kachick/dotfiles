@@ -16,7 +16,7 @@
       # go generally put on .config/go/telemetry, however using the cmd is the recommended way
       # ref: https://go.dev/doc/telemetry
       disableGoTelemetry = config.lib.dag.entryAfter [ "writeBoundary" ] ''
-        ${lib.getExe pkgs.go_1_27} telemetry off
+        run ${lib.getExe pkgs.go_1_27} telemetry off
       '';
 
       # GH-1228: Disable podman-desktop Telemetry.
@@ -26,11 +26,19 @@
         let
           configPath = "${config.xdg.dataHome}/containers/podman-desktop/configuration/settings.json";
         in
-        config.lib.dag.entryAnywhere ''
-          if [[ -f '${configPath}' ]]; then
-            ${lib.getExe pkgs.jq} '. "telemetry.check" = true | . "telemetry.enabled" = false' '${configPath}' | "${lib.getExe' pkgs.moreutils "sponge"}" '${configPath}'
-          else
-            echo '{"telemetry.enabled": false, "telemetry.check": true}' > '${configPath}'
+        config.lib.dag.entryAfter [ "writeBoundary" ] ''
+          if [[ -z "''${DRY_RUN:-}" ]]; then
+            if [[ -s '${configPath}' ]]; then
+              tmpFile="$(mktemp '${configPath}.XXXXXX')"
+              if ${lib.getExe pkgs.jq} '. "telemetry.check" = true | . "telemetry.enabled" = false' '${configPath}' > "$tmpFile"; then
+                mv "$tmpFile" '${configPath}'
+              else
+                rm --force "$tmpFile"
+                exit 1
+              fi
+            else
+              printf '%s\n' '{"telemetry.enabled": false, "telemetry.check": true}' > '${configPath}'
+            fi
           fi
         '';
     };
