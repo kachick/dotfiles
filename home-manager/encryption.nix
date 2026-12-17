@@ -6,6 +6,13 @@
 
 let
   passage_identity_dir = "${config.xdg.configHome}/passage";
+  bw_missing_runtime_dir_guard = pkgs.writeText "bitwarden-cli-requires-xdg-runtime-dir" ''
+    XDG_RUNTIME_DIR is not set.
+    BITWARDENCLI_APPDATA_DIR points here so Bitwarden CLI does not write vault data to disk.
+
+    Pass a temporary directory when running bw in this environment:
+      BITWARDENCLI_APPDATA_DIR="$(mktemp -d)" bw ...
+  '';
 in
 {
   home.sessionVariables = rec {
@@ -28,7 +35,8 @@ in
 
     # Prevent saving encrypted vault and local state to disk on poweroff or logout.
     # Bitwarden CLI stores both config and encrypted vault cache together in data.json.
-    BITWARDENCLI_APPDATA_DIR = "$XDG_RUNTIME_DIR/bitwarden";
+    # Fall back to a read-only file when XDG_RUNTIME_DIR is unset so bw fails instead of writing to disk or /bitwarden.
+    BITWARDENCLI_APPDATA_DIR = "\${XDG_RUNTIME_DIR:-${bw_missing_runtime_dir_guard}}/bitwarden";
   };
 
   home.file."${passage_identity_dir}/.keep".text =
