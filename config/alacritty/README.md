@@ -21,8 +21,8 @@ If you feel the config is not applied or you want to try another value.\
 Specify the arguments in CLI.
 
 ```bash
-alacritty -o window.opacity=0.85 -o font.size=12 font.normal.family='"IosevkaTerm NFM"'
-alacritty -o window.opacity=0.85 -o font.size=12 font.normal.family='"SauceCodePro NFM"' window.dimensions.columns=180 window.dimensions.lines=50 window.position.x=10 window.position.y=10
+alacritty -o window.opacity=0.85 -o font.size=12 -o font.normal.family='"IosevkaTerm NFM"'
+alacritty -o window.opacity=0.85 -o font.size=12 -o font.normal.family='"SauceCodePro NFM"' -o window.dimensions.columns=180 -o window.dimensions.lines=50 -o window.position.x=10 -o window.position.y=10
 ```
 
 And you can test with actual toml in the `$HOME/.config/alacritty/local.toml`
