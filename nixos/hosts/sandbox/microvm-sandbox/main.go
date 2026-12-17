@@ -525,22 +525,38 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 	// Probe the SSH banner instead of running ssh BatchMode auth so `up` succeeds
 	// before a passphrase-protected key is loaded into ssh-agent and never triggers
 	// sshd failed-auth rate limits.
+	return waitForSSHBoot(root, opts.name, stateDir, port, bootTimeoutSeconds, time.Second, probeSSHBanner, stdout, stderr)
+}
+
+func waitForSSHBoot(
+	root, name, stateDir string,
+	port int,
+	attempts int,
+	interval time.Duration,
+	probe func(addr string, timeout time.Duration) bool,
+	stdout, stderr io.Writer,
+) error {
+	pidFile := filepath.Join(stateDir, "qemu.pid")
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	for range bootTimeoutSeconds {
+	for range attempts {
 		if !isRunning(pidFile) {
 			printConsoleTail(filepath.Join(stateDir, "console.log"), stderr)
 			_ = os.RemoveAll(stateDir)
-			return fmt.Errorf("instance '%s' exited during boot", opts.name)
+			return fmt.Errorf("instance '%s' exited during boot", name)
 		}
-		if probeSSHBanner(addr, 2*time.Second) {
+		if probe(addr, 2*time.Second) {
 			pid, _ := readPID(pidFile)
-			_, err := fmt.Fprintf(stdout, "started %s (pid=%d, port=%d)\n", opts.name, pid, port)
+			_, err := fmt.Fprintf(stdout, "started %s (pid=%d, port=%d)\n", name, pid, port)
 			return err
 		}
-		time.Sleep(time.Second)
+		time.Sleep(interval)
 	}
 
-	return fmt.Errorf("timed out waiting for SSH on %s (127.0.0.1:%d); check %s/console.log", opts.name, port, stateDir)
+	printConsoleTail(filepath.Join(stateDir, "console.log"), stderr)
+	if err := stopInstance(root, name, io.Discard); err != nil {
+		return fmt.Errorf("timed out waiting for SSH on %s (127.0.0.1:%d); cleanup failed: %w", name, port, err)
+	}
+	return fmt.Errorf("timed out waiting for SSH on %s (127.0.0.1:%d)", name, port)
 }
 
 func probeSSHBanner(addr string, timeout time.Duration) bool {

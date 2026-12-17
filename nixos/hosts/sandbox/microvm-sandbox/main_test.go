@@ -566,3 +566,84 @@ func TestPickInstanceWithFzf(t *testing.T) {
 		}
 	})
 }
+
+func TestSleepHelperProcess(t *testing.T) {
+	if os.Getenv("GO_WANT_SLEEP_HELPER_PROCESS") == "" {
+		return
+	}
+	time.Sleep(time.Minute)
+	os.Exit(0)
+}
+
+func TestWaitForSSHBootTimeoutCleansUpProcessAndStateDir(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	name := "timeout-test"
+	stateDir := filepath.Join(root, name)
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "console.log"), []byte("boot line 1\nboot stuck\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSleepHelperProcess$")
+	cmd.Env = append(os.Environ(), "GO_WANT_SLEEP_HELPER_PROCESS=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start helper process: %v", err)
+	}
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- cmd.Wait()
+	}()
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		select {
+		case <-waitDone:
+		case <-time.After(time.Second):
+		}
+	})
+
+	pidFile := filepath.Join(stateDir, "qemu.pid")
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	err := waitForSSHBoot(
+		root,
+		name,
+		stateDir,
+		2299,
+		2,
+		10*time.Millisecond,
+		func(string, time.Duration) bool { return false },
+		&stdout,
+		&stderr,
+	)
+	if err == nil {
+		t.Fatal("expected timeout error, got nil")
+	}
+	if !strings.Contains(err.Error(), "timed out waiting for SSH") {
+		t.Errorf("unexpected error: %v", err)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("expected empty stdout on timeout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "boot stuck") {
+		t.Errorf("expected console log tail in stderr, got %q", stderr.String())
+	}
+
+	select {
+	case <-waitDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("helper process is still running after timeout cleanup")
+	}
+
+	if _, statErr := os.Stat(stateDir); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("expected stateDir %q to be removed, stat err=%v", stateDir, statErr)
+	}
+}
