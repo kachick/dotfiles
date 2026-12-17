@@ -61,6 +61,7 @@ type InitOptions struct {
 	EFILabel      string
 	DataLabel     string
 	SharedLabel   string
+	Theme         string
 	EFIBinaryPath string
 	Unmount       bool
 	DryRun        bool
@@ -70,6 +71,7 @@ type InitOptions struct {
 type UpdateOptions struct {
 	Device        string
 	DataLabel     string
+	Theme         string
 	EFIBinaryPath string
 	Unmount       bool
 	DryRun        bool
@@ -191,7 +193,7 @@ func (inst *Installer) Init(opts InitOptions) error {
 	if err != nil {
 		return err
 	}
-	grubCfg, err := RenderGrubCfg(opts.DataLabel)
+	grubCfg, err := RenderGrubCfg(opts.DataLabel, opts.Theme)
 	if err != nil {
 		return err
 	}
@@ -306,7 +308,7 @@ func (inst *Installer) Update(opts UpdateOptions) error {
 	if err != nil {
 		return err
 	}
-	grubCfg, err := RenderGrubCfg(opts.DataLabel)
+	grubCfg, err := RenderGrubCfg(opts.DataLabel, opts.Theme)
 	if err != nil {
 		return err
 	}

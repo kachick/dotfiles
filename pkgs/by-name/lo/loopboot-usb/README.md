@@ -7,7 +7,7 @@ Minimal UEFI-only USB builder for booting `loopback.cfg`-compatible Linux ISOs f
 Existing multiboot USB tools often ship prebuilt EFI/GRUB binaries in git and add large distro-specific config trees, Legacy BIOS loaders, and Windows boot helpers.
 This tool narrows the scope to a single workflow:
 
-- Generate `BOOTX64.EFI` from `nixpkgs`'s `grub2_efi` (`grub-mkstandalone`) at Nix build time with zero committed prebuilt binaries.
+- Generate `BOOTX64.EFI` from `nixpkgs`'s `grub2_efi` (`grub-mkstandalone`) at Nix build time with bundled PlemolJP fonts and switchable GRUB themes (`one-light` default, `github-light`, `iceberg-dark`) with zero committed prebuilt binaries.
 - Create a GPT USB stick with a FAT32 EFI partition (`LOOP_EFI`), an `exfat` (default) or `ext4` ISO partition (`LOOP_ISO`), and an optional 3rd `exfat` partition (`SHARED_DATA`).
 - Scan `/ISOs/*.iso` on the data partition and chain into each ISO's `/boot/grub/loopback.cfg` (or `/boot/grub2/loopback.cfg`).
 

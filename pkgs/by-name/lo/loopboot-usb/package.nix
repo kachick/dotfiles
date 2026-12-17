@@ -10,6 +10,7 @@
   lib,
   makeWrapper,
   parted,
+  plemoljp-nf,
   systemd,
   util-linux,
   ...
@@ -62,15 +63,38 @@ buildGo127Module (finalAttrs: {
   ];
 
   # Build the standalone UEFI bootloader from nixpkgs grub2_efi at build time
-  # so no prebuilt EFI binaries are committed to the repository.
+  # with PlemolJP PF2 fonts and generated gfxmenu themes embedded in memdisk so
+  # no prebuilt EFI binaries or PNG assets are committed to the repository.
   postInstall = ''
-    mkdir --parents "$out/share/loopboot-usb"
+    mkdir --parents "$out/share/loopboot-usb" "$TMPDIR/grub-fonts" "$TMPDIR/grub-themes"
+    ${grub2_efi}/bin/grub-mkfont \
+      --size=28 \
+      --name="PlemolJP" \
+      --range=0x20-0x7e,0x2190-0x2193,0x2500-0x257f \
+      --output="$TMPDIR/grub-fonts/plemoljp-28.pf2" \
+      "${plemoljp-nf}/share/fonts/truetype/PlemolJPConsoleNF-Regular.ttf"
+    ${grub2_efi}/bin/grub-mkfont \
+      --size=36 \
+      --name="PlemolJP" \
+      --range=0x20-0x7e,0x2190-0x2193,0x2500-0x257f \
+      --output="$TMPDIR/grub-fonts/plemoljp-bold-36.pf2" \
+      "${plemoljp-nf}/share/fonts/truetype/PlemolJPConsoleNF-Bold.ttf"
+    ${grub2_efi}/bin/grub-mkfont \
+      --size=20 \
+      --name="PlemolJP" \
+      --range=0x20-0x7e,0x2190-0x2193,0x2500-0x257f \
+      --output="$TMPDIR/grub-fonts/plemoljp-20.pf2" \
+      "${plemoljp-nf}/share/fonts/truetype/PlemolJPConsoleNF-Regular.ttf"
+    "$out/bin/loopboot-usb" generate-themes --output-dir "$TMPDIR/grub-themes"
     ${grub2_efi}/bin/grub-mkstandalone \
       --format=x86_64-efi \
       --output="$out/share/loopboot-usb/BOOTX64.EFI" \
       --locales="" \
+      --fonts="" \
       --themes="" \
-      "boot/grub/grub.cfg=${./bootstrap-grub.cfg}"
+      "boot/grub/grub.cfg=${./bootstrap-grub.cfg}" \
+      "boot/grub/fonts=$TMPDIR/grub-fonts" \
+      "boot/grub/themes=$TMPDIR/grub-themes"
   '';
 
   postFixup = ''

@@ -17,11 +17,21 @@ func TestRunCLISubcommands(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"render-grub-cfg", "--data-label", "TEST_ISO"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+	if code := run([]string{"render-grub-cfg", "--data-label", "TEST_ISO", "--theme", "github-light"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("render-grub-cfg returned %d, stderr=%s", code, stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "search --no-floppy --label --set=iso_part TEST_ISO") {
 		t.Fatalf("unexpected grub.cfg output: %s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), `set loopboot_theme="github-light"`) {
+		t.Fatalf("expected github-light default theme in grub.cfg: %s", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	themeOut := t.TempDir()
+	if code := run([]string{"generate-themes", "--output-dir", themeOut}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("generate-themes returned %d, stderr=%s", code, stderr.String())
 	}
 
 	stdout.Reset()
