@@ -100,7 +100,6 @@ jobs:
 
           Set-Service -Name wuauserv -StartupType Manual -Status Running
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -SignatureUpdate
-          Update-MpSignature
           # Restart-Service -Name WinDefend
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -ListAllDynamicSignatures
 
