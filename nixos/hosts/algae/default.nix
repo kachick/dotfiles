@@ -79,13 +79,12 @@
     "d /mnt/archive/shared 0755 owner users -"
   ];
 
-  # Enable swap file for hibernation.
-  # The size should be larger than physical RAM (32GiB) to ensure hibernation works reliably.
+  # Backing swap file for zswap; hibernation is not used, so it does not need to exceed RAM.
   # See also: https://chrisdown.name/ja/2018/01/02/in-defence-of-swap.html
   swapDevices = [
     {
       device = "/var/lib/swapfile";
-      size = 38 * 1024;
+      size = 16 * 1024;
     }
   ];
 

@@ -10,6 +10,7 @@ import (
 
 const sampleHardwareConfig = `{ ... }: {
   fileSystems."/" = { device = "/dev/sda1"; fsType = "ext4"; };
+  fileSystems."/boot" = { device = "/dev/sda2"; fsType = "vfat"; };
   nixpkgs.hostPlatform = "x86_64-linux";
 }
 `
