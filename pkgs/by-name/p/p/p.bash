@@ -15,7 +15,16 @@ for arg in "$@"; do
 	fi
 done
 
-if [ "$has_dash_dash" = true ] && [ "${#command_args[@]}" -gt 0 ]; then
+if [ "${#packages[@]}" -eq 0 ]; then
+	echo "Usage: p <package>... [-- <command> [arg]...]" >&2
+	exit 2
+fi
+
+if [ "$has_dash_dash" = true ]; then
+	if [ "${#command_args[@]}" -eq 0 ]; then
+		echo "Missing command after --" >&2
+		exit 2
+	fi
 	cmd=$(printf '%q ' "${command_args[@]}")
 	exec nix-shell --packages "${packages[@]}" --run "$cmd"
 else
@@ -23,5 +32,5 @@ else
 	if command -v zsh >/dev/null 2>&1; then
 		shell_cmd="zsh"
 	fi
-	exec nix-shell --command "$shell_cmd" --packages "$@"
+	exec nix-shell --command "$shell_cmd" --packages "${packages[@]}"
 fi
