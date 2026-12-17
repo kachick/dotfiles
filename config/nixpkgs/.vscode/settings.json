@@ -8,6 +8,14 @@
   // https://github.com/NixOS/nixpkgs/blob/63e1af0a91258b05babd3c3645cba48173eb7a3b/.devcontainer/devcontainer.json#L27
   "nix.serverPath": "nixd",
   "nix.enableLanguageServer": true,
+  // Override the global dprint command in user settings so nixd formats with nixfmt here.
+  "nix.serverSettings": {
+    "nixd": {
+      "formatting": {
+        "command": ["nixfmt"]
+      }
+    }
+  },
   // Using rumdl global often made noise here
   "rumdl.enable": false
 }
