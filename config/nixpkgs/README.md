@@ -10,5 +10,5 @@ If I can simply sync the devcontainer setup.
 ```bash
 echo 'use flake' >.envrc
 mkdir -p .vscode
-<.devcontainer/devcontainer.json | nu --stdin --commands 'from json | to json' | jq '.customizations.vscode.settings' >.vscode/settings.json
+nu --stdin --commands 'from json | to json' <.devcontainer/devcontainer.json | jq '.customizations.vscode.settings' >.vscode/settings.json
 ```
