@@ -85,8 +85,6 @@
         gnugrep
         netcat # `nc`
         dig # Alt and raw-data oriented nslookup. # Candidates: dug - https://eng-blog.iij.ad.jp/archives/27527
-        # https://github.com/nix-community/home-manager/blob/a8f8f48320c64bd4e3a266a850bbfde2c6fe3a04/modules/services/ssh-agent.nix#L37
-        openssh
         iputils # `ping` etc
         tailscale # Frequently backported to stable channel
 

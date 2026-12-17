@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kachick/dotfiles"
 	"github.com/kachick/dotfiles/internal/configsync"
@@ -178,6 +180,74 @@ func (r pathResolver) resolveDst(a assetSpec) (string, error) {
 	return filepath.Join(parts...), nil
 }
 
+const zedSettingsEmbedPath = "config/zed/settings.jsonc"
+
+// renderWindowsZedSettings adapts the shared Zed config for Windows by replacing
+// the Unix shell setting with PowerShell 7 (`pwsh`) and rejecting NixOS-only paths.
+func renderWindowsZedSettings(raw []byte) ([]byte, error) {
+	content := string(raw)
+	if strings.Contains(content, "/run/current-system/") {
+		return nil, fmt.Errorf("zed settings contain NixOS-specific /run/current-system/ path")
+	}
+	const unixShell = `"program": "zsh"`
+	const windowsShell = `"program": "pwsh"`
+	if !strings.Contains(content, unixShell) {
+		return nil, fmt.Errorf("zed settings missing expected shell entry %s", unixShell)
+	}
+	return []byte(strings.Replace(content, unixShell, windowsShell, 1)), nil
+}
+
+type singleFileFS struct {
+	filePath string
+	data     []byte
+}
+
+func (f singleFileFS) Open(name string) (fs.File, error) {
+	if name != f.filePath {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return &singleFile{
+		name:   path.Base(f.filePath),
+		reader: bytes.NewReader(f.data),
+		size:   int64(len(f.data)),
+	}, nil
+}
+
+type singleFile struct {
+	name   string
+	reader *bytes.Reader
+	size   int64
+}
+
+func (f *singleFile) Stat() (fs.FileInfo, error) {
+	return singleFileInfo{name: f.name, size: f.size}, nil
+}
+func (f *singleFile) Read(p []byte) (int, error) { return f.reader.Read(p) }
+func (f *singleFile) Close() error               { return nil }
+
+type singleFileInfo struct {
+	name string
+	size int64
+}
+
+func (i singleFileInfo) Name() string       { return i.name }
+func (i singleFileInfo) Size() int64        { return i.size }
+func (i singleFileInfo) Mode() fs.FileMode  { return configFilePermission }
+func (i singleFileInfo) ModTime() time.Time { return time.Time{} }
+func (i singleFileInfo) IsDir() bool        { return false }
+func (i singleFileInfo) Sys() any           { return nil }
+
+func readWindowsAsset(embedPath string) ([]byte, error) {
+	body, err := dotfiles.WindowsAssets.ReadFile(embedPath)
+	if err != nil {
+		return nil, err
+	}
+	if embedPath == zedSettingsEmbedPath {
+		return renderWindowsZedSettings(body)
+	}
+	return body, nil
+}
+
 func buildSyncEntries(resolver pathResolver) ([]configsync.Entry, error) {
 	entries := make([]configsync.Entry, 0, len(assetSpecs))
 	for _, spec := range assetSpecs {
@@ -185,9 +255,18 @@ func buildSyncEntries(resolver pathResolver) ([]configsync.Entry, error) {
 		if err != nil {
 			return nil, err
 		}
+		embedPath := spec.embedPath()
+		var srcFS fs.FS = dotfiles.WindowsAssets
+		if !spec.isDir && embedPath == zedSettingsEmbedPath {
+			rendered, err := readWindowsAsset(embedPath)
+			if err != nil {
+				return nil, fmt.Errorf("rendering %s: %w", embedPath, err)
+			}
+			srcFS = singleFileFS{filePath: embedPath, data: rendered}
+		}
 		entries = append(entries, configsync.Entry{
-			SrcFS:   dotfiles.WindowsAssets,
-			SrcPath: spec.embedPath(),
+			SrcFS:   srcFS,
+			SrcPath: embedPath,
 			DstPath: dstPath,
 			Perm:    configFilePermission,
 			IsDir:   spec.isDir,
@@ -249,7 +328,7 @@ func main() {
 		}
 
 		if p != "" {
-			body, err := dotfiles.WindowsAssets.ReadFile(p)
+			body, err := readWindowsAsset(p)
 			if err != nil {
 				log.Fatalf("Failed to open file: %s %+v", p, err)
 			}

@@ -78,6 +78,9 @@ in
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/ssh.nix
   programs.ssh = {
     enable = true;
+    # Manage OpenSSH via programs.ssh.package so non-NixOS targets can switch to
+    # opensshWithKerberos without colliding with home.packages.
+    package = lib.mkDefault pkgs.openssh;
 
     # See https://github.com/nix-community/home-manager/pull/7655 for background
     enableDefaultConfig = false;

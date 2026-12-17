@@ -101,9 +101,6 @@ in
     tpm2-tools
   ];
 
-  # Exclude test containerd daemon from the recovery Live CD.
-  virtualisation.containerd.enable = lib.mkForce false;
-
   # Support loopback ISO boot (e.g. MultiOS-USB) under systemd initrd.
   # Upstream nixpkgs skips `/boot/grub/loopback.cfg` when systemd initrd is enabled,
   # and stage 1 does not yet attach `findiso=` or bundle exfat in initrd.

@@ -12,6 +12,10 @@
     gpu.enable = false;
   };
 
+  # Non-NixOS distros (Ubuntu/Debian) ship GSSAPIAuthentication in /etc/ssh/ssh_config.
+  # Use the Kerberos-enabled OpenSSH build instead of stripping read permissions from host /etc/ssh/ssh_config.
+  programs.ssh.package = pkgs.opensshWithKerberos;
+
   # Pin the user-level `nixpkgs` flake registry to the already bundled nixpkgs store path
   # (shared with pkgs.local.p, so this adds no extra closure size) for offline nix commands.
   xdg.configFile."nix/registry.json" = lib.mkIf (nixpkgs != null) {

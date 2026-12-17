@@ -34,7 +34,7 @@
   };
 
   # Disable background daemons not needed in ephemeral sandbox
-  services.fail2ban.enable = lib.mkForce false;
+  services.fail2ban.enable = false;
   services.logrotate.enable = false;
 
   # Auto-optimise store does not work with writableStoreOverlay

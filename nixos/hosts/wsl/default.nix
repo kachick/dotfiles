@@ -22,6 +22,10 @@
   # Avoid conflict warning: "systemd-resolved is enabled, but resolv.conf is managed by WSL"
   services.resolved.enable = false;
 
+  # WSL2 is accessed directly from the Windows host without running an SSH daemon.
+  services.openssh.enable = false;
+  services.fail2ban.enable = false;
+
   # wsl.defaultUser is `nixos`
 
   # Do not set `boot.loader.systemd-boot.enable` to avoid conflict between following modules

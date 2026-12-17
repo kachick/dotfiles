@@ -86,7 +86,7 @@
   "lsp": {
     "json-language-server": {
       "binary": {
-        "path": "/run/current-system/sw/bin/vscode-json-language-server",
+        "path": "vscode-json-language-server",
         "arguments": ["--stdio"]
       }
     },

@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kachick/dotfiles"
@@ -101,5 +102,27 @@ func TestBuildAndSyncManifest(t *testing.T) {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("expected synced file %s: %v", p, err)
 		}
+	}
+
+	zedBytes, err := os.ReadFile(filepath.Join(resolver.appDataPath, "Zed", "settings.json"))
+	if err != nil {
+		t.Fatalf("reading synced Zed settings: %v", err)
+	}
+	zedContent := string(zedBytes)
+	if strings.Contains(zedContent, "/run/current-system/") {
+		t.Errorf("synced Windows Zed settings still contain NixOS store path")
+	}
+	if strings.Contains(zedContent, `"program": "zsh"`) {
+		t.Errorf("synced Windows Zed settings still contain zsh")
+	}
+	if !strings.Contains(zedContent, `"program": "pwsh"`) {
+		t.Errorf("synced Windows Zed settings missing pwsh shell")
+	}
+}
+
+func TestRenderWindowsZedSettingsRejectsNixOSPaths(t *testing.T) {
+	_, err := renderWindowsZedSettings([]byte(`{"path": "/run/current-system/sw/bin/tool", "program": "zsh"}`))
+	if err == nil {
+		t.Fatal("expected error when NixOS path is present")
 	}
 }

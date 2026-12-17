@@ -134,7 +134,7 @@
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/ssh/sshd.nix
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
-    enable = true;
+    enable = lib.mkDefault true;
     # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
     hostKeys = [
       {
@@ -193,7 +193,7 @@
     )
   ];
 
-  services.fail2ban.enable = true;
+  services.fail2ban.enable = lib.mkDefault true;
 
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
