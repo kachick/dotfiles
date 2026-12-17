@@ -101,6 +101,17 @@ jobs:
           Set-Service -Name wuauserv -StartupType Manual -Status Running
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -SignatureUpdate
           # Restart-Service -Name WinDefend
+      - name: Update Defender signatures
+        id: update-signatures
+        continue-on-error: true
+        run: Update-MpSignature
+      - name: Retry Defender signature update
+        if: steps.update-signatures.outcome == 'failure'
+        run: |
+          Start-Sleep -Seconds 10
+          Update-MpSignature
+      - name: Finish Windows Defender preparation
+        run: |
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -ListAllDynamicSignatures
 
           # Disable to skip(=Enable). When I removed, `Scanning D:\a\dotfiles\dotfiles\distributed-artifact.zip was skipped.` logged
