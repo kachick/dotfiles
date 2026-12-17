@@ -34,7 +34,8 @@
 
         "browser.profiles.enabled" = true;
 
-        "layout.spellcheckDefault" = true;
+        # 0: disable, 1: multi-line only (default), 2: multi-line and single-line
+        "layout.spellcheckDefault" = 1;
 
         "browser.taskbarTabs.enabled" = true; # Enable PWA. Available in Firefox 141. https://www.reddit.com/r/firefox/comments/1ljidwp/comment/mzk7fku/
       };

@@ -16,7 +16,7 @@ In Nix, we can define this step with <https://github.com/nix-community/home-mana
 1. `about:config`
 1. Enable `toolkit.legacyUserProfileCustomizations.stylesheets`
 1. Get profile folder path from `about:support`
-1. Put [userChrome.css](userChrome.css) in the profile folder
+1. Put [userChrome.css](userChrome.css) at `<profile_folder>/chrome/userChrome.css`
 1. Restart Firefox
 
 ## How to modify or disable keybinding?
