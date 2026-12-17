@@ -7,6 +7,6 @@ for dir in "$@"; do
 	cd "$working_dir" || exit
 done
 
-git ls-files '**go.mod' '**go.sum' | xargs git add
+git ls-files -z -- '**go.mod' '**go.sum' | xargs --null --no-run-if-empty git add --
 git update-index -q --really-refresh
 git diff-index --cached --quiet HEAD || git commit -m 'Update go.mod and go.sum'
