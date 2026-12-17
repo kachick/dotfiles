@@ -128,7 +128,6 @@ in
       ./etc/containers \
       ./etc/default \
       ./etc/nix \
-      ./etc/ssh \
       ./etc/systemd/system/sockets.target.wants \
       ./usr/lib/locale \
       ./nix/var/nix/daemon-socket \
@@ -140,8 +139,6 @@ in
       ./home/visitor/.ssh
 
     # System-level adjustments matching apply-system
-    touch ./etc/ssh/ssh_config
-    chmod 0600 ./etc/ssh/ssh_config
     ln -sf ${pkgs.glibcLocales}/lib/locale/locale-archive ./usr/lib/locale/locale-archive
     ln -sf ${../config/containers/policy.json} ./etc/containers/policy.json
     ln -sf ${../config/tailscaled/defaults.conf} ./etc/default/tailscaled
@@ -164,6 +161,7 @@ in
     # Populate home directory files from home-manager-files
     ${pkgs.coreutils}/bin/cp -dPR ${hmFiles}/. ./home/visitor/
     ${pkgs.coreutils}/bin/chmod -R u+w ./home/visitor/
+    chmod 0700 ./home/visitor/.ssh
     touch ./home/visitor/.ssh/known_hosts.local
 
     # Initialize writable config files managed by dot-writable-sync
