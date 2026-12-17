@@ -1,11 +1,28 @@
 {
   "default": [
     {
-      "type": "insecureAcceptAnything"
+      "type": "reject"
     }
   ],
   "transports": {
+    "containers-storage": {
+      "": [{ "type": "insecureAcceptAnything" }]
+    },
+    "dir": {
+      "": [{ "type": "insecureAcceptAnything" }]
+    },
+    "docker": {
+      "docker.io/library": [{ "type": "insecureAcceptAnything" }],
+      "ghcr.io/kachick": [{ "type": "insecureAcceptAnything" }],
+      "public.ecr.aws": [{ "type": "insecureAcceptAnything" }]
+    },
+    "docker-archive": {
+      "": [{ "type": "insecureAcceptAnything" }]
+    },
     "docker-daemon": {
+      "": [{ "type": "insecureAcceptAnything" }]
+    },
+    "oci-archive": {
       "": [{ "type": "insecureAcceptAnything" }]
     }
   }

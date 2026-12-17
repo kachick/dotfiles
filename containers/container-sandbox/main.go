@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,6 +34,7 @@ type options struct {
 	mode     imageMode
 	image    string
 	live     bool
+	allowNet bool
 	showHelp bool
 	cmd      []string
 }
@@ -51,7 +54,6 @@ type runner struct {
 	isTTY      func() bool
 	getenv     func(string) string
 	getwd      func() (string, error)
-	stat       func(string) (os.FileInfo, error)
 	sleep      func(time.Duration)
 	runCapture func(name string, args ...string) (string, error)
 	runQuiet   func(name string, args ...string) error
@@ -68,7 +70,6 @@ func defaultRunner() *runner {
 		},
 		getenv: os.Getenv,
 		getwd:  os.Getwd,
-		stat:   os.Stat,
 		sleep:  time.Sleep,
 		runCapture: func(name string, args ...string) (string, error) {
 			cmd := exec.Command(name, args...)
@@ -110,6 +111,7 @@ Options:
   --ghcr <TAG>        Pull and run ghcr.io/kachick/home:<TAG>
   --image <IMAGE>     Run a specific image directly
   --live              Mount the current dotfiles repo read-only at /workspace/dotfiles
+  --allow-net         Enable container networking (default: --network=none)
   -h, --help          Show this help message
 `)
 }
@@ -146,6 +148,8 @@ func parseArgs(args []string) (options, error) {
 			}
 		case "--live":
 			opts.live = true
+		case "--allow-net":
+			opts.allowNet = true
 		case "-h", "--help":
 			opts.showHelp = true
 			return opts, nil
@@ -158,6 +162,64 @@ func parseArgs(args []string) (options, error) {
 	}
 
 	return opts, nil
+}
+
+func isSecretFilename(name string) bool {
+	lower := strings.ToLower(name)
+	if lower == ".env" || strings.HasPrefix(lower, ".env.") {
+		switch lower {
+		case ".env.example", ".env.sample", ".env.template", ".env.dist":
+			return false
+		default:
+			return true
+		}
+	}
+	switch lower {
+	case ".netrc", ".npmrc", ".pypirc", "age-key.txt", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa":
+		return true
+	}
+	if strings.HasSuffix(lower, ".age-key") {
+		return true
+	}
+	switch filepath.Ext(lower) {
+	case ".pem", ".key", ".p12", ".pfx", ".kdbx":
+		return true
+	}
+	return false
+}
+
+// Walk the mounted repo tree so nested .env* and key files are masked, not only top-level .env.
+func findSecretFiles(root string) ([]string, error) {
+	var secrets []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !isSecretFilename(d.Name()) {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		relSlash := filepath.ToSlash(rel)
+		if strings.Contains(relSlash, ":") {
+			return fmt.Errorf("secret path contains ':' and cannot be masked safely: %s", relSlash)
+		}
+		secrets = append(secrets, relSlash)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Sort(secrets)
+	return secrets, nil
 }
 
 func (r *runner) resolveRepoRoot() (string, error) {
@@ -207,7 +269,12 @@ echo $CR_PAT | podman login ghcr.io -u YOUR_USERNAME --password-stdin
 		}
 	}
 
+	// Tier A containment: disable container networking by default so guest code cannot
+	// reach host services, LAN, or Tailscale unless --allow-net is passed explicitly.
 	runArgs := []string{"run", "--detach", "--rm"}
+	if !opts.allowNet {
+		runArgs = append(runArgs, "--network=none")
+	}
 	if opts.mode == modeLocal {
 		if err := r.runQuiet("podman", "image", "exists", targetImage); err != nil {
 			fmt.Fprintf(r.stderr, "Error: Local image '%s' not found. Run 'task container:build' first.\n", targetImage)
@@ -221,10 +288,13 @@ echo $CR_PAT | podman login ghcr.io -u YOUR_USERNAME --password-stdin
 		if err != nil {
 			return fmt.Errorf("resolve dotfiles repo root: %w", err)
 		}
+		secretFiles, err := findSecretFiles(repoRoot)
+		if err != nil {
+			return fmt.Errorf("scan secret files in %s: %w", repoRoot, err)
+		}
 		runArgs = append(runArgs, "--volume", repoRoot+":/workspace/dotfiles:ro")
-		// Mask local .env so host tokens or settings are not exposed to the container.
-		if info, err := r.stat(filepath.Join(repoRoot, ".env")); err == nil && !info.IsDir() {
-			runArgs = append(runArgs, "--volume", "/dev/null:/workspace/dotfiles/.env:ro")
+		for _, rel := range secretFiles {
+			runArgs = append(runArgs, "--volume", "/dev/null:/workspace/dotfiles/"+rel+":ro")
 		}
 		fmt.Fprintf(r.stdout, `Live mount enabled: %s -> /workspace/dotfiles (read-only)
 Apply changes inside the container with:

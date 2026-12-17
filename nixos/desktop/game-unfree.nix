@@ -32,8 +32,10 @@
     enable = true;
     # Make gamescope available inside Steam's FHS environment as well as on the host.
     extraPackages = [ pkgs.gamescope ];
-    # Isolate Steam and game binaries from real $HOME (~/.ssh, ~/repos, ~/.config) and /mnt
-    # using Steam's existing buildFHSEnv bubblewrap layer instead of adding Flatpak.
+    # Tier B sandbox (FHS compatibility and accident prevention, not security isolation):
+    # Redirect $HOME to keep Steam and game data out of real $HOME (~/.ssh, ~/repos, ~/.config) and /mnt.
+    # buildFHSEnv still shares /run (including /run/user/$UID/bus), so untrusted code can escape via D-Bus.
+    # Switch to Flatpak (with xdg-dbus-proxy) if real untrusted-code containment is required.
     package = pkgs.steam.override {
       extraPreBwrapCmds = ''
         steam_home="''${XDG_DATA_HOME:-$HOME/.local/share}/steam-home"

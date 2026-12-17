@@ -16,7 +16,7 @@ import (
 )
 
 const sampleMicrovmRun = `#!/bin/bash
-exec -a "microvm@sandbox" qemu-system-x86_64 -name sandbox -chardev 'stdio,id=stdio,signal=off' -serial chardev:stdio -append 'console=ttyS0 quiet' -fsdev 'local,id=fs0,path=/nix/store,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs0,mount_tag=ro-store' -fsdev 'local,id=fs2,path=/home/owner/repos/github.com/kachick,security_model=none,readonly=false' -device 'virtio-9p-pci,fsdev=fs2,mount_tag=repos' -netdev 'user,id=net0'
+exec -a "microvm@sandbox" qemu-system-x86_64 -name sandbox -chardev 'stdio,id=stdio,signal=off' -serial chardev:stdio -append 'console=ttyS0 quiet' -fsdev 'local,id=fs0,path=/nix/store,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs0,mount_tag=ro-store' -fsdev 'local,id=fs1,path=/run/current-system/sw,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs1,mount_tag=host-sw' -netdev 'user,id=net0'
 `
 
 func TestValidateName(t *testing.T) {
@@ -74,9 +74,9 @@ func TestParseUpArgs(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name: "named",
+			name: "named defaults to plain offline",
 			args: []string{"test-1"},
-			want: upOptions{name: "test-1"},
+			want: upOptions{name: "test-1", plain: true},
 		},
 		{
 			name: "plain without mount",
@@ -89,9 +89,14 @@ func TestParseUpArgs(t *testing.T) {
 			want: upOptions{name: "task-a1b2c3", plain: true, mountDir: "/tmp/wt"},
 		},
 		{
-			name: "mount implies plain",
-			args: []string{"--mount", "/tmp/wt", "task-a1b2c3"},
-			want: upOptions{name: "task-a1b2c3", plain: true, mountDir: "/tmp/wt"},
+			name: "mount read-only with allow-net",
+			args: []string{"--mount", "/tmp/wt", "--read-only", "--allow-net", "task-a1b2c3"},
+			want: upOptions{name: "task-a1b2c3", plain: true, mountDir: "/tmp/wt", readOnly: true, allowNet: true},
+		},
+		{
+			name:      "read-only without mount fails",
+			args:      []string{"--read-only", "task-a1b2c3"},
+			wantError: true,
 		},
 		{
 			name:      "extra positional arg",
@@ -145,10 +150,48 @@ func TestParseExecArgs(t *testing.T) {
 	}
 }
 
+func TestParseConsoleArgs(t *testing.T) {
+	t.Parallel()
+
+	allowNet, err := parseConsoleArgs(nil)
+	if err != nil || allowNet {
+		t.Fatalf("parseConsoleArgs(nil) = (%v, %v), want (false, nil)", allowNet, err)
+	}
+
+	allowNet, err = parseConsoleArgs([]string{"--allow-net"})
+	if err != nil || !allowNet {
+		t.Fatalf("parseConsoleArgs(--allow-net) = (%v, %v), want (true, nil)", allowNet, err)
+	}
+
+	if _, err := parseConsoleArgs([]string{"extra"}); err == nil {
+		t.Fatal("expected error for unexpected console arg")
+	}
+}
+
+func TestPatchConsoleRunnerContent(t *testing.T) {
+	t.Parallel()
+
+	offline, err := patchConsoleRunnerContent(sampleMicrovmRun, false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(offline, "-netdev 'user,id=net0,restrict=on'") {
+		t.Errorf("expected restrict=on in console runner: %s", offline)
+	}
+
+	online, err := patchConsoleRunnerContent(sampleMicrovmRun, true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if online != sampleMicrovmRun {
+		t.Errorf("expected unchanged runner when allowNet=true")
+	}
+}
+
 func TestPatchRunnerContent(t *testing.T) {
 	t.Parallel()
 
-	t.Run("default keeps host repos mount", func(t *testing.T) {
+	t.Run("default is offline with no host workspace mount", func(t *testing.T) {
 		t.Parallel()
 		got, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
 			name:     "dev-1",
@@ -164,57 +207,65 @@ func TestPatchRunnerContent(t *testing.T) {
 		if !strings.Contains(got, "-append 'systemd.hostname=sandbox-dev-1 console=ttyS0 quiet'") {
 			t.Errorf("missing patched hostname in kernel cmdline: %s", got)
 		}
-		if !strings.Contains(got, "hostfwd=tcp:127.0.0.1:2221-:22") {
-			t.Errorf("missing hostfwd: %s", got)
-		}
-		if !strings.Contains(got, "path="+hostReposPath) {
-			t.Errorf("expected host repos mount preserved: %s", got)
+		if !strings.Contains(got, "-netdev 'user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:2221-:22'") {
+			t.Errorf("expected restrict=on with hostfwd: %s", got)
 		}
 		if strings.Contains(got, "mount_tag=workspace") {
 			t.Errorf("unexpected workspace mount in default mode: %s", got)
 		}
 	})
 
-	t.Run("plain replaces repos with read-only empty dir", func(t *testing.T) {
+	t.Run("allow-net disables restrict=on", func(t *testing.T) {
 		t.Parallel()
 		got, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
 			name:     "agent-1",
 			port:     2222,
 			stateDir: "/run/user/1000/microvm-sandbox/agent-1",
-			plain:    true,
+			allowNet: true,
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if strings.Contains(got, hostReposPath) {
-			t.Errorf("host repos path must not remain in plain mode: %s", got)
+		if strings.Contains(got, "restrict=on") {
+			t.Errorf("restrict=on must not be present when allowNet is true: %s", got)
 		}
-		if !strings.Contains(got, "path=/run/user/1000/microvm-sandbox/agent-1/empty,security_model=none,readonly=true") {
-			t.Errorf("missing empty read-only mount: %s", got)
-		}
-		if strings.Contains(got, "mount_tag=workspace") {
-			t.Errorf("unexpected workspace mount without --mount: %s", got)
+		if !strings.Contains(got, "-netdev 'user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22'") {
+			t.Errorf("missing hostfwd: %s", got)
 		}
 	})
 
-	t.Run("plain with mount adds workspace share", func(t *testing.T) {
+	t.Run("mount adds rw workspace share", func(t *testing.T) {
 		t.Parallel()
 		got, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
 			name:     "agent-2",
 			port:     2223,
 			stateDir: "/run/user/1000/microvm-sandbox/agent-2",
-			plain:    true,
 			mountDir: "/home/owner/repos/github.com/kachick/dotfiles/main",
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if strings.Contains(got, "path="+hostReposPath+",") {
-			t.Errorf("host repos root must not remain mounted: %s", got)
-		}
 		want := "-fsdev 'local,id=fs_workspace,path=/home/owner/repos/github.com/kachick/dotfiles/main,security_model=none,readonly=false' -device 'virtio-9p-pci,fsdev=fs_workspace,mount_tag=workspace'"
 		if !strings.Contains(got, want) {
 			t.Errorf("missing workspace share %q in %s", want, got)
+		}
+	})
+
+	t.Run("mount with readOnly adds ro workspace share", func(t *testing.T) {
+		t.Parallel()
+		got, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
+			name:     "agent-ro",
+			port:     2226,
+			stateDir: "/run/user/1000/microvm-sandbox/agent-ro",
+			mountDir: "/home/owner/repos/github.com/kachick/dotfiles/main",
+			readOnly: true,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := "-fsdev 'local,id=fs_workspace,path=/home/owner/repos/github.com/kachick/dotfiles/main,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs_workspace,mount_tag=workspace'"
+		if !strings.Contains(got, want) {
+			t.Errorf("missing read-only workspace share %q in %s", want, got)
 		}
 	})
 
@@ -224,7 +275,6 @@ func TestPatchRunnerContent(t *testing.T) {
 			name:     "agent-3",
 			port:     2224,
 			stateDir: "/run/user/1000/microvm-sandbox/agent-3",
-			plain:    true,
 			mountDir: "/tmp/bad,path",
 		})
 		if err == nil {
@@ -232,13 +282,12 @@ func TestPatchRunnerContent(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects unsafe characters in stateDir even when plain is false", func(t *testing.T) {
+	t.Run("rejects unsafe characters in stateDir", func(t *testing.T) {
 		t.Parallel()
 		_, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
 			name:     "agent-4",
 			port:     2225,
 			stateDir: "/run/user/1000/bad'dir/agent-4",
-			plain:    false,
 		})
 		if err == nil {
 			t.Fatal("expected error for single quote in stateDir")

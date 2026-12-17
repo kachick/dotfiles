@@ -23,7 +23,6 @@ const (
 	portStart          = 2221
 	portEnd            = 2320
 	bootTimeoutSeconds = 30
-	hostReposPath      = "/home/owner/repos/github.com/kachick"
 )
 
 var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
@@ -31,8 +30,8 @@ var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 const usageText = `Usage:
   microvm-sandbox                       # Interactive TUI menu
   microvm-sandbox menu
-  microvm-sandbox console
-  microvm-sandbox up [--plain] [--mount <DIR>] <NAME>
+  microvm-sandbox console [--allow-net]
+  microvm-sandbox up [--plain] [--mount <DIR>] [--read-only] [--allow-net] <NAME>
   microvm-sandbox exec [NAME] -- <COMMAND...>
   microvm-sandbox ssh [NAME]
   microvm-sandbox status
@@ -43,14 +42,17 @@ type upOptions struct {
 	name     string
 	plain    bool
 	mountDir string
+	readOnly bool
+	allowNet bool
 }
 
 type patchOptions struct {
 	name     string
 	port     int
 	stateDir string
-	plain    bool
 	mountDir string
+	readOnly bool
+	allowNet bool
 }
 
 func main() {
@@ -248,6 +250,17 @@ func guestHostname(name string) string {
 	return host
 }
 
+func patchConsoleRunnerContent(src string, allowNet bool) (string, error) {
+	if allowNet {
+		return src, nil
+	}
+	const netdevToken = "-netdev 'user,id=net0'"
+	if !strings.Contains(src, netdevToken) {
+		return "", fmt.Errorf("unexpected microvm-run format; missing token: %s", netdevToken)
+	}
+	return strings.Replace(src, netdevToken, "-netdev 'user,id=net0,restrict=on'", 1), nil
+}
+
 func patchRunnerContent(src string, opts patchOptions) (string, error) {
 	if err := validateName(opts.name); err != nil {
 		return "", err
@@ -255,21 +268,17 @@ func patchRunnerContent(src string, opts patchOptions) (string, error) {
 	if strings.ContainsAny(opts.stateDir, "',\r\n") {
 		return "", fmt.Errorf("state dir contains unsupported characters: %q", opts.stateDir)
 	}
+	if opts.mountDir != "" && strings.ContainsAny(opts.mountDir, "',\r\n") {
+		return "", fmt.Errorf("mount path contains unsupported characters: %q", opts.mountDir)
+	}
 
+	const netdevToken = "-netdev 'user,id=net0'"
 	requiredTokens := []string{
 		"-name sandbox",
 		"-chardev 'stdio,id=stdio,signal=off'",
 		"-serial chardev:stdio",
 		"-append '",
-		"-netdev 'user,id=net0'",
-	}
-
-	usePlain := opts.plain || opts.mountDir != ""
-	reposFsdevToken := fmt.Sprintf("-fsdev 'local,id=fs2,path=%s,security_model=none,readonly=false'", hostReposPath)
-	reposDeviceToken := "-device 'virtio-9p-pci,fsdev=fs2,mount_tag=repos'"
-
-	if usePlain {
-		requiredTokens = append(requiredTokens, reposFsdevToken, reposDeviceToken)
+		netdevToken,
 	}
 
 	for _, token := range requiredTokens {
@@ -294,37 +303,40 @@ func patchRunnerContent(src string, opts patchOptions) (string, error) {
 		fmt.Sprintf("-append 'systemd.hostname=%s ", guestHostname(opts.name)),
 		1,
 	)
-	out = strings.Replace(
-		out,
-		"-netdev 'user,id=net0'",
-		fmt.Sprintf("-netdev 'user,id=net0,hostfwd=tcp:127.0.0.1:%d-:22'", opts.port),
-		1,
-	)
 
-	if usePlain {
-		emptyDir := filepath.Join(opts.stateDir, "empty")
-		if strings.ContainsAny(emptyDir, "',\r\n") {
-			return "", fmt.Errorf("state dir contains unsupported characters: %q", emptyDir)
-		}
-		out = strings.Replace(
-			out,
-			reposFsdevToken,
-			fmt.Sprintf("-fsdev 'local,id=fs2,path=%s,security_model=none,readonly=true'", emptyDir),
-			1,
-		)
-		if opts.mountDir != "" {
-			if strings.ContainsAny(opts.mountDir, "',\r\n") {
-				return "", fmt.Errorf("mount path contains unsupported characters: %q", opts.mountDir)
-			}
-			workspaceShare := fmt.Sprintf(
-				" -fsdev 'local,id=fs_workspace,path=%s,security_model=none,readonly=false' -device 'virtio-9p-pci,fsdev=fs_workspace,mount_tag=workspace'",
-				opts.mountDir,
-			)
-			out = strings.Replace(out, reposDeviceToken, reposDeviceToken+workspaceShare, 1)
-		}
+	// Default to SLiRP restrict=on (Tier A containment) so guest code cannot reach
+	// host 127.0.0.1, LAN, or Tailscale. Host-to-guest SSH hostfwd still works.
+	netdevReplacement := fmt.Sprintf("-netdev 'user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22'", opts.port)
+	if opts.allowNet {
+		netdevReplacement = fmt.Sprintf("-netdev 'user,id=net0,hostfwd=tcp:127.0.0.1:%d-:22'", opts.port)
 	}
+	if opts.mountDir != "" {
+		workspaceShare := fmt.Sprintf(
+			"-fsdev 'local,id=fs_workspace,path=%s,security_model=none,readonly=%t' -device 'virtio-9p-pci,fsdev=fs_workspace,mount_tag=workspace' ",
+			opts.mountDir,
+			opts.readOnly,
+		)
+		netdevReplacement = workspaceShare + netdevReplacement
+	}
+	out = strings.Replace(out, netdevToken, netdevReplacement, 1)
 
 	return out, nil
+}
+
+func parseConsoleArgs(args []string) (bool, error) {
+	fs := flag.NewFlagSet("console", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+
+	var allowNet bool
+	fs.BoolVar(&allowNet, "allow-net", false, "enable outbound SLiRP networking (disables restrict=on)")
+
+	if err := fs.Parse(args); err != nil {
+		return false, err
+	}
+	if fs.NArg() > 0 {
+		return false, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	return allowNet, nil
 }
 
 func parseUpArgs(args []string) (upOptions, error) {
@@ -332,8 +344,10 @@ func parseUpArgs(args []string) (upOptions, error) {
 	fs.SetOutput(io.Discard)
 
 	var opts upOptions
-	fs.BoolVar(&opts.plain, "plain", false, "disable default host repos mount")
-	fs.StringVar(&opts.mountDir, "mount", "", "host directory to mount at /home/visitor/workspace (implies --plain)")
+	fs.BoolVar(&opts.plain, "plain", false, "no-op (plain mode is now the default)")
+	fs.StringVar(&opts.mountDir, "mount", "", "host directory to mount at /home/visitor/workspace")
+	fs.BoolVar(&opts.readOnly, "read-only", false, "mount --mount directory read-only")
+	fs.BoolVar(&opts.allowNet, "allow-net", false, "enable outbound SLiRP networking (disables restrict=on)")
 
 	if err := fs.Parse(args); err != nil {
 		return upOptions{}, err
@@ -344,14 +358,15 @@ func parseUpArgs(args []string) (upOptions, error) {
 	if fs.NArg() > 1 {
 		return upOptions{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args()[1:], " "))
 	}
+	if opts.readOnly && opts.mountDir == "" {
+		return upOptions{}, errors.New("--read-only requires --mount")
+	}
 
 	opts.name = fs.Arg(0)
 	if err := validateName(opts.name); err != nil {
 		return upOptions{}, err
 	}
-	if opts.mountDir != "" {
-		opts.plain = true
-	}
+	opts.plain = true
 	return opts, nil
 }
 
@@ -388,8 +403,38 @@ func cmdConsole(args []string) error {
 	if err != nil {
 		return err
 	}
-	argv := append([]string{runPath}, args...)
-	return syscall.Exec(runPath, argv, os.Environ())
+	allowNet, err := parseConsoleArgs(args)
+	if err != nil {
+		return err
+	}
+	if allowNet {
+		return syscall.Exec(runPath, []string{runPath}, os.Environ())
+	}
+
+	rawRunner, err := os.ReadFile(runPath)
+	if err != nil {
+		return err
+	}
+	patched, err := patchConsoleRunnerContent(string(rawRunner), false)
+	if err != nil {
+		return err
+	}
+	tmpDir, err := os.MkdirTemp("", "microvm-sandbox-console-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = os.RemoveAll(tmpDir)
+	}()
+	patchedRunner := filepath.Join(tmpDir, "microvm-run")
+	if err := os.WriteFile(patchedRunner, []byte(patched), 0o700); err != nil {
+		return err
+	}
+	cmd := exec.Command(patchedRunner)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 func cmdUp(args []string, stdout, stderr io.Writer) error {
@@ -434,14 +479,6 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if opts.plain {
-		emptyDir := filepath.Join(stateDir, "empty")
-		if err := os.Mkdir(emptyDir, 0o555); err != nil {
-			_ = os.RemoveAll(stateDir)
-			return err
-		}
-	}
-
 	port, err := findFreePort(root)
 	if err != nil {
 		_ = os.RemoveAll(stateDir)
@@ -462,8 +499,9 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 		name:     opts.name,
 		port:     port,
 		stateDir: stateDir,
-		plain:    opts.plain,
 		mountDir: opts.mountDir,
+		readOnly: opts.readOnly,
+		allowNet: opts.allowNet,
 	})
 	if err != nil {
 		_ = os.RemoveAll(stateDir)

@@ -51,13 +51,13 @@ flowchart TD
     end
 
     subgraph Runtime ["3. Podman Runtime (container-sandbox / container-test)"]
-        local_img -->|"--local (default)"| podman_run["podman run --detach --rm (PID 1: systemd --system -> nix-daemon.socket)"]
+        local_img -->|"--local (default)"| podman_run["podman run --detach --rm --network=none (PID 1: systemd --system -> nix-daemon.socket)"]
         ghcr_img -->|"--ghcr <TAG> / task container:ghcr"| podman_run
 
         podman_run -->|"dot-task container-test"| smoke["Smoke Tests (podman exec --user=visitor): PATH (fd), no setlocale warnings, LANG=ja_JP.UTF-8, nix store info --store daemon"]
         podman_run -->|"nix run .#container-sandbox"| shell["Login Shell (podman exec --user=visitor): /home/visitor/.nix-profile/bin/bash --login"]
 
-        live_mount["Host Repo (--live): mounted ro at /workspace/dotfiles (.env masked with /dev/null)"] -.->|"nix run /workspace/dotfiles#home-manager -- switch --flake /workspace/dotfiles#visitor@container"| shell
+        live_mount["Host Repo (--live): mounted ro at /workspace/dotfiles (nested .env* and key files masked with /dev/null)"] -.->|"nix run /workspace/dotfiles#home-manager -- switch --flake /workspace/dotfiles#visitor@container"| shell
     end
 ```
 
@@ -80,12 +80,19 @@ task container:test
 # Build if needed and start an interactive login shell
 task container:local
 
-# Start with the current repo mounted read-only at /workspace/dotfiles
+# Start with the current repo mounted read-only at /workspace/dotfiles (offline by default)
 nix run .#container-sandbox -- --live
+
+# Enable container networking when fetching inputs inside the container
+nix run .#container-sandbox -- --live --allow-net
 
 # Run a one-off command inside the container
 nix run .#container-sandbox -- -- /home/visitor/.nix-profile/bin/zsh -c 'la'
 ```
+
+`container-sandbox` follows the Tier A sandbox model: containers run with `--network=none` by default, and `--live` recursively masks `.env*` (except sample templates) and common key files with `/dev/null:ro`.
+
+[config/containers/policy.json](../config/containers/policy.json) defaults to `reject` and allows only local transports plus explicit registries (`docker.io/library`, `ghcr.io/kachick`, `public.ecr.aws`).
 
 Inside a `--live` shell, apply working tree changes without rebuilding the image:
 

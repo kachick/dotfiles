@@ -22,15 +22,14 @@ const (
 	menuActionDownAll = "Down all instances"
 	menuActionConsole = "Foreground console"
 
-	menuUpModeDefault  = "Default (share host repos)"
-	menuUpModePlain    = "Plain (no host repos)"
-	menuUpModeMountCWD = "Plain + mount current directory"
+	menuUpModePlain      = "Plain (no host mount, offline)"
+	menuUpModeMountCWDRO = "Mount current directory (ro, offline)"
+	menuUpModeMountCWDRW = "Mount current directory (rw, offline)"
 )
 
 var (
-	errMenuCanceled   = errors.New("selection canceled")
-	workspaceMountRe  = regexp.MustCompile(`-fsdev 'local,id=fs_workspace,path=([^']+),`)
-	plainEmptyMountRe = regexp.MustCompile(`-fsdev 'local,id=fs2,path=[^']+/empty,security_model=none,readonly=true'`)
+	errMenuCanceled  = errors.New("selection canceled")
+	workspaceMountRe = regexp.MustCompile(`-fsdev 'local,id=fs_workspace,path=([^']+),security_model=none,readonly=(true|false)'`)
 )
 
 type menuChoice struct {
@@ -285,14 +284,27 @@ func detectMountMode(runnerPath string) string {
 		return "unknown"
 	}
 	src := string(data)
-	if m := workspaceMountRe.FindStringSubmatch(src); len(m) == 2 {
-		return "plain + mount " + m[1]
+	if m := workspaceMountRe.FindStringSubmatch(src); len(m) == 3 {
+		mode := "rw"
+		if m[2] == "true" {
+			mode = "ro"
+		}
+		return fmt.Sprintf("mount %s (%s)", m[1], mode)
 	}
-	if plainEmptyMountRe.MatchString(src) {
-		return "plain"
+	return "plain (none)"
+}
+
+func detectNetMode(runnerPath string) string {
+	data, err := os.ReadFile(runnerPath)
+	if err != nil {
+		return "unknown"
 	}
-	if strings.Contains(src, "mount_tag=repos") {
-		return "default (" + hostReposPath + ")"
+	src := string(data)
+	if strings.Contains(src, "restrict=on") {
+		return "offline (restrict=on)"
+	}
+	if strings.Contains(src, "-netdev 'user,") {
+		return "slirp (--allow-net)"
 	}
 	return "unknown"
 }
@@ -328,13 +340,16 @@ func renderInstancePreview(root, name string, stdout io.Writer) error {
 		}
 	}
 
-	mountMode := detectMountMode(filepath.Join(stateDir, "microvm-run"))
+	runnerPath := filepath.Join(stateDir, "microvm-run")
+	mountMode := detectMountMode(runnerPath)
+	netMode := detectNetMode(runnerPath)
 
 	_, _ = fmt.Fprintf(stdout, "Name:  %s\n", name)
 	_, _ = fmt.Fprintf(stdout, "State: %s\n", state)
 	_, _ = fmt.Fprintf(stdout, "PID:   %s\n", pidStr)
 	_, _ = fmt.Fprintf(stdout, "Port:  %s\n", portStr)
 	_, _ = fmt.Fprintf(stdout, "Mount: %s\n", mountMode)
+	_, _ = fmt.Fprintf(stdout, "Net:   %s\n", netMode)
 
 	logPath := filepath.Join(stateDir, "console.log")
 	data, err := os.ReadFile(logPath)
@@ -429,9 +444,9 @@ func runMenuUpFlow(ui menuUI, stdout, stderr io.Writer) error {
 	}
 
 	mode, err := ui.chooseAction("Mount mode for "+name, []string{
-		menuUpModeDefault,
 		menuUpModePlain,
-		menuUpModeMountCWD,
+		menuUpModeMountCWDRO,
+		menuUpModeMountCWDRW,
 	}, stderr)
 	if err != nil {
 		if errors.Is(err, errMenuCanceled) {
@@ -442,16 +457,20 @@ func runMenuUpFlow(ui menuUI, stdout, stderr io.Writer) error {
 
 	var upArgs []string
 	switch mode {
-	case menuUpModeDefault:
-		upArgs = []string{name}
 	case menuUpModePlain:
-		upArgs = []string{"--plain", name}
-	case menuUpModeMountCWD:
+		upArgs = []string{name}
+	case menuUpModeMountCWDRO:
 		cwd, err := ui.getwd()
 		if err != nil {
 			return err
 		}
-		upArgs = []string{"--plain", "--mount", cwd, name}
+		upArgs = []string{"--mount", cwd, "--read-only", name}
+	case menuUpModeMountCWDRW:
+		cwd, err := ui.getwd()
+		if err != nil {
+			return err
+		}
+		upArgs = []string{"--mount", cwd, name}
 	default:
 		return fmt.Errorf("unexpected mount mode selection: %q", mode)
 	}

@@ -107,7 +107,6 @@ func TestRenderInstancePreview(t *testing.T) {
 			name:     "work-1",
 			port:     2223,
 			stateDir: stateDir,
-			plain:    true,
 			mountDir: "/tmp/my-worktree",
 		})
 		if err != nil {
@@ -136,7 +135,8 @@ func TestRenderInstancePreview(t *testing.T) {
 			"State: running",
 			fmt.Sprintf("PID:   %d", pid),
 			"Port:  2223",
-			"Mount: plain + mount /tmp/my-worktree",
+			"Mount: mount /tmp/my-worktree (rw)",
+			"Net:   offline (restrict=on)",
 			"--- console.log (tail) ---",
 			"boot line 11",
 			"boot line 50",
@@ -251,7 +251,7 @@ func TestRunMenuLoop(t *testing.T) {
 				return "work-1", nil
 			},
 			chooseAction: func(_ string, _ []string, _ io.Writer) (string, error) {
-				return menuUpModeMountCWD, nil
+				return menuUpModeMountCWDRW, nil
 			},
 			getwd: func() (string, error) {
 				return "/tmp/project", nil
@@ -269,7 +269,7 @@ func TestRunMenuLoop(t *testing.T) {
 		if step != 2 {
 			t.Errorf("expected 2 fzf loops (up then cancel), got %d", step)
 		}
-		wantArgs := []string{"--plain", "--mount", "/tmp/project", "work-1"}
+		wantArgs := []string{"--mount", "/tmp/project", "work-1"}
 		if !slices.Equal(upArgs, wantArgs) {
 			t.Errorf("upArgs = %v, want %v", upArgs, wantArgs)
 		}

@@ -1,4 +1,4 @@
-# A custom Lima template for Docker guest with Nix and Home Manager
+# A custom Lima template for Docker guest with Nix and Home Manager (Tier A sandbox)
 #
 # Usage:
 #   limactl start template:docker-nix
@@ -12,9 +12,9 @@ base:
 param:
   dotfilesRev: 'main'
 
-mounts:
-  - location: '~/repos/github.com/kachick'
-    writable: true
+# Tier A containment: mount no host directories by default.
+# Pass `--mount-only .` (read-only) or `--mount-only .:w` (dedicated work dir) per instance.
+mounts: []
 
 provision:
   - mode: user

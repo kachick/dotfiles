@@ -2,10 +2,12 @@
 
 Linked to `~/.lima/` via [home-manager/vm-host.nix](../../home-manager/vm-host.nix).
 
+`docker-nix` follows the Tier A sandbox model (untrusted code containment): no host directories are mounted by default (`mounts: []`).
+
 ## Base Environment
 
 ```bash
-# Create clean base image (mounts ~/repos/github.com/kachick without $HOME)
+# Create clean base image without mounting host directories
 limactl start --name=docker-nix-clean template:docker-nix
 limactl stop docker-nix-clean
 rm -rf ~/.lima/docker-nix-clean/sock # Avoid permission warnings in clones
@@ -20,10 +22,10 @@ limactl shell docker-nix docker run --rm hello-world
 ```bash
 INSTANCE="sandbox-$(head -c 16 /dev/urandom | sha256sum | cut -c1-4)"
 
-# Mount ~/repos/github.com/kachick like base
-limactl clone docker-nix-clean "$INSTANCE" --start
+# Mount only the target directory read-only by default (do not mix --mount with --mount-only)
+limactl clone docker-nix-clean "$INSTANCE" --mount-only . --start
 
-# Or mount only current directory (do not mix --mount with --mount-only)
+# Or mount a dedicated working directory writable when edits are needed
 limactl clone docker-nix-clean "$INSTANCE" --mount-only .:w --start
 
 lima --instance "$INSTANCE"

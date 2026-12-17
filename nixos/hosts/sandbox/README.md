@@ -2,16 +2,21 @@
 
 Lightweight, volatile NixOS microvm built with [microvm.nix](https://github.com/microvm-nix/microvm.nix) and QEMU.
 
+Follows the Tier A sandbox model (untrusted code containment): outbound networking is blocked by default (`restrict=on`, keeping host-to-guest SSH only), and no host working directories are mounted unless requested.
+
 ```bash
 # Interactive TUI menu (inspect instances, ssh, up, down, console)
 nix run .#microvm-sandbox
 
-# Foreground serial console (autologin as visitor)
+# Foreground serial console (autologin as visitor, offline by default)
 nix run .#microvm-sandbox -- console
+nix run .#microvm-sandbox -- console --allow-net
 
 # Background instances over SSH (pubkey auth via config/ssh/keys.nix)
 nix run .#microvm-sandbox -- up test-1
-nix run .#microvm-sandbox -- up --plain --mount "$PWD" work-1
+nix run .#microvm-sandbox -- up --mount "$PWD" --read-only inspect-1
+nix run .#microvm-sandbox -- up --mount "$PWD" work-1
+nix run .#microvm-sandbox -- up --mount "$PWD" --allow-net net-1
 nix run .#microvm-sandbox -- status
 nix run .#microvm-sandbox -- exec test-1 -- hostname
 nix run .#microvm-sandbox -- exec -- hostname # Pick a running instance with fzf
@@ -22,8 +27,9 @@ nix run .#microvm-sandbox -- down test-1
 nix run .#microvm-sandbox -- down --all
 ```
 
-- By default, `/home/visitor/repos/github.com/kachick` is shared read-write with the host.
-- With `--plain`, the host repos share is replaced with a read-only empty directory. Adding `--mount <DIR>` exposes only `<DIR>` read-write at `/home/visitor/workspace`.
+- By default, no host working directory is mounted and SLiRP runs with `restrict=on` so guest code cannot reach host `127.0.0.1`, LAN, or Tailscale.
+- Add `--mount <DIR>` (with optional `--read-only`) to expose a single directory at `/home/visitor/workspace`. `--plain` is kept as a no-op for compatibility.
+- Add `--allow-net` only when outbound network access is needed.
 - `/nix/store` uses a volatile `tmpfs` overlay (`2G`) and resets on shutdown.
 - Background SSH logins require a local private key or `ssh-agent` matching `config/ssh/keys.nix`.
 
@@ -34,18 +40,18 @@ flowchart TD
     subgraph Host ["Host Machine"]
         host_store["/nix/store (ro)"]
         host_sw["/run/current-system/sw (ro)"]
-        host_repos["/home/owner/repos/github.com/kachick (rw)"]
-        host_dns["Host DNS Proxy (:5354, optional)"]
+        host_ws["Optional --mount DIR (ro or rw)"]
+        host_dns["Host DNS Proxy (:5354, --allow-net only)"]
         host_ssh["ssh client + ssh-agent (config/ssh/keys.nix)"]
     end
 
-    subgraph Guest ["QEMU MicroVM (sandbox, 4 vCPU, 4G RAM, SLiRP net0)"]
+    subgraph Guest ["QEMU MicroVM (sandbox, 4 vCPU, 4G RAM, SLiRP restrict=on by default)"]
         ro_store["/nix/.ro-store (9p) + /nix/.rw-store (2G tmpfs) -> /nix/store"]
         guest_sw["/run/host-system-sw (9p, appended to PATH)"]
-        guest_repos["/home/visitor/repos/github.com/kachick (9p)"]
+        guest_ws["/home/visitor/workspace (9p, optional)"]
 
         subgraph Boot ["Systemd Boot Order"]
-            uid["sync-user-uid.service (match guest UID to host repos)"]
+            uid["sync-user-uid.service (match guest UID to workspace)"]
             hm["home-manager-visitor.service (ephemeral + dev + containers)"]
             sshd["sshd.service (PasswordAuthentication=no, keys.nix)"]
             getty["serial-getty@ (autologin visitor)"]
@@ -55,7 +61,7 @@ flowchart TD
 
     host_store -->|"9p ro-store"| ro_store
     host_sw -->|"9p host-sw"| guest_sw
-    host_repos -->|"9p repos"| guest_repos
+    host_ws -.->|"9p workspace (--mount)"| guest_ws
     uid --> hm
     hm --> sshd
     hm --> getty
@@ -69,9 +75,9 @@ flowchart TD
 flowchart TD
     cli["microvm-sandbox (package.nix -> buildGo127Module)"]
 
-    cli -->|"console"| fg["exec declaredRunner/bin/microvm-run (foreground stdio)"]
+    cli -->|"console [--allow-net]"| fg["Patch restrict=on by default & run declaredRunner (foreground stdio)"]
 
-    cli -->|"up [--plain] [--mount DIR] <NAME>"| up["Patch microvm-run (hostname, port) & pick free port (2221-2320)"]
+    cli -->|"up [--mount DIR] [--read-only] [--allow-net] <NAME>"| up["Patch microvm-run (hostname, restrict=on, port) & pick free port (2221-2320)"]
     up --> state["$XDG_RUNTIME_DIR/microvm-sandbox/<NAME>/{microvm-run,qemu.pid,ssh.port,console.log}"]
     state -->|"QEMU -daemonize + hostfwd"| wait["Poll SSH banner (timeout 30s)"]
 

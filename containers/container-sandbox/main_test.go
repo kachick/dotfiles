@@ -35,9 +35,9 @@ func TestParseArgs(t *testing.T) {
 			want: options{mode: modeLocal, image: "localhost/custom:tag"},
 		},
 		{
-			name: "local followed by live",
-			args: []string{"--local", "--live"},
-			want: options{mode: modeLocal, live: true},
+			name: "local followed by live and allow-net",
+			args: []string{"--local", "--live", "--allow-net"},
+			want: options{mode: modeLocal, live: true, allowNet: true},
 		},
 		{
 			name: "ghcr with tag",
@@ -164,7 +164,7 @@ func TestRunGHCRAndCleanupOnExecError(t *testing.T) {
 
 	wantCalls := []recordedCall{
 		{kind: "capture", name: "podman", args: []string{"pull", "ghcr.io/kachick/home:sha123"}},
-		{kind: "capture", name: "podman", args: []string{"run", "--detach", "--rm", "ghcr.io/kachick/home:sha123"}},
+		{kind: "capture", name: "podman", args: []string{"run", "--detach", "--rm", "--network=none", "ghcr.io/kachick/home:sha123"}},
 		{
 			kind: "attach",
 			name: "podman",
@@ -187,12 +187,23 @@ func TestRunGHCRAndCleanupOnExecError(t *testing.T) {
 	}
 }
 
-func TestRunLiveMountsAndMasksEnv(t *testing.T) {
+func TestRunLiveMountsAndMasksSecretsRecursively(t *testing.T) {
 	tmpDir := t.TempDir()
-	envPath := filepath.Join(tmpDir, ".env")
-	if err := os.WriteFile(envPath, []byte("SECRET=1\n"), 0o600); err != nil {
-		t.Fatal(err)
+	mustWrite := func(rel string) {
+		t.Helper()
+		full := filepath.Join(tmpDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("SECRET=1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	mustWrite(".env")
+	mustWrite(".env.example")
+	mustWrite("sub/.env.local")
+	mustWrite("sub/tls.key")
+	mustWrite(".git/.env")
 
 	var calls []recordedCall
 	var stdout, stderr bytes.Buffer
@@ -203,7 +214,6 @@ func TestRunLiveMountsAndMasksEnv(t *testing.T) {
 		isTTY:  func() bool { return false },
 		getenv: func(string) string { return "" },
 		getwd:  func() (string, error) { return tmpDir, nil },
-		stat:   os.Stat,
 		sleep:  func(time.Duration) {},
 		runCapture: func(name string, args ...string) (string, error) {
 			calls = append(calls, recordedCall{kind: "capture", name: name, args: args})
@@ -222,7 +232,7 @@ func TestRunLiveMountsAndMasksEnv(t *testing.T) {
 		},
 	}
 
-	if err := r.run([]string{"--image", "home:dev", "--live", "--", "echo", "ok"}); err != nil {
+	if err := r.run([]string{"--image", "home:dev", "--live", "--allow-net", "--", "echo", "ok"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "Live mount enabled:") {
@@ -238,6 +248,8 @@ func TestRunLiveMountsAndMasksEnv(t *testing.T) {
 				"run", "--detach", "--rm",
 				"--volume", tmpDir + ":/workspace/dotfiles:ro",
 				"--volume", "/dev/null:/workspace/dotfiles/.env:ro",
+				"--volume", "/dev/null:/workspace/dotfiles/sub/.env.local:ro",
+				"--volume", "/dev/null:/workspace/dotfiles/sub/tls.key:ro",
 				"home:dev",
 			},
 		},

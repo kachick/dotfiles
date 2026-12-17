@@ -52,7 +52,10 @@
     mem = 4096;
     vcpu = 4;
 
-    # Share host nix-store, system profile, and repos directory
+    # Tier A sandbox (untrusted code containment):
+    # Share only read-only host nix-store and system profile by default.
+    # Host directories are never mounted by default; use `microvm-sandbox up --mount <DIR>`
+    # to expose a single directory at /home/visitor/workspace.
     shares = [
       {
         tag = "ro-store";
@@ -68,12 +71,6 @@
         proto = "9p";
         readOnly = true;
       }
-      {
-        tag = "repos";
-        source = "/home/owner/repos/github.com/kachick";
-        mountPoint = "/home/visitor/repos/github.com/kachick";
-        proto = "9p";
-      }
     ];
 
     # Volatile writable overlay for /nix/store
@@ -82,7 +79,9 @@
     # Avoid dropping socket files into current working directory
     socket = null;
 
-    # Safe rootless user networking (SLiRP)
+    # Rootless user networking (SLiRP).
+    # microvm-sandbox patches this with `restrict=on` by default so guest code
+    # cannot reach host 127.0.0.1, LAN, or Tailscale unless `--allow-net` is passed.
     interfaces = [
       {
         type = "user";
