@@ -43,8 +43,22 @@ provision:
         FLAKE_URI="path:${LOCAL_DOTFILES}"
         bash "$LOCAL_DOTFILES/scripts/install-nix.bash" "${FLAKE_URI}"
       else
-        FLAKE_URI="github:kachick/dotfiles/{{.Param.dotfilesRev}}"
-        curl -fsSL "https://raw.githubusercontent.com/kachick/dotfiles/{{.Param.dotfilesRev}}/scripts/install-nix.bash" | bash -s -- "{{.Param.dotfilesRev}}"
+        # Use Lima's PARAM_dotfilesRev env var instead of template expansion to avoid shell injection
+        DOTFILES_REV="${PARAM_dotfilesRev:-}"
+        if [[ ! "${DOTFILES_REV}" =~ ^[a-zA-Z0-9._/-]+$ ]] ||
+          [[ "${DOTFILES_REV}" == -* || "${DOTFILES_REV}" == /* || "${DOTFILES_REV}" == .* ]] ||
+          [[ "${DOTFILES_REV}" == */ || "${DOTFILES_REV}" == *. ]] ||
+          [[ "${DOTFILES_REV}" == *..* || "${DOTFILES_REV}" == *//* ]]; then
+          echo "Invalid dotfilesRev: ${DOTFILES_REV}" >&2
+          exit 1
+        fi
+        FLAKE_URI="github:kachick/dotfiles/${DOTFILES_REV}"
+        INSTALL_SCRIPT="$(mktemp)"
+        trap 'rm --force -- "${INSTALL_SCRIPT}"' EXIT
+        curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+          --output "${INSTALL_SCRIPT}" \
+          -- "https://raw.githubusercontent.com/kachick/dotfiles/${DOTFILES_REV}/scripts/install-nix.bash"
+        bash -- "${INSTALL_SCRIPT}" "${DOTFILES_REV}"
       fi
 
       # shellcheck source=/dev/null
