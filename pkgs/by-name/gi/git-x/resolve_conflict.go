@@ -43,7 +43,10 @@ func runResolveConflict(args []string, workDir string, stdin io.Reader, stdout, 
 		return nil
 	}
 
-	rgArgs := append([]string{"--vimgrep", "--fixed-strings", "--", "<<<<<< HEAD"}, unmerged...)
+	// Match 7+ leading '<' markers at column 0 so merge, stash pop, apply --3way,
+	// bare markers, and custom conflict-marker-size files are all found.
+	const conflictMarkerPattern = `^<{7,}(?: |\r?$)`
+	rgArgs := append([]string{"--vimgrep", "--", conflictMarkerPattern}, unmerged...)
 	rgCmd := exec.Command("rg", rgArgs...)
 	if workDir != "" {
 		rgCmd.Dir = workDir

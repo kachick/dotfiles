@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -298,5 +302,63 @@ func TestBatPreviewArgs(t *testing.T) {
 	}
 	if got := batPreviewArgs(140); !slices.Contains(got, "--terminal-width=140") {
 		t.Errorf("batPreviewArgs(140) = %v, want --terminal-width=140", got)
+	}
+}
+
+func TestWriteFileStreamAtomic_PermissionsConcurrentAndErrorCleanup(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "abc123.120.out")
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := range 16 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			payload := fmt.Sprintf("rendered-commit-%02d\n", id)
+			if err := writeFileStreamAtomic(dst, func(w io.Writer) error {
+				_, err := io.WriteString(w, payload)
+				return err
+			}); err != nil {
+				errs <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent writeFileStreamAtomic failed: %v", err)
+	}
+
+	info, err := os.Stat(dst)
+	if err != nil {
+		t.Fatalf("os.Stat(%s): %v", dst, err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("file mode = %04o, want 0600", perm)
+	}
+
+	before := readTestFile(t, dst)
+	if !strings.HasPrefix(before, "rendered-commit-") {
+		t.Errorf("unexpected file content: %q", before)
+	}
+
+	wantErr := errors.New("render failed")
+	if err := writeFileStreamAtomic(dst, func(w io.Writer) error {
+		_, _ = io.WriteString(w, "partial")
+		return wantErr
+	}); !errors.Is(err, wantErr) {
+		t.Fatalf("writeFileStreamAtomic error = %v, want %v", err, wantErr)
+	}
+	if got := readTestFile(t, dst); got != before {
+		t.Errorf("failed write altered destination: got %q, want %q", got, before)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("os.ReadDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(dst) {
+		t.Errorf("leftover temp files in %s: %v", dir, entries)
 	}
 }

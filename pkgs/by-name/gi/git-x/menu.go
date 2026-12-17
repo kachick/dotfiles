@@ -547,7 +547,7 @@ func menuCommonFzfStyleArgs(borderLabel, header, expectKeys, query string) []str
 }
 
 func menuWorktreeFzfArgs(selfExe, query string) []string {
-	previewCmd := fmt.Sprintf("%q wt _preview {3}", selfExe)
+	previewCmd := fmt.Sprintf("%s wt _preview {3}", shellQuote(selfExe))
 	header := "ENTER: switch/new | ^A: add | ^D: remove | ^X: actions\n" + menuNavHeader
 	expect := menuSwitchKeys + ",ctrl-x,ctrl-a,ctrl-d"
 	args := menuCommonFzfStyleArgs("🌴 Worktrees (Ctrl-G)", header, expect, query)
@@ -616,7 +616,7 @@ func menuCommitFzfArgs(selfExe, gitDir, cacheDir, fzfSock, query string, ja bool
 }
 
 func menuTagFzfArgs(selfExe, query string) []string {
-	previewCmd := fmt.Sprintf("%q menu _preview-tag {1}", selfExe)
+	previewCmd := fmt.Sprintf("%s menu _preview-tag {1}", shellQuote(selfExe))
 	header := "ENTER: detail | ^O: browser | ^X: actions | ^/: preview\n" + menuNavHeader
 	expect := menuSwitchKeys + ",ctrl-x"
 	args := menuCommonFzfStyleArgs("🏷️ Tags (Ctrl-G)", header, expect, query)

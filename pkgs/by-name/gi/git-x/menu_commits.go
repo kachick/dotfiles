@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kachick/dotfiles/internal/plamocache"
+	"github.com/kachick/dotfiles/internal/safeguard"
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/gitcmd"
 )
 
@@ -218,10 +219,34 @@ func savePreviewColumns(cacheDir string, cols int) {
 		return
 	}
 	path := filepath.Join(cacheDir, previewColsFilename)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(strconv.Itoa(cols)), 0o600); err == nil {
-		_ = os.Rename(tmp, path)
+	_ = safeguard.WriteFileAtomic(path, []byte(strconv.Itoa(cols)), 0o600, 0o700)
+}
+
+func writeFileStreamAtomic(dstPath string, writeFn func(io.Writer) error) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dstPath), "."+filepath.Base(dstPath)+".tmp-*")
+	if err != nil {
+		return err
 	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if err := writeFn(tmp); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dstPath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func loadPreviewColumns(cacheDir string) int {
@@ -304,10 +329,7 @@ func menuRunCommitPreview(selfExe, workDir, cacheDir, rawItem string, stdout, st
 	savePreviewColumns(cacheDir, cols)
 
 	focusFile := filepath.Join(cacheDir, "current_focus")
-	focusTmp := focusFile + ".tmp"
-	if err := os.WriteFile(focusTmp, []byte(rev), 0o600); err == nil {
-		_ = os.Rename(focusTmp, focusFile)
-	}
+	_ = safeguard.WriteFileAtomic(focusFile, []byte(rev), 0o600, 0o700)
 
 	outPath := previewCachePath(cacheDir, rev, cols)
 	if data, err := os.ReadFile(outPath); err == nil {
@@ -318,10 +340,7 @@ func menuRunCommitPreview(selfExe, workDir, cacheDir, rawItem string, stdout, st
 	if hasPersistentTranslation(workDir, rev) {
 		var buf bytes.Buffer
 		if err := renderCommitInDir(selfExe, workDir, rev, "", cols, &buf, stderr); err == nil {
-			tmpOutPath := outPath + ".tmp"
-			if writeErr := os.WriteFile(tmpOutPath, buf.Bytes(), 0o600); writeErr == nil {
-				_ = os.Rename(tmpOutPath, outPath)
-			}
+			_ = safeguard.WriteFileAtomic(outPath, buf.Bytes(), 0o600, 0o700)
 			_, err = stdout.Write(buf.Bytes())
 			return err
 		}
@@ -440,20 +459,9 @@ func runCommitTranslationWorker(ctx context.Context, selfExe, workDir, cacheDir,
 
 		go func() {
 			outPath := previewCachePath(cacheDir, targetRev, cols)
-			tmpOutPath := outPath + ".tmp"
-			var renderErr error
-			f, err := os.Create(tmpOutPath)
-			if err != nil {
-				renderErr = err
-			} else {
-				renderErr = renderCommitInDir(selfExe, workDir, targetRev, "", cols, f, stderr)
-				_ = f.Close()
-				if renderErr == nil {
-					_ = os.Rename(tmpOutPath, outPath)
-				} else {
-					_ = os.Remove(tmpOutPath)
-				}
-			}
+			renderErr := writeFileStreamAtomic(outPath, func(w io.Writer) error {
+				return renderCommitInDir(selfExe, workDir, targetRev, "", cols, w, stderr)
+			})
 
 			_ = os.Remove(translatingPath)
 
