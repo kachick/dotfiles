@@ -83,7 +83,7 @@ func tuiEntries() []tuiEntry {
 		},
 		tuiEntry{
 			label: "nixos:iso",
-			desc:  "Build installer ISO locally and copy to MultiOS-USB",
+			desc:  "Build installer ISO locally and copy to loopboot-usb",
 			exec:  func(e env) error { return e.runCmd("task", "nixos:iso") },
 		},
 		tuiEntry{

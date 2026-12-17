@@ -38,7 +38,6 @@ jobs:
           - gh-actions-lock
           - leaf-markdown-viewer
           - lima
-          - multios-usb
           - rclone-ui
           - shuck
           # END MANAGED PACKAGES

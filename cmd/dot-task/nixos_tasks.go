@@ -62,7 +62,7 @@ func runNixosISO(args []string, e env) error {
 		return fmt.Errorf("usage: dot-task nixos-iso [destination-dir]")
 	}
 
-	destDir := filepath.Join("/run/media", e.getenv("USER"), "MultiOS-USB", "ISOs")
+	destDir := filepath.Join("/run/media", e.getenv("USER"), "LOOP_ISO", "ISOs")
 	if len(args) == 1 {
 		destDir = args[0]
 	}

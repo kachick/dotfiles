@@ -1,5 +1,5 @@
 # Prefer a local PLaMo-3-Translate GGUF stored on the writable SHARED_DATA
-# partition (/mnt/shared) or the read-only MultiOS-USB partition
+# partition (/mnt/shared) or the read-only loopboot-usb LOOP_ISO partition
 # (/run/loopback-host) so translation works offline without bundling unfree
 # weights into the ISO.
 

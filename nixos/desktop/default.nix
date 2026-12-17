@@ -256,7 +256,7 @@ in
       smartmontools # `sudo smartctl -a /dev/nvme0n1`
       nvme-cli # `sudo nvme id-ctrl /dev/nvme0n1`
       local.luks-vault # `vault` mini-TUI/CLI for LUKS2 container files
-      local.multios-usb # `sudo multios-usb /dev/sdX`
+      local.loopboot-usb # `sudo loopboot-usb init --device /dev/sdX --iso-size 16G --shared --unmount`
       local.rclone-ui # `rcui` GUI for rclone & S3 (also ships launcher@rclone.org GNOME extension)
 
       # - Don't use `buildFHSEnv` even through want to apply LSP smart. See GH-809

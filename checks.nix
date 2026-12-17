@@ -157,9 +157,8 @@ let
     ++ (builtins.concatMap
       (
         mod:
-        lib.optional (
-          !(builtins.elem mod installerConfig.boot.initrd.kernelModules)
-        ) "installer boot.initrd.kernelModules is missing \"${mod}\" required for MultiOS-USB loopback boot"
+        lib.optional (!(builtins.elem mod installerConfig.boot.initrd.kernelModules))
+          "installer boot.initrd.kernelModules is missing \"${mod}\" required for loopboot-usb loopback boot"
       )
       [
         "loop"
@@ -184,7 +183,7 @@ in
       "Go toolchain version mismatch:\n- ${lib.concatStringsSep "\n- " goVersionErrors}"
       (pkgs.runCommandLocal "check-go-toolchain-sync" { } "touch $out");
 
-  # Verify installer Live ISO filename, menu labels, initrd modules, and MultiOS-USB
+  # Verify installer Live ISO filename, menu labels, initrd modules, and loopboot-usb
   # loopback.cfg syntax without building the full multi-gigabyte squashfs image.
   installer-iso-config =
     pkgs.runCommandLocal "check-installer-iso-config"

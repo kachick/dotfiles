@@ -226,11 +226,11 @@ jobs:
           - name: lima-full
             run: go run ./cmd/ci-build package lima-full
 
+          - name: loopboot-usb
+            run: go run ./cmd/ci-build package loopboot-usb
+
           - name: mozc-config
             run: go run ./cmd/ci-build package mozc-config
-
-          - name: multios-usb
-            run: go run ./cmd/ci-build package multios-usb
 
           - name: nix-update
             run: go run ./cmd/ci-build package nix-update

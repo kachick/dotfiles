@@ -47,7 +47,7 @@ in
   isoImage.squashfsCompression = "zstd -Xcompression-level 1";
 
   # Override installation-cd-minimal.nix's "minimal" edition so ISO filenames
-  # and MultiOS-USB auto-detect entries clearly say "live".
+  # and loopboot-usb auto-detect entries clearly say "live".
   isoImage.edition = "live";
 
   # Lead with "Live" instead of nixpkgs's default " Installer" suffix so the boot
@@ -101,7 +101,7 @@ in
     tpm2-tools
   ];
 
-  # Support loopback ISO boot (e.g. MultiOS-USB) under systemd initrd.
+  # Support loopback ISO boot (e.g. loopboot-usb) under systemd initrd.
   # Upstream nixpkgs skips `/boot/grub/loopback.cfg` when systemd initrd is enabled,
   # and stage 1 does not yet attach `findiso=` or bundle exfat in initrd.
   # When GRUB runs in UEFI Secure Boot lockdown, warn before loading the unsigned
@@ -133,7 +133,7 @@ in
 
   boot.initrd = {
     # nixpkgs's exfat.nix does not add initrd modules via supportedFilesystems,
-    # so load exfat and its default UTF-8 NLS table explicitly for MultiOS-USB.
+    # so load exfat and its default UTF-8 NLS table explicitly for loopboot-usb.
     kernelModules = [
       "loop"
       "exfat"
@@ -169,7 +169,7 @@ in
 
   # Auto-mount an optional 3rd USB partition labeled SHARED_DATA read-write so
   # both daily host usage and Live CD sessions share a writable space while the
-  # MultiOS-USB ISO partition stays read-only at /run/loopback-host.
+  # loopboot-usb ISO partition stays read-only at /run/loopback-host.
   # Wrap with mkImageMediaOverride to match installation-cd-base.nix's fileSystems priority.
   fileSystems = lib.mkImageMediaOverride {
     "/mnt/shared" = {
