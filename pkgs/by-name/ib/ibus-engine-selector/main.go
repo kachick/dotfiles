@@ -43,11 +43,22 @@ func main() {
 		log.Fatalf("Error running fzf: %v", err)
 	}
 
-	engineName := strings.Fields(selected)[0]
+	engineName, ok := extractEngineName(selected)
+	if !ok {
+		os.Exit(0)
+	}
 	fmt.Printf("Switching to %s...\n", engineName)
 	if err := runIbus(engineName); err != nil {
 		log.Fatalf("Error running ibus: %v", err)
 	}
+}
+
+func extractEngineName(selected string) (string, bool) {
+	fields := strings.Fields(selected)
+	if len(fields) == 0 {
+		return "", false
+	}
+	return fields[0], true
 }
 
 func parseConfig(r io.Reader) ([]engine, error) {
@@ -57,11 +68,13 @@ func parseConfig(r io.Reader) ([]engine, error) {
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 
-		if strings.HasPrefix(line, "name :") {
-			current.name = strings.Trim(strings.Split(line, ":")[1], " \"")
-		}
-		if strings.HasPrefix(line, "longname :") {
-			current.longname = strings.Trim(strings.Split(line, ":")[1], " \"")
+		if key, val, ok := strings.Cut(line, ":"); ok {
+			switch strings.TrimSpace(key) {
+			case "name":
+				current.name = strings.Trim(val, " \"")
+			case "longname":
+				current.longname = strings.Trim(val, " \"")
+			}
 		}
 		if line == "}" && current.name != "" {
 			engines = append(engines, current)
