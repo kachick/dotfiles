@@ -16,7 +16,16 @@ adjust_to_linux_vt() {
 # Why diceware instead of gopass pwgen:
 # Use the local zero-dependency diceware binary so essential/server shells get readable temp directory names without pulling in encryption tools.
 cdtemp() {
-	local words template
+	if [ $# -ge 1 ]; then
+		case "$1" in
+		"" | -* | */*)
+			echo "Invalid prefix for cdtemp: $1" >&2
+			return 2
+			;;
+		esac
+	fi
+
+	local words template dir
 	words="$('@diceware@' --words 2 --count 1)" || return 1
 	if [ $# -lt 1 ]; then
 		template="cdtemp.${words}.XXX"
@@ -24,17 +33,20 @@ cdtemp() {
 		template="cdtemp.$1.${words}.XXX"
 	fi
 
-	cd "$('@coreutils@/bin/mktemp' --tmpdir --directory "$template")" || return 1
+	dir="$('@coreutils@/bin/mktemp' --tmpdir --directory -- "$template")" || return 1
+	cd -- "$dir" || return 1
 }
 
 cdnix() {
 	if [ $# -lt 1 ]; then
-		echo "Specify Nix injected command you want to dive"
+		echo "Specify Nix injected command you want to dive" >&2
 		return 2
 	fi
-	# TODO: Check exit code and Nix or not
-	local -r command="$(command -v "$1")"
-	cd "$('@coreutils@/bin/dirname' "$('@coreutils@/bin/dirname' "$('@coreutils@/bin/readlink' --canonicalize "$command")")")" || return 1
+	# TODO: Check Nix or not
+	local cmd resolved
+	cmd="$(command -v -- "$1")" || return 1
+	resolved="$('@coreutils@/bin/readlink' --canonicalize -- "$cmd")" || return 1
+	cd -- "$('@coreutils@/bin/dirname' -- "$('@coreutils@/bin/dirname' -- "$resolved")")" || return 1
 }
 
 avoid_tofu() {
