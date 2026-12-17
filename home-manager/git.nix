@@ -13,9 +13,17 @@ let
   # NOTE: Don't use the home-manager module. Enabling it forces `programs.git.iniContent.pager.log` to be set, which makes it much slower in large repositories https://github.com/nix-community/home-manager/pull/5748
   riff = lib.getExe pkgs.riffdiff;
   git-x = lib.getExe pkgs.local.git-x;
+  ghEditorDir = "${config.xdg.stateHome}/gh-editor";
 in
 {
   home.file."repos/.keep".text = "Put repositories here";
+
+  # Helix fails when --working-dir does not exist, and /tmp is world-writable
+  # (allowing other users to plant dprint/LSP configs). Keep a private empty directory.
+  home.activation.ensureGhEditorDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run mkdir --parents "${ghEditorDir}"
+    run chmod 0700 "${ghEditorDir}"
+  '';
 
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/git.nix
   # `xdg.configFile` will be respected: https://github.com/nix-community/home-manager/blob/295d90e22d557ccc3049dc92460b82f372cd3892/modules/programs/git.nix#L351-L352
@@ -229,10 +237,10 @@ in
     settings = {
       # Without this, gh prefer $VISUAL
       #
-      # Set working directory to /tmp so Helix and language servers (like rumdl
-      # or dprint) will not treat the current git repository as their workspace.
-      # This keeps temporary files under /tmp isolated from repository configs.
-      editor = "${pkgs.helix.meta.mainProgram} -w /tmp";
+      # Point Helix to a private empty directory so language servers (like rumdl
+      # or dprint) neither treat the current git repository as their workspace
+      # nor read untrusted configs planted in world-writable /tmp.
+      editor = "${pkgs.helix.meta.mainProgram} --working-dir ${ghEditorDir}";
     };
 
     gitCredentialHelper = {
