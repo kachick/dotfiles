@@ -16,7 +16,7 @@ const (
 	defaultThemeName = "one-light"
 
 	// Font names match the PF2 NAME headers emitted by grub-mkfont in package.nix.
-	grubFontBody  = "PlemolJP Regular 28"
+	grubFontBody  = "PlemolJP Regular 22"
 	grubFontTitle = "PlemolJP Bold 36"
 	grubFontHint  = "PlemolJP Regular 20"
 )
@@ -113,8 +113,8 @@ terminal-height: "90%%"
 terminal-border: "0"
 
 + label {
-  left = 10%%
-  top = 7%%
+  left = 4%%
+  top = 6%%
   width = 50%%
   align = "left"
   text = "loopboot-usb"
@@ -123,9 +123,9 @@ terminal-border: "0"
 }
 
 + label {
-  left = 50%%
-  top = 9%%
-  width = 40%%
+  left = 54%%
+  top = 8%%
+  width = 42%%
   align = "right"
   text = "%s"
   font = "%s"
@@ -133,17 +133,17 @@ terminal-border: "0"
 }
 
 + boot_menu {
-  left = 10%%
-  top = 17%%
-  width = 80%%
-  height = 64%%
+  left = 4%%
+  top = 16%%
+  width = 92%%
+  height = 66%%
   item_font = "%s"
   item_color = "%s"
   selected_item_font = "%s"
   selected_item_color = "%s"
-  item_height = 50
-  item_padding = 14
-  item_spacing = 8
+  item_height = 42
+  item_padding = 10
+  item_spacing = 6
   icon_width = 0
   icon_height = 0
   item_icon_space = 0
@@ -153,9 +153,9 @@ terminal-border: "0"
 }
 
 + label {
-  left = 10%%
+  left = 4%%
   top = 84%%
-  width = 80%%
+  width = 92%%
   align = "left"
   id = "__timeout__"
   text = "Booting selected entry in %%d s"
@@ -164,11 +164,11 @@ terminal-border: "0"
 }
 
 + label {
-  left = 10%%
+  left = 4%%
   top = 90%%
-  width = 80%%
+  width = 92%%
   align = "left"
-  text = "Up/Down: Select   Enter: Boot   E: Edit   C: Console"
+  text = "Up/Down: Select   Enter: Boot   T: Theme   E: Edit   C: Console"
   font = "%s"
   color = "%s"
 }

@@ -68,10 +68,10 @@ buildGo127Module (finalAttrs: {
   postInstall = ''
     mkdir --parents "$out/share/loopboot-usb" "$TMPDIR/grub-fonts" "$TMPDIR/grub-themes"
     ${grub2_efi}/bin/grub-mkfont \
-      --size=28 \
+      --size=22 \
       --name="PlemolJP" \
       --range=0x20-0x7e,0x2190-0x2193,0x2500-0x257f \
-      --output="$TMPDIR/grub-fonts/plemoljp-28.pf2" \
+      --output="$TMPDIR/grub-fonts/plemoljp-22.pf2" \
       "${plemoljp-nf}/share/fonts/truetype/PlemolJPConsoleNF-Regular.ttf"
     ${grub2_efi}/bin/grub-mkfont \
       --size=36 \
