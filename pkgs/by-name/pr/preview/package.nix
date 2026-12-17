@@ -11,6 +11,7 @@ pkgs.writeShellApplication rec {
   runtimeInputs = with pkgs; [
     file # Detect file/mime type
     coreutils # For `basename`
+    chawan # html
     bat # code
     hexyl # binary
     less # Pager for hexyl. See https://github.com/sharkdp/hexyl/issues/40
