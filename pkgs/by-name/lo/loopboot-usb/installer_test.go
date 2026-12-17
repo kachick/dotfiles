@@ -210,6 +210,86 @@ func TestInstallerUpdateIsNonDestructive(t *testing.T) {
 	}
 }
 
+func TestInstallerInitWithUnmountFlag(t *testing.T) {
+	inspector, devRoot := setupFakeInspector(t, []fakeSysDisk{
+		{name: "sdb", usb: true, removable: "1", ro: "0", size: "67108864"},
+	}, func(devRoot string) string {
+		return strings.Join([]string{
+			filepath.Join(devRoot, "sdb1") + " /run/media/user/USB vfat rw 0 0",
+			filepath.Join(devRoot, "sdb2") + " /run/media/user/USB/data exfat rw 0 0",
+		}, "\n") + "\n"
+	})
+	efiFile := writeFakeEFI(t)
+	runner := &mockRunner{}
+	inst := &Installer{
+		Inspector: inspector,
+		Runner:    runner,
+		Out:       &bytes.Buffer{},
+		MkdirTemp: func(dir, pattern string) (string, error) {
+			d := filepath.Join(t.TempDir(), "mnt")
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return "", err
+			}
+			return d, nil
+		},
+	}
+
+	devPath := filepath.Join(devRoot, "sdb")
+	err := inst.Init(InitOptions{
+		Device:        devPath,
+		FS:            fsExFAT,
+		EFILabel:      defaultEFILabel,
+		DataLabel:     defaultDataLabel,
+		EFIBinaryPath: efiFile,
+		Unmount:       true,
+	})
+	if err != nil {
+		t.Fatalf("Init with --unmount failed: %v", err)
+	}
+
+	// Deeper mount target must be unmounted before parent mount and before wipefs.
+	if len(runner.cmds) < 3 {
+		t.Fatalf("expected unmount commands before wipefs, got %#v", runner.cmds)
+	}
+	wantPrefix := []recordedCmd{
+		{name: "umount", args: []string{"--", "/run/media/user/USB/data"}},
+		{name: "umount", args: []string{"--", "/run/media/user/USB"}},
+		{name: "wipefs", args: []string{"--all", "--force", "--", devPath}},
+	}
+	if !reflect.DeepEqual(runner.cmds[:3], wantPrefix) {
+		t.Fatalf("unexpected command prefix:\ngot:  %#v\nwant: %#v", runner.cmds[:3], wantPrefix)
+	}
+}
+
+func TestInstallerUpdateIgnoresMountedDataPartition(t *testing.T) {
+	inspector, devRoot := setupFakeInspector(t, []fakeSysDisk{
+		{name: "sdb", usb: true, removable: "1", ro: "0", size: "67108864"},
+	}, func(devRoot string) string {
+		return filepath.Join(devRoot, "sdb2") + " /run/media/user/LOOP_ISO exfat rw 0 0\n"
+	})
+	efiFile := writeFakeEFI(t)
+	runner := &mockRunner{}
+	mountDir := filepath.Join(t.TempDir(), "efi-mnt")
+	if err := os.MkdirAll(mountDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inst := &Installer{
+		Inspector: inspector,
+		Runner:    runner,
+		Out:       &bytes.Buffer{},
+		MkdirTemp: func(dir, pattern string) (string, error) { return mountDir, nil },
+	}
+
+	devPath := filepath.Join(devRoot, "sdb")
+	if err := inst.Update(UpdateOptions{
+		Device:        devPath,
+		DataLabel:     defaultDataLabel,
+		EFIBinaryPath: efiFile,
+	}); err != nil {
+		t.Fatalf("Update should succeed when only p2 is mounted: %v", err)
+	}
+}
+
 func TestWithTempMountPreservesDirOnUmountFailure(t *testing.T) {
 	runner := &mockRunner{failOnCmd: "umount"}
 	mountDir := filepath.Join(t.TempDir(), "still-mounted")

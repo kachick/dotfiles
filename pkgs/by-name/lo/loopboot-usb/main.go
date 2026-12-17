@@ -109,6 +109,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.DataLabel, "data-label", defaultDataLabel, "Volume label for p2 ISO data partition")
 	fs.StringVar(&opts.SharedLabel, "shared-label", defaultSharedLabel, "Volume label for p3 shared data partition")
 	fs.StringVar(&opts.EFIBinaryPath, "efi-binary", defaultEFIPath, "Path to standalone BOOTX64.EFI binary")
+	fs.BoolVar(&opts.Unmount, "unmount", false, "Unmount mounted partitions on the target USB disk before wiping")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "Print commands without modifying the device")
 	fs.BoolVar(&yes, "yes", false, "Skip interactive wipe confirmation")
 
@@ -154,6 +155,7 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.Device, "device", "", "Target removable USB whole-disk device (e.g. /dev/sdX)")
 	fs.StringVar(&opts.DataLabel, "data-label", defaultDataLabel, "Volume label for p2 ISO data partition")
 	fs.StringVar(&opts.EFIBinaryPath, "efi-binary", defaultEFIPath, "Path to standalone BOOTX64.EFI binary")
+	fs.BoolVar(&opts.Unmount, "unmount", false, "Unmount p1 if mounted before updating bootloader files")
 	fs.BoolVar(&opts.DryRun, "dry-run", false, "Print commands without modifying the device")
 
 	if err := fs.Parse(args); err != nil {

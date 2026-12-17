@@ -14,6 +14,12 @@ import (
 
 const sectorSizeBytes = 512
 
+// MountEntry represents an active mount from /proc/mounts.
+type MountEntry struct {
+	Source string
+	Target string
+}
+
 // BlockDevice describes a candidate removable USB disk inspected via sysfs and /proc/mounts.
 type BlockDevice struct {
 	Name       string
@@ -25,6 +31,7 @@ type BlockDevice struct {
 	ReadOnly   bool
 	USB        bool
 	MountPoint []string
+	Mounts     []MountEntry
 }
 
 // DeviceInspector inspects block devices using sysfs and /proc/mounts without
@@ -89,6 +96,13 @@ func (d *DeviceInspector) ListUSBDevices() ([]BlockDevice, error) {
 // ValidateTargetDisk verifies that rawPath resolves to an unmounted, writable,
 // removable USB whole disk.
 func (d *DeviceInspector) ValidateTargetDisk(rawPath string) (BlockDevice, error) {
+	return d.ValidateTargetDiskWithOptions(rawPath, false)
+}
+
+// ValidateTargetDiskWithOptions verifies that rawPath resolves to a writable,
+// removable USB whole disk. When allowMounted is true, mounted partitions are
+// permitted only if none of their mount targets are protected system paths.
+func (d *DeviceInspector) ValidateTargetDiskWithOptions(rawPath string, allowMounted bool) (BlockDevice, error) {
 	if rawPath == "" {
 		return BlockDevice{}, fmt.Errorf("device path must not be empty")
 	}
@@ -134,8 +148,13 @@ func (d *DeviceInspector) ValidateTargetDisk(rawPath string) (BlockDevice, error
 	if dev.SizeBytes == 0 {
 		return BlockDevice{}, fmt.Errorf("refusing zero-size device %q", resolved)
 	}
-	if len(dev.MountPoint) > 0 {
-		return BlockDevice{}, fmt.Errorf("refusing mounted device %q (mounted at: %s)", resolved, strings.Join(dev.MountPoint, ", "))
+	for _, m := range dev.Mounts {
+		if isProtectedSystemMount(m.Target) {
+			return BlockDevice{}, fmt.Errorf("refusing device %q mounted on protected system path %q", resolved, m.Target)
+		}
+	}
+	if !allowMounted && len(dev.MountPoint) > 0 {
+		return BlockDevice{}, fmt.Errorf("refusing mounted device %q (mounted at: %s); unmount partitions first or pass --unmount", resolved, strings.Join(dev.MountPoint, ", "))
 	}
 
 	return dev, nil
@@ -176,6 +195,11 @@ func (d *DeviceInspector) inspectWholeDisk(name string, mounts map[string][]stri
 	model, _ := readTrimmedFile(filepath.Join(sysPath, "device", "model"))
 
 	devPath := filepath.Join(d.DevRoot, name)
+	mountEntries := collectMountsForDisk(name, d.DevRoot, mounts)
+	mountPoints := make([]string, 0, len(mountEntries))
+	for _, m := range mountEntries {
+		mountPoints = append(mountPoints, m.Target)
+	}
 	dev := BlockDevice{
 		Name:       name,
 		Path:       devPath,
@@ -185,7 +209,8 @@ func (d *DeviceInspector) inspectWholeDisk(name string, mounts map[string][]stri
 		Removable:  removableText == "1",
 		ReadOnly:   roText == "1",
 		USB:        isUSBSysfsPath(resolvedSys),
-		MountPoint: collectMountsForDisk(name, d.DevRoot, mounts),
+		MountPoint: mountPoints,
+		Mounts:     mountEntries,
 	}
 	return dev, true, nil
 }
@@ -220,16 +245,33 @@ func (d *DeviceInspector) readMountSources() (map[string][]string, error) {
 	return mounts, nil
 }
 
-func collectMountsForDisk(diskName, devRoot string, mounts map[string][]string) []string {
+func collectMountsForDisk(diskName, devRoot string, mounts map[string][]string) []MountEntry {
 	diskPath := filepath.Join(devRoot, diskName)
-	var found []string
+	var found []MountEntry
 	for src, targets := range mounts {
 		if src == diskPath || isPartitionPathOfDisk(src, diskPath) {
-			found = append(found, targets...)
+			for _, target := range targets {
+				found = append(found, MountEntry{Source: src, Target: target})
+			}
 		}
 	}
-	sort.Strings(found)
+	sort.Slice(found, func(i, j int) bool {
+		if found[i].Target != found[j].Target {
+			return found[i].Target < found[j].Target
+		}
+		return found[i].Source < found[j].Source
+	})
 	return found
+}
+
+func isProtectedSystemMount(target string) bool {
+	clean := filepath.Clean(target)
+	switch clean {
+	case "/", "/boot", "/boot/efi", "/nix", "/nix/store", "/home", "/var", "/usr", "/etc":
+		return true
+	default:
+		return false
+	}
 }
 
 // isPartitionPathOfDisk checks whether candidate is a Linux partition node of diskPath

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -61,6 +62,7 @@ type InitOptions struct {
 	DataLabel     string
 	SharedLabel   string
 	EFIBinaryPath string
+	Unmount       bool
 	DryRun        bool
 }
 
@@ -69,6 +71,7 @@ type UpdateOptions struct {
 	Device        string
 	DataLabel     string
 	EFIBinaryPath string
+	Unmount       bool
 	DryRun        bool
 }
 
@@ -193,7 +196,7 @@ func (inst *Installer) Init(opts InitOptions) error {
 		return err
 	}
 
-	dev, err := inst.Inspector.ValidateTargetDisk(opts.Device)
+	dev, err := inst.Inspector.ValidateTargetDiskWithOptions(opts.Device, opts.Unmount)
 	if err != nil {
 		return err
 	}
@@ -211,6 +214,12 @@ func (inst *Installer) Init(opts InitOptions) error {
 	} else if dev.SizeBytes < efiBytes+minISOSizeMiB*mibBytes {
 		return fmt.Errorf("device %s (%s) is too small; need at least %s",
 			dev.Path, formatBytes(dev.SizeBytes), formatBytes(efiBytes+minISOSizeMiB*mibBytes))
+	}
+
+	if opts.Unmount && len(dev.Mounts) > 0 {
+		if err := inst.unmountTargets(dev.Mounts); err != nil {
+			return err
+		}
 	}
 
 	if err := inst.Runner.Run("wipefs", "--all", "--force", "--", dev.Path); err != nil {
@@ -302,13 +311,57 @@ func (inst *Installer) Update(opts UpdateOptions) error {
 		return err
 	}
 
-	dev, err := inst.Inspector.ValidateTargetDisk(opts.Device)
+	dev, err := inst.Inspector.ValidateTargetDiskWithOptions(opts.Device, true)
 	if err != nil {
 		return err
 	}
 
 	p1 := PartitionPath(dev.Path, 1)
+	var p1Mounts []MountEntry
+	for _, m := range dev.Mounts {
+		if m.Source == p1 || m.Source == dev.Path {
+			p1Mounts = append(p1Mounts, m)
+		}
+	}
+	if len(p1Mounts) > 0 {
+		if !opts.Unmount {
+			targets := make([]string, 0, len(p1Mounts))
+			for _, m := range p1Mounts {
+				targets = append(targets, m.Target)
+			}
+			return fmt.Errorf("refusing mounted EFI partition %q (mounted at: %s); unmount it first or pass --unmount", p1, strings.Join(targets, ", "))
+		}
+		if err := inst.unmountTargets(p1Mounts); err != nil {
+			return err
+		}
+	}
+
 	return inst.installBootloaderFiles(p1, efiData, grubCfg, opts.DryRun)
+}
+
+func (inst *Installer) unmountTargets(mounts []MountEntry) error {
+	targets := make([]string, 0, len(mounts))
+	seen := make(map[string]struct{}, len(mounts))
+	for _, m := range mounts {
+		if _, ok := seen[m.Target]; ok {
+			continue
+		}
+		seen[m.Target] = struct{}{}
+		targets = append(targets, m.Target)
+	}
+	// Unmount deeper paths first so nested mounts release cleanly.
+	sort.Slice(targets, func(i, j int) bool {
+		if len(targets[i]) != len(targets[j]) {
+			return len(targets[i]) > len(targets[j])
+		}
+		return targets[i] > targets[j]
+	})
+	for _, target := range targets {
+		if err := inst.Runner.Run("umount", "--", target); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (inst *Installer) installBootloaderFiles(efiPart string, efiData []byte, grubCfg string, dryRun bool) error {

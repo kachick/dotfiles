@@ -24,7 +24,8 @@ This tool narrows the scope to a single workflow:
 sudo loopboot-usb devices
 
 # Initialize a USB drive with a 16 GiB exFAT ISO partition and remaining space as SHARED_DATA
-sudo loopboot-usb init --device /dev/sdX --iso-size 16G --shared
+# Pass --unmount if the desktop auto-mounted partitions on the target USB stick
+sudo loopboot-usb init --device /dev/sdX --iso-size 16G --shared --unmount
 
 # Update only BOOTX64.EFI and grub.cfg on p1 without touching /ISOs or SHARED_DATA
 sudo loopboot-usb update --device /dev/sdX

@@ -150,6 +150,30 @@ func TestValidateTargetDiskSafetyGuards(t *testing.T) {
 	}
 }
 
+func TestValidateTargetDiskAllowsMountedOnlyWhenSafe(t *testing.T) {
+	inspector, devRoot := setupFakeInspector(t, []fakeSysDisk{
+		{name: "sdb", usb: true, removable: "1", ro: "0", size: "67108864"},
+		{name: "sdc", usb: true, removable: "1", ro: "0", size: "67108864"},
+	}, func(devRoot string) string {
+		return strings.Join([]string{
+			filepath.Join(devRoot, "sdb1") + " /run/media/user/USB exfat rw 0 0",
+			filepath.Join(devRoot, "sdc1") + " /boot ext4 rw 0 0",
+		}, "\n") + "\n"
+	})
+
+	dev, err := inspector.ValidateTargetDiskWithOptions(filepath.Join(devRoot, "sdb"), true)
+	if err != nil {
+		t.Fatalf("expected mounted non-system USB to be allowed with allowMounted=true: %v", err)
+	}
+	if len(dev.Mounts) != 1 || dev.Mounts[0].Target != "/run/media/user/USB" {
+		t.Fatalf("unexpected mounts: %+v", dev.Mounts)
+	}
+
+	if _, err := inspector.ValidateTargetDiskWithOptions(filepath.Join(devRoot, "sdc"), true); err == nil || !strings.Contains(err.Error(), "protected system path") {
+		t.Fatalf("expected protected system mount error, got %v", err)
+	}
+}
+
 func TestPartitionPath(t *testing.T) {
 	if got := PartitionPath("/dev/sdb", 1); got != "/dev/sdb1" {
 		t.Fatalf("got %q, want /dev/sdb1", got)
