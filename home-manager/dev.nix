@@ -12,6 +12,16 @@ let
   ietsDirenvrc = pkgs.runCommandLocal "iets-direnvrc" { } ''
     cp ${pkgs.iets.src}/nix/direnvrc "$out"
   '';
+
+  # Pre-generate nushell autoload scripts at build time to avoid spawning starship/zoxide and racing writes on shell start.
+  # Clear PATH when generating starship's script so it embeds its Nix store path instead of a PATH lookup.
+  starshipNuInit = pkgs.runCommand "starship-init.nu" { } ''
+    HOME="$TMPDIR" PATH="" ${lib.getExe pkgs.starship} init nu > "$out"
+  '';
+
+  zoxideNuInit = pkgs.runCommand "zoxide-init.nu" { } ''
+    ${lib.getExe pkgs.zoxide} init nushell > "$out"
+  '';
 in
 {
   imports = [
@@ -191,6 +201,8 @@ in
   xdg.configFile."nushell/env.nu".source = ../config/nushell/env.nu;
   xdg.configFile."nushell/config.nu".source = ../config/nushell/config.nu;
   xdg.configFile."nushell/unix_config.nu".source = ../config/nushell/unix_config.nu;
+  xdg.dataFile."nushell/vendor/autoload/starship.nu".source = starshipNuInit;
+  xdg.dataFile."nushell/vendor/autoload/zoxide.nu".source = zoxideNuInit;
 
   # Load after Home Manager's `direnv/lib/hm-nix-direnv.sh` instead of `programs.direnv.stdlib`
   # (direnv reads `direnvrc` before `lib/*.sh`), so `use flake` runs `iets print-dev-env` and
