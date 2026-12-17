@@ -1,11 +1,10 @@
+# Keep xtrace here instead of writeShellApplication's bashOptions to avoid tracing Nix PATH exports.
 set -x
 
 if [ -e '/etc/NIXOS' ] || [ "$(uname)" != 'Linux' ]; then
 	echo 'You can use this script only for non NixOS Linux'
 	exit 2
 fi
-
-set -e
 
 # Workaround for `-bash: warning: setlocale: LC_TIME: cannot change locale (en_DK.UTF-8): No such file or directory`
 # WHY NOT use default localedef without --no-archive or symlink Nix glibc's locale-archive:

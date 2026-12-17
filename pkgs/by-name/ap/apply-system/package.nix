@@ -19,12 +19,6 @@ let
 in
 pkgs.writeShellApplication {
   name = "apply-system";
-  # - Required to remove `errexit` for `||` operator
-  # Don't add `xtrace` here, it displays much long `export`. Add it in code if you want
-  bashOptions = [
-    "nounset"
-    "pipefail"
-  ];
   text = (builtins.readFile ./apply-system.bash) + ''
     mkdir --parents /nix/var/nix/gcroots
     ln --symbolic --force --no-dereference '${systemBundle}' /nix/var/nix/gcroots/apply-system
