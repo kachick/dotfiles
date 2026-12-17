@@ -397,10 +397,11 @@ func printRootUsage(w io.Writer) {
 	fmt.Fprintf(w, "Usage: plamo <command> [args...]\n\n")
 	fmt.Fprintf(w, "Local PLaMo-3-Translate CLI and service controller.\n\n")
 	fmt.Fprintf(w, "Commands:\n")
-	fmt.Fprintf(w, "  trans    Translate text (shorthand symlink: trans)\n")
-	fmt.Fprintf(w, "  start    Start the llama-plamo user service\n")
-	fmt.Fprintf(w, "  stop     Stop the llama-plamo user service\n")
-	fmt.Fprintf(w, "  status   Show llama-plamo user service status\n\n")
+	fmt.Fprintf(w, "  trans         Translate text (shorthand symlink: trans)\n")
+	fmt.Fprintf(w, "  ensure-model  Download and SHA-256 verify the pinned GGUF model\n")
+	fmt.Fprintf(w, "  start         Start the llama-plamo user service\n")
+	fmt.Fprintf(w, "  stop          Stop the llama-plamo user service\n")
+	fmt.Fprintf(w, "  status        Show llama-plamo user service status\n\n")
 	fmt.Fprintf(w, "Run 'plamo <command> --help' for command options.\n")
 }
 
@@ -417,6 +418,8 @@ func run(argv0 string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	switch args[0] {
 	case "trans":
 		return runTrans("plamo trans", args[1:], stdin, stdout, stderr)
+	case "ensure-model":
+		return runEnsureModel(args[1:], stdout, stderr)
 	case "start", "stop", "status":
 		return runSystemctl(args[0], args[1:], stdin, stdout, stderr)
 	case "-h", "--help", "help":

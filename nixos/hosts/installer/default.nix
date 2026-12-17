@@ -23,6 +23,7 @@ let
     name = "start-llama-plamo";
     runtimeInputs = [
       pkgs.llama-cpp
+      pkgs.local.plamo
     ];
     text = builtins.readFile ./start-llama-plamo.bash;
   };
@@ -203,6 +204,8 @@ in
         # Avoid downloading a large GGUF model into tmpfs on Live CD boot,
         # while still loading a pre-placed local GGUF from the USB partitions.
         systemd.user.services.llama-plamo = {
+          # Skip plamo.nix's ExecStartPre so offline Live USB boots use the local GGUF without touching the network.
+          Service.ExecStartPre = lib.mkForce [ ];
           Service.ExecStart = lib.mkForce (lib.getExe startLlamaPlamo);
           Install.WantedBy = lib.mkForce [ ];
         };

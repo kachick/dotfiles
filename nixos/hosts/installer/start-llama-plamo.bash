@@ -23,8 +23,9 @@ if [ "${#candidates[@]}" -gt 0 ]; then
 		--flash-attn on
 fi
 
+model_path="$(plamo ensure-model --print-path)"
 exec llama-server \
-	-hf pfnet/plamo-3-translate-0.8b-GGUF:Q4_K_M \
+	--model "${model_path}" \
 	--host 127.0.0.1 \
 	--port 18080 \
 	--ctx-size 8192 \
