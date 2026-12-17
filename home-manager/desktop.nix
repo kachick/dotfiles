@@ -149,18 +149,6 @@ in
     createDirectories = true;
   };
 
-  # https://github.com/NixOS/nixpkgs/issues/222925#issuecomment-1514112861
-  xdg.configFile."autostart/userdirs.desktop".text = ''
-    [Desktop Entry]
-    Exec=xdg-user-dirs-update
-    TryExec=xdg-user-dirs-update
-    NoDisplay=true
-    StartupNotify=false
-    Type=Application
-    X-KDE-AutostartScript=true
-    X-KDE-autostart-phase=1
-  '';
-
   # mozc_tool can be run with `/run/current-system/sw/lib/mozc/mozc_tool --mode=config_dialog` on NixOS
   # Alternatively, it can also be launched via desktop entry: `gtk-launch ibus-setup-mozc-jp`
   #
