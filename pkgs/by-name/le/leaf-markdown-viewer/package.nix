@@ -14,18 +14,18 @@
 # Drop this package once nixpkgs updates and catches up.
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "leaf-markdown-viewer";
-  version = "1.29.3";
+  version = "1.29.4";
 
   src = fetchFromGitHub {
     owner = "RivoLink";
     repo = "leaf";
     tag = finalAttrs.version;
-    hash = "sha256-/gV1jzY5fo0DzCCTD8MKb9U0CCUpSC1EsnmTKjJGZAE=";
+    hash = "sha256-u9QtowcbomXkMC0+Pem6RIh/xTrz7KhHK6Yi7tTkpH4=";
   };
 
   __structuredAttrs = true;
 
-  cargoHash = "sha256-cxi+nM5dQ5gF5aKmbq+SO+pF7lBmypZaPw+tVmpYYMs=";
+  cargoHash = "sha256-DhbpkVMH0hx93M+CYQG41oD3XeiBsNGLxKsPXAmveT0=";
 
   nativeBuildInputs = [
     pkg-config
