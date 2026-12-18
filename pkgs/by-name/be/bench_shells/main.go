@@ -26,6 +26,10 @@ var (
 	ansiPattern = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[78=><]`)
 	dsrQuery    = []byte("\x1b[6n")
 	dsrResponse = []byte("\x1b[1;1R")
+	// Secondary Device Attributes (DA2) queries sent by line editors like flyline on startup.
+	da2Query     = []byte("\x1b[>c")
+	da2ZeroQuery = []byte("\x1b[>0c")
+	da2Response  = []byte("\x1b[>0;0;0c")
 )
 
 type benchCase struct {
@@ -302,6 +306,9 @@ func probeShell(shellCmd []string, timeout time.Duration, coldCache bool) error 
 			}
 			if bytes.Contains(chunk, dsrQuery) {
 				_, _ = master.Write(dsrResponse)
+			}
+			if bytes.Contains(chunk, da2Query) || bytes.Contains(chunk, da2ZeroQuery) {
+				_, _ = master.Write(da2Response)
 			}
 			acc = append(acc, chunk...)
 			if hasPrompt(acc) {
