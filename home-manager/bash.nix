@@ -281,7 +281,10 @@ in
             }
 
             # Flyline replaces readline, so bind TUI widgets via flyline's runBashCommand.
-            # Keep Ctrl+R on flyline's built-in fuzzy history search.
+            # Keep Ctrl+R on fzf history search, and open flyline's fuzzy history search on Up/Down.
+            flyline key bind Ctrl+r 'always=runBashCommand(__fzf_history__)'
+            flyline key bind Up 'editingBufferMode+cursorOnFirstLine=runFuzzyHistorySearch'
+            flyline key bind Down 'editingBufferMode+cursorOnFinalLine=runFuzzyHistorySearch'
             flyline key bind Ctrl+f 'always=runBashCommand(_flyline_rg_fzf)'
             flyline key bind Ctrl+t 'always=runBashCommand(fzf-file-widget)'
             flyline key bind Alt+c 'always=runBashCommand(_flyline_fzf_cd)+submitOrNewline'
