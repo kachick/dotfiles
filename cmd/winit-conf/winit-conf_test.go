@@ -126,3 +126,19 @@ func TestRenderWindowsZedSettingsRejectsNixOSPaths(t *testing.T) {
 		t.Fatal("expected error when NixOS path is present")
 	}
 }
+
+func TestRenderWindowsZedSettingsHandlesCRLF(t *testing.T) {
+	input := "{\r\n  \"terminal\": {\r\n    \"shell\": {\r\n      \"with_arguments\": {\r\n        \"program\": \"bash\",\r\n        \"args\": [\"--login\"]\r\n      }\r\n    }\r\n  }\r\n}\r\n"
+	got, err := renderWindowsZedSettings([]byte(input))
+	if err != nil {
+		t.Fatalf("renderWindowsZedSettings failed on CRLF input: %v", err)
+	}
+	out := string(got)
+	if strings.Contains(out, `"program": "bash"`) || strings.Contains(out, `"--login"`) {
+		t.Fatalf("expected bash login shell to be replaced, got:\n%s", out)
+	}
+	want := "\"program\": \"pwsh\",\r\n        \"args\": []"
+	if !strings.Contains(out, want) {
+		t.Fatalf("expected CRLF pwsh shell entry %q, got:\n%s", want, out)
+	}
+}
