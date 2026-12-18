@@ -100,7 +100,26 @@ jobs:
 
           Set-Service -Name wuauserv -StartupType Manual -Status Running
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -SignatureUpdate
-          Update-MpSignature
+          # MpCmdRun can trigger a Defender platform/engine update that restarts WinDefend in the background,
+          # causing Update-MpSignature to fail with an RPC error.
+          $maxAttempts = 4
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            try {
+              Update-MpSignature
+              break
+            } catch {
+              if ($attempt -eq $maxAttempts) {
+                throw
+              }
+              Write-Warning "Update-MpSignature failed (attempt $attempt/$maxAttempts): $_"
+              Start-Sleep -Seconds 15
+              try {
+                Start-Service -Name WinDefend
+              } catch {
+                Write-Warning "Start-Service WinDefend failed (attempt $attempt/$maxAttempts): $_"
+              }
+            }
+          }
           # Restart-Service -Name WinDefend
           & "C:\Program Files\Windows Defender\MpCmdRun.exe" -ListAllDynamicSignatures
 
