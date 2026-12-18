@@ -135,6 +135,12 @@ in
       (lib.mkOrder 1510 ''
         source "${direnvBashHook}"
       '')
+      # Register Ctrl+G in flyline after flyline loads (1540 in bash.nix); readline bind -x above is ignored under flyline.
+      (lib.mkOrder 1550 ''
+        if [[ -n "''${FLYLINE_VERSION:-}" ]]; then
+          flyline key bind Ctrl+g 'always=runBashCommand(gx)'
+        fi
+      '')
     ];
 
     zsh.initContent = lib.mkOrder 1001 ''

@@ -211,7 +211,7 @@
     home = "/home/visitor";
     extraGroups = [ "wheel" ];
     password = "";
-    shell = pkgs.zsh;
+    shell = pkgs.bashInteractive;
     openssh.authorizedKeys.keys = import ../../../config/ssh/keys.nix;
   };
 

@@ -65,6 +65,10 @@
       (with pkgs; [
         # Use `bashInteractive`, don't `bash` - https://github.com/NixOS/nixpkgs/issues/29960, https://github.com/NixOS/nix/issues/730#issuecomment-162323824
         bashInteractive
+        # Replaces only readline in interactive bash without altering bash's parser or script execution.
+        # Background: https://github.com/kachick/times_kachick/issues/184
+        # Re-evaluate brush if it gains zsh-level fuzzy history substring search.
+        flyline
         # readline # needless and using it does not fix bash problems
         zsh
         brush # Use unstable version because I maintain

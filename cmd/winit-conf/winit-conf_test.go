@@ -112,8 +112,8 @@ func TestBuildAndSyncManifest(t *testing.T) {
 	if strings.Contains(zedContent, "/run/current-system/") {
 		t.Errorf("synced Windows Zed settings still contain NixOS store path")
 	}
-	if strings.Contains(zedContent, `"program": "zsh"`) {
-		t.Errorf("synced Windows Zed settings still contain zsh")
+	if strings.Contains(zedContent, `"program": "bash"`) {
+		t.Errorf("synced Windows Zed settings still contain bash")
 	}
 	if !strings.Contains(zedContent, `"program": "pwsh"`) {
 		t.Errorf("synced Windows Zed settings missing pwsh shell")
@@ -121,7 +121,7 @@ func TestBuildAndSyncManifest(t *testing.T) {
 }
 
 func TestRenderWindowsZedSettingsRejectsNixOSPaths(t *testing.T) {
-	_, err := renderWindowsZedSettings([]byte(`{"path": "/run/current-system/sw/bin/tool", "program": "zsh"}`))
+	_, err := renderWindowsZedSettings([]byte(`{"path": "/run/current-system/sw/bin/tool", "program": "bash"}`))
 	if err == nil {
 		t.Fatal("expected error when NixOS path is present")
 	}

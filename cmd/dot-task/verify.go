@@ -40,11 +40,6 @@ func allVerifyTasks() map[string]verifyTask {
 			cmd:  runner.Cmd{Name: "home-session-vars", Path: "nix-build", Args: []string{"scripts/test-home-session-vars.nix", "--no-out-link"}},
 		},
 		{
-			name: "shell-delegation",
-			desc: "Verify bash to zsh delegation in sandbox E2E tests",
-			cmd:  runner.Cmd{Name: "shell-delegation", Path: "nix-build", Args: []string{"scripts/test-shell-delegation.nix", "--no-out-link"}},
-		},
-		{
 			name: "sample-nixos",
 			desc: "Verify the sample NixOS configuration template",
 			cmd:  runner.Cmd{Name: "sample-nixos", Path: "./dist/dot-task", Args: []string{"check-sample-nixos"}},
@@ -86,7 +81,6 @@ func suiteFor(name string) verifySuite {
 				t["sample-nixos"],
 				t["check-nixos"],
 				t["home-session-vars"],
-				t["shell-delegation"],
 			},
 			final: &applyDryRun,
 		}
@@ -98,7 +92,6 @@ func suiteFor(name string) verifySuite {
 				t["sample-nixos"],
 				t["check-nixos"],
 				t["home-session-vars"],
-				t["shell-delegation"],
 				t["lint-all"],
 				t["sync-workflows"],
 			},
@@ -112,7 +105,6 @@ func suiteFor(name string) verifySuite {
 				t["go"],
 				t["lint-all"],
 				t["home-session-vars"],
-				t["shell-delegation"],
 			},
 		}
 	default:

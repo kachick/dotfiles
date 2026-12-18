@@ -34,7 +34,7 @@ layout {
                 args "watch" "/"
                 start_suspended true
             }
-            pane name="blank" command="zsh" close_on_exit=false
+            pane name="blank" command="bash" close_on_exit=false
         }
     }
 }

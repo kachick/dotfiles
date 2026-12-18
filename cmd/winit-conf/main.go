@@ -189,8 +189,10 @@ func renderWindowsZedSettings(raw []byte) ([]byte, error) {
 	if strings.Contains(content, "/run/current-system/") {
 		return nil, fmt.Errorf("zed settings contain NixOS-specific /run/current-system/ path")
 	}
-	const unixShell = `"program": "zsh"`
-	const windowsShell = `"program": "pwsh"`
+	const unixShell = `"program": "bash",
+        "args": ["--login"]`
+	const windowsShell = `"program": "pwsh",
+        "args": []`
 	if !strings.Contains(content, unixShell) {
 		return nil, fmt.Errorf("zed settings missing expected shell entry %s", unixShell)
 	}

@@ -40,6 +40,8 @@ let
   zoxideBashInit = pkgs.runCommand "zoxide-init.bash" { } ''
     ${lib.getExe pkgs.zoxide} init bash > "$out"
   '';
+
+  flylineLib = "${pkgs.flyline}/lib/libflyline${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
 in
 {
   # Sourced from static build-time scripts below instead of Home Manager's runtime `eval "$(...)"`.
@@ -142,22 +144,39 @@ in
     # For interactive shells. In .bashrc and after early return
     # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/bash.nix#L285
     # And https://techracho.bpsinc.jp/hachi8833/2021_07_08/66396 may help to understand why .bashrc
-    #
-    # Extracting because embedded here requires complex escape with nix multiline.
-    #
-    # Don't put shell delegation code into early phase than interactive check such as profileExtra and bashrcExtra , it blocks applying home.file on NixOS. See GH-680 for details
-    # There is no ideal option in home-manager bash module for realizing first entry of the interactive shell. https://github.com/nix-community/home-manager/blob/f463902a3f03e15af658e48bcc60b39188ddf734/modules/programs/bash.nix#L227-L240
-    # However initExtra is still better option than profileExtra.
     initExtra = lib.mkMerge [
-      # Run before other modules' default-priority initExtra (e.g. dev.nix)
-      # so delegated sessions exec zsh immediately without running bash-only setup.
-      (lib.mkBefore (
-        builtins.readFile ./delegate_to_zsh.bash
-        + ''
-          delegate_to_zsh "${lib.getExe pkgs.zsh}" "${lib.getExe' pkgs.procps "ps"}"
-          unset -f delegate_to_zsh
-        ''
-      ))
+      # Reload Home Manager session variables in new terminal windows without logging out.
+      # Home Manager guards hm-session-vars.sh with __HM_SESS_VARS_SOURCED, so new terminal windows
+      # in graphical sessions keep old environment variables after switch:
+      # - https://github.com/nix-community/home-manager/issues/1011
+      # - https://github.com/nix-community/home-manager/issues/3100
+      # - https://github.com/nix-community/home-manager/issues/8790
+      #
+      # Why SHLVL == 1:
+      # Avoid running in subshells or scripts. This protects temporary exports and direnv.
+      (lib.mkBefore ''
+        if [[ "''${SHLVL:-0}" -eq 1 ]]; then
+          unset __HM_SESS_VARS_SOURCED
+          if [[ -f "/etc/profiles/per-user/$USER/etc/profile.d/hm-session-vars.sh" ]]; then
+            . "/etc/profiles/per-user/$USER/etc/profile.d/hm-session-vars.sh"
+          elif [[ -f "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" ]]; then
+            . "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
+          fi
+          # Deduplicate PATH entries added by re-sourcing hm-session-vars.sh.
+          _dedup_path=""
+          _old_ifs="$IFS"
+          IFS=:
+          for _dir in $PATH; do
+            case ":$_dedup_path:" in
+              *":$_dir:"*) ;;
+              *) _dedup_path="''${_dedup_path:+$_dedup_path:}$_dir" ;;
+            esac
+          done
+          IFS="$_old_ifs"
+          PATH="$_dedup_path"
+          unset _dedup_path _old_ifs _dir
+        fi
+      '')
       (
         ''
           # Lazy-load bash-completion on first <Tab> when not already loaded (e.g. brush skips /etc/bashrc).
@@ -186,9 +205,58 @@ in
             complete -D -F _lazy_bash_completion
           fi
 
-          # Keep plain bash minimal and stable; load fzf key-bindings only in brush.
-          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
+          # Load fzf key-bindings when interactive widgets are available (flyline or brush).
+          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" || ( -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ) ]]; then
             source "${pkgs.fzf}/share/fzf/key-bindings.bash"
+          fi
+
+          # Guard history against secrets via PROMPT_COMMAND (bash has no zshaddhistory hook).
+          if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
+            _bash_update_last_histnum() {
+              local entry rest
+              entry="$(history 1)"
+              if [[ -z "$entry" ]]; then
+                _bash_last_checked_histnum=""
+                return 0
+              fi
+              rest="''${entry#"''${entry%%[! ]*}"}"
+              _bash_last_checked_histnum="''${rest%%[[:space:]]*}"
+            }
+
+            _bash_filter_history() {
+              local -r rc=$?
+              if [[ "''${_bash_history_seeded:-0}" -eq 0 ]]; then
+                _bash_history_seeded=1
+                _bash_update_last_histnum
+                return "$rc"
+              fi
+
+              local entry rest num cmd
+              entry="$(history 1)"
+              [[ -n "$entry" ]] || return "$rc"
+
+              rest="''${entry#"''${entry%%[! ]*}"}"
+              num="''${rest%%[[:space:]]*}"
+              if [[ -z "$num" || "$num" == "''${_bash_last_checked_histnum:-}" ]]; then
+                return "$rc"
+              fi
+
+              cmd="''${rest#"$num"}"
+              cmd="''${cmd#"''${cmd%%[! ]*}"}"
+              if [[ -n "$cmd" ]] && ! '${lib.getExe pkgs.betterleaks}' stdin <<<"$cmd" >/dev/null 2>&1; then
+                history -d "$num" 2>/dev/null || true
+                _bash_update_last_histnum
+              else
+                _bash_last_checked_histnum="$num"
+              fi
+
+              return "$rc"
+            }
+
+            : "''${_bash_history_seeded:=0}"
+            if [[ "''${PROMPT_COMMAND:-}" != *_bash_filter_history* ]]; then
+              PROMPT_COMMAND="''${PROMPT_COMMAND:+''${PROMPT_COMMAND%;};}_bash_filter_history"
+            fi
           fi
 
           # Disable `Ctrl + S(no output tty)`
@@ -233,6 +301,31 @@ in
       '')
       (lib.mkOrder 1530 ''
         source "${zoxideBashInit}"
+      '')
+      # Load flyline as the interactive line editor instead of readline (non-interactive shells and scripts stay pure GNU bash).
+      # Why flyline over ble.sh or brush:
+      # - ble.sh injects a large bash codebase into every interactive session.
+      # - brush lacks zsh-level fuzzy history substring search; re-evaluate brush if that lands upstream.
+      (lib.mkOrder 1540 ''
+        if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" && -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
+          if enable -f "${flylineLib}" flyline 2>/dev/null; then
+            flyline mouse --mode disabled
+
+            _flyline_rg_fzf() {
+              "${lib.getExe pkgs.local.rg-fzf}" "$READLINE_LINE"
+            }
+            _flyline_fzf_cd() {
+              local cmd
+              cmd="$(__fzf_cd__)" && READLINE_LINE="$cmd" READLINE_POINT=''${#cmd}
+            }
+
+            # Flyline replaces readline, so bind TUI widgets via flyline's runBashCommand.
+            # Keep Ctrl+R on flyline's built-in fuzzy history search.
+            flyline key bind Ctrl+f 'always=runBashCommand(_flyline_rg_fzf)'
+            flyline key bind Ctrl+t 'always=runBashCommand(fzf-file-widget)'
+            flyline key bind Alt+c 'always=runBashCommand(_flyline_fzf_cd)+submitOrNewline'
+          fi
+        fi
       '')
     ];
 
