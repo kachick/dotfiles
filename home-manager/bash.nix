@@ -290,6 +290,8 @@ in
             flyline key bind Ctrl+r 'always=runBashCommand(__fzf_history__)'
             flyline key bind Up 'editingBufferMode+cursorOnFirstLine+!bufferIsEmpty=runFuzzyHistorySearch'
             flyline key bind Down 'editingBufferMode+cursorOnFinalLine+!bufferIsEmpty=runFuzzyHistorySearch'
+            flyline key bind Enter 'fuzzyHistorySearchNormalCommands=fuzzyHistoryAcceptAndRun'
+            flyline key bind Right 'fuzzyHistorySearchNormalCommands+cursorAtEnd=fuzzyHistoryAcceptAndEdit'
             flyline key bind Ctrl+f 'always=runBashCommand(_flyline_rg_fzf)'
             flyline key bind Ctrl+t 'always=runBashCommand(fzf-file-widget)'
             flyline key bind Alt+c 'always=runBashCommand(_flyline_fzf_cd)+submitOrNewline'
