@@ -272,6 +272,9 @@ in
           if enable -f "${flylineLib}" flyline 2>/dev/null; then
             flyline mouse --mode disabled
             flyline set-cursor --backend terminal
+            flyline --enable-easter-eggs false --set-newline-marker ""
+            flyline editor --show-inline-history-metadata false --auto-close-chars false
+            flyline suggestions --use-flycomp false
 
             _flyline_rg_fzf() {
               "${lib.getExe pkgs.local.rg-fzf}" "$READLINE_LINE"
@@ -282,10 +285,11 @@ in
             }
 
             # Flyline replaces readline, so bind TUI widgets via flyline's runBashCommand.
-            # Keep Ctrl+R on fzf history search, and open flyline's fuzzy history search on Up/Down.
+            # Keep Ctrl+R on fzf history search, and open flyline's fuzzy history search on Up/Down
+            # when the buffer is non-empty (empty Up recalls the previous command like zsh).
             flyline key bind Ctrl+r 'always=runBashCommand(__fzf_history__)'
-            flyline key bind Up 'editingBufferMode+cursorOnFirstLine=runFuzzyHistorySearch'
-            flyline key bind Down 'editingBufferMode+cursorOnFinalLine=runFuzzyHistorySearch'
+            flyline key bind Up 'editingBufferMode+cursorOnFirstLine+!bufferIsEmpty=runFuzzyHistorySearch'
+            flyline key bind Down 'editingBufferMode+cursorOnFinalLine+!bufferIsEmpty=runFuzzyHistorySearch'
             flyline key bind Ctrl+f 'always=runBashCommand(_flyline_rg_fzf)'
             flyline key bind Ctrl+t 'always=runBashCommand(fzf-file-widget)'
             flyline key bind Alt+c 'always=runBashCommand(_flyline_fzf_cd)+submitOrNewline'
