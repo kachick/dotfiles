@@ -114,6 +114,12 @@ let
       minVersion = systemPackages.leaf-markdown-viewer.version;
       target = "pkgs/by-name/le/leaf-markdown-viewer";
     }
+    {
+      name = "tpm2-totp";
+      upstream = upstreamPkgs.tpm2-totp.version;
+      minVersion = "0.3.1";
+      target = "overlays/overrides/tpm2-totp.nix and overlays/patches/tpm2-totp-reassert-plymouth-message.patch";
+    }
   ];
 
   # nixpkgs keeps a removed-package throw alias for lanzaboote-tool, so check

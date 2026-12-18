@@ -1,0 +1,77 @@
+diff --git a/src/plymouth-tpm2-totp.c b/src/plymouth-tpm2-totp.c
+--- a/src/plymouth-tpm2-totp.c
++++ b/src/plymouth-tpm2-totp.c
+@@ -9,6 +9,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <inttypes.h>
+ #include <getopt.h>
++#include <time.h>
+ #include <ply-boot-client.h>
+ #include <tss2/tss2_tctildr.h>
+@@ -27,6 +28,9 @@ typedef struct {
+     TSS2_TCTI_CONTEXT *tcti_context;
+     uint8_t *key_blob;
+     size_t key_blob_size;
++    char totpstr[40];
++    time_t totp_step;
++    int has_totp;
+ } state_t;
+ 
+ char *help =
+@@ -143,34 +147,39 @@ display_totp(state_t *state, ply_event_loop_t *event_loop)
+     int rc;
+     uint64_t totp;
+     time_t now;
++    time_t wall = time(NULL);
+     struct tm now_local;
+     char timestr[30] = "";
+-    char totpstr[40] = "";
+ 
+-    rc = tpm2totp_calculate(state->key_blob, state->key_blob_size,
+-                            state->tcti_context, &now, &totp);
++    if (!state->has_totp || wall == (time_t)-1 || (wall / 30) != state->totp_step) {
++        rc = tpm2totp_calculate(state->key_blob, state->key_blob_size,
++                                state->tcti_context, &now, &totp);
+ 
+-    if (rc == TSS2_RC_SUCCESS) {
++        if (rc != TSS2_RC_SUCCESS) {
++            ERR("Couldn't calculate TOTP.\n");
++            ply_boot_client_tell_daemon_to_display_message(state->boot_client,
++                                                           "TPM failure", NULL, NULL, NULL);
++            ply_event_loop_exit(event_loop, 1);
++            return;
++        }
++
+         if (opt.time) {
+             localtime_r(&now, &now_local);
+             if (strftime(timestr, sizeof(timestr)-1, "%F %T: ", &now_local) == 0) {
+                 timestr[0] = '\0';
+             }
+         }
+-        snprintf(totpstr, sizeof(totpstr)-1, "%s%06" PRIu64, timestr, totp);
++        snprintf(state->totpstr, sizeof(state->totpstr), "%s%06" PRIu64, timestr, totp);
++        state->totp_step = now / 30;
++        state->has_totp = 1;
++    }
+ 
+-        ply_boot_client_tell_daemon_to_display_message(state->boot_client, totpstr,
+-                                                       NULL, NULL, NULL);
++    ply_boot_client_tell_daemon_to_display_message(state->boot_client, state->totpstr,
++                                                   NULL, NULL, NULL);
+ 
+-        ply_event_loop_watch_for_timeout(event_loop, 30-(now % 30),
+-                                         (ply_event_loop_timeout_handler_t) display_totp,
+-                                         state);
+-    } else {
+-        ERR("Couldn't calculate TOTP.\n");
+-        ply_boot_client_tell_daemon_to_display_message(state->boot_client,
+-                                                       "TPM failure", NULL, NULL, NULL);
+-        ply_event_loop_exit(event_loop, 1);
+-    }
++    ply_event_loop_watch_for_timeout(event_loop, 1.0,
++                                     (ply_event_loop_timeout_handler_t) display_totp,
++                                     state);
+ }
+ 
+ /** Main function
