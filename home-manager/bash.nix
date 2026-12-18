@@ -271,6 +271,7 @@ in
         if [[ -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
           if enable -f "${flylineLib}" flyline 2>/dev/null; then
             flyline mouse --mode disabled
+            flyline set-cursor --backend terminal
 
             _flyline_rg_fzf() {
               "${lib.getExe pkgs.local.rg-fzf}" "$READLINE_LINE"
