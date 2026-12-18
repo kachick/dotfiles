@@ -1,0 +1,3 @@
+.git/
+.direnv/
+node_modules/

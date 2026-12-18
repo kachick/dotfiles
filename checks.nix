@@ -106,7 +106,7 @@ let
       name = "helix";
       upstream = upstreamPkgs.helix.version;
       minVersion = "26";
-      target = "home-manager/helix-lsp.nix (language-server.rumdl)";
+      target = "config/helix/languages.toml (language-server.rumdl)";
     }
     {
       name = "leaf-markdown-viewer";

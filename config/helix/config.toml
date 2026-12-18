@@ -1,0 +1,46 @@
+# Keybinds: https://docs.helix-editor.com/keymap.html
+theme = "base16_transparent"
+
+[editor]
+color-modes = true
+# like tab
+# how to move: gn, gp, <space>-b/
+# Not available with mouse click movement for now. https://github.com/helix-editor/helix/issues/4942
+bufferline = "always"
+# https://github.com/helix-editor/helix/pull/11430#issuecomment-2593580148
+default-yank-register = "+"
+
+[editor.soft-wrap]
+enable = true
+
+[editor.cursor-shape]
+insert = "bar"
+normal = "block"
+select = "underline"
+
+[editor.lsp]
+display-inlay-hints = false
+display-messages = true
+
+[editor.file-picker]
+# This option makes much confusion, actually working `false = show dotfiles but respecting .gitignore`
+hidden = false
+
+[keys.normal]
+# "C-c" by helix default. And Using "C-/" is not simple. It requires Kitty keyboard protocol and be different on each terminal.
+# See https://github.com/helix-editor/helix/discussions/12899
+"C-/" = "toggle_comments" # Such as vscode. Simply works on ghostty.
+"C-7" = "toggle_comments" # Trick for realizing "C-/" in Windows Terminal. See https://github.com/helix-editor/helix/issues/1369#issuecomment-1749330353. And not working on ghostty.
+"C-p" = "file_picker"
+"C-F" = "global_search" # "<space>-/" by default. Use Ctrl+Shift+f like modeless editors
+
+[keys.normal.space]
+# https://github.com/helix-editor/helix/issues/6338
+# https://github.com/helix-editor/helix/discussions/7690
+H = ":toggle lsp.display-inlay-hints"
+
+[keys.insert]
+"C-/" = "toggle_comments"
+"C-7" = "toggle_comments"
+"C-p" = "file_picker"
+"C-F" = "global_search"

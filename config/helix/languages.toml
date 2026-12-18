@@ -1,0 +1,127 @@
+# https://docs.helix-editor.com/lang-support.html
+# https://github.com/helix-editor/helix/blob/25.01.1/languages.toml
+#
+# How to check the LSP log for debugging: https://github.com/helix-editor/helix/discussions/7203
+# `tail --follow ~/.cache/helix/helix.log`
+#
+# NOTE: Keep `command` as plain binary names resolved via PATH (not absolute Nix store paths)
+# so project devShells can override versions. Install global tools via editor.nix or dev.nix.
+
+# Helix cannot set global LSP.
+# - https://github.com/helix-editor/helix/discussions/8850
+# - https://github.com/helix-editor/helix/issues/12721
+# So required to manually merge language-servers for each language.
+[language-server.typos]
+command = "typos-lsp"
+
+[language-server.typos.config]
+# typos-lsp expands `~` via shellexpand; home-manager links ../typos.toml here.
+config = "~/.config/typos/typos.toml"
+
+[language-server.shuck]
+command = "shuck"
+args = ["server"]
+
+# TODO: Drop to use upstream definition once Helix released 26+:
+# https://github.com/helix-editor/helix/commit/14a8d46d41a31b05c5cef6bb90489a9dccce8950
+[language-server.rumdl]
+command = "rumdl"
+args = ["server"]
+
+# https://github.com/mhersson/mpls/blob/v0.16.0/README.md?plain=1#L218-L241
+[language-server.mpls]
+command = "mpls"
+args = [
+  "--no-auto",
+  "--code-style",
+  "--enable-footnotes",
+  "--enable-emoji",
+  "--browser",
+  "firefox", # chawan 0.2.1 didn't work
+]
+
+[language-server.tsc]
+command = "tsc"
+args = ["--lsp", "--stdio"]
+
+# Global dprint: https://github.com/dprint/dprint/issues/355
+# Helix expands `%{buffer_name}` to the path of the active buffer.
+# dprint automatically detects the file type from the file path.
+
+[[language]]
+# https://github.com/helix-editor/helix/blob/24.03/languages.toml#L1563-L1570
+name = "git-commit"
+language-servers = ["typos"]
+# To avoid conflicting with markdown headers. Should be synced with core.commentchar
+comment-token = ";"
+
+[[language]]
+name = "bash"
+auto-format = true
+# Helix has no built-in "zsh" language. It handles zsh files (like .zsh and .zshrc) under "bash".
+# Passing %{buffer_name} lets dprint detect bash or zsh from the file path.
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["shuck", "typos"]
+
+[[language]]
+name = "nix"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = [
+  "nil", # Not using thesedays, however kept with helix default
+  "nixd",
+  "typos",
+]
+
+[[language]]
+name = "json"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["vscode-json-language-server", "typos"]
+
+[[language]]
+name = "jsonc"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["vscode-json-language-server", "typos"]
+
+[[language]]
+name = "markdown"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["marksman", "mpls", "rumdl", "typos"]
+
+[[language]]
+name = "yaml"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["yaml-language-server", "ansible-language-server", "typos"]
+
+[[language]]
+name = "toml"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["taplo", "typos"]
+
+[[language]]
+name = "rust"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["rust-analyzer", "typos"]
+
+[[language]]
+name = "go"
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["gopls", "golangci-lint-lsp", "typos"]
+
+[[language]]
+name = "kdl"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["typos"]
+
+[[language]]
+name = "typescript"
+auto-format = true
+formatter = { command = "dprint", args = ["fmt", "--stdin", "%{buffer_name}"] }
+language-servers = ["tsc", "typos"]
