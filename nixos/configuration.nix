@@ -55,7 +55,7 @@
     SYSTEMD_EDITOR = pkgs.helix.meta.mainProgram;
   };
 
-  # Skip eager /etc/bashrc bash-completion loading (~13ms in bash, ~28ms in login brush).
+  # Skip eager /etc/bashrc bash-completion loading (~13ms in bash).
   # Interactive user shells load bash-completion lazily on first Tab via Home Manager.
   programs.bash.completion.enable = false;
 

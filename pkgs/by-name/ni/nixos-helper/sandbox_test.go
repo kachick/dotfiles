@@ -56,7 +56,7 @@ func TestRunSandboxSyncUserUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	passwdPath := filepath.Join(tmp, "passwd")
-	if err := os.WriteFile(passwdPath, []byte("root:x:0:0::/root:/bin/sh\nvisitor:x:1000:100::/home/visitor:/bin/zsh\n"), 0o644); err != nil {
+	if err := os.WriteFile(passwdPath, []byte("root:x:0:0::/root:/bin/sh\nvisitor:x:1000:100::/home/visitor:/bin/bash\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

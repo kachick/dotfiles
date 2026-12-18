@@ -46,8 +46,8 @@ func TestParseArgs(t *testing.T) {
 		},
 		{
 			name: "image with command",
-			args: []string{"--image", "home:test", "--", "zsh", "-c", "la"},
-			want: options{mode: modeImage, image: "home:test", cmd: []string{"zsh", "-c", "la"}},
+			args: []string{"--image", "home:test", "--", "bash", "-lc", "la"},
+			want: options{mode: modeImage, image: "home:test", cmd: []string{"bash", "-lc", "la"}},
 		},
 		{
 			name: "help",

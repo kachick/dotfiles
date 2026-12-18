@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -182,6 +183,8 @@ func (r pathResolver) resolveDst(a assetSpec) (string, error) {
 
 const zedSettingsEmbedPath = "config/zed/settings.jsonc"
 
+var zedUnixShellPattern = regexp.MustCompile(`"program": "bash",(\r?\n[ \t]*)"args": \["--login"\]`)
+
 // renderWindowsZedSettings adapts the shared Zed config for Windows by replacing
 // the Unix shell setting with PowerShell 7 (`pwsh`) and rejecting NixOS-only paths.
 func renderWindowsZedSettings(raw []byte) ([]byte, error) {
@@ -189,12 +192,18 @@ func renderWindowsZedSettings(raw []byte) ([]byte, error) {
 	if strings.Contains(content, "/run/current-system/") {
 		return nil, fmt.Errorf("zed settings contain NixOS-specific /run/current-system/ path")
 	}
-	const unixShell = `"program": "zsh"`
-	const windowsShell = `"program": "pwsh"`
-	if !strings.Contains(content, unixShell) {
-		return nil, fmt.Errorf("zed settings missing expected shell entry %s", unixShell)
+	if !zedUnixShellPattern.MatchString(content) {
+		return nil, fmt.Errorf("zed settings missing expected bash login shell entry")
 	}
-	return []byte(strings.Replace(content, unixShell, windowsShell, 1)), nil
+	replaced := false
+	out := zedUnixShellPattern.ReplaceAllStringFunc(content, func(match string) string {
+		if replaced {
+			return match
+		}
+		replaced = true
+		return zedUnixShellPattern.ReplaceAllString(match, `"program": "pwsh",${1}"args": []`)
+	})
+	return []byte(out), nil
 }
 
 type singleFileFS struct {

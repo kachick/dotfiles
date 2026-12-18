@@ -162,7 +162,7 @@ func allGitXSubcommands() []gitXSubcommand {
 		},
 		{
 			name:        "completion",
-			description: "Generate shell completion script (bash or zsh)",
+			description: "Generate shell completion script (bash)",
 			argKind:     argCompleteValues,
 			argLabel:    "shell",
 			argValues:   supportedCompletionShells(),

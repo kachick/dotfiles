@@ -211,7 +211,7 @@
     home = "/home/visitor";
     extraGroups = [ "wheel" ];
     password = "";
-    shell = pkgs.zsh;
+    shell = pkgs.bashInteractive;
     openssh.authorizedKeys.keys = import ../../../config/ssh/keys.nix;
   };
 
@@ -221,17 +221,6 @@
     wheelNeedsPassword = false;
   };
   security.pam.services.login.allowNullPassword = true;
-
-  # Suppress zsh-newuser-install wizard and export ZDOTDIR for instant shell readiness
-  programs.zsh = {
-    enable = true;
-    shellInit = ''
-      zsh-newuser-install() { :; }
-    '';
-  };
-  environment.etc."zshenv".text = ''
-    export ZDOTDIR="''${XDG_CONFIG_HOME:-$HOME/.config}/zsh"
-  '';
 
   # Expose host-installed tools (such as antigravity-cli on unfree desktop hosts)
   # without baking unfree packages into the sandbox closure.
@@ -250,9 +239,6 @@
         # The host repos mount creates /home/visitor/repos before HM activation.
         # Disable repos/.keep to avoid permission errors when managing repos directory.
         home.file."repos/.keep".enable = false;
-
-        # Disable 9p-slow compinit in sandbox for instant shell startup
-        programs.zsh.enableCompletion = lib.mkForce false;
       })
     ];
   };

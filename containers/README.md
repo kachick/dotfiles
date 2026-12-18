@@ -87,7 +87,7 @@ nix run .#container-sandbox -- --live
 nix run .#container-sandbox -- --live --allow-net
 
 # Run a one-off command inside the container
-nix run .#container-sandbox -- -- /home/visitor/.nix-profile/bin/zsh -c 'la'
+nix run .#container-sandbox -- -- /home/visitor/.nix-profile/bin/bash -lc 'la'
 ```
 
 `container-sandbox` follows the Tier A sandbox model: containers run with `--network=none` by default, and `--live` recursively masks `.env*` (except sample templates) and common key files with `/dev/null:ro`.

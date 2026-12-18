@@ -10,7 +10,7 @@ import (
 )
 
 func TestRunCompletion(t *testing.T) {
-	t.Run("generates bash and zsh scripts", func(t *testing.T) {
+	t.Run("generates bash script", func(t *testing.T) {
 		for _, shell := range supportedCompletionShells() {
 			var stdout, stderr bytes.Buffer
 			if err := runGitX([]string{"completion", shell}, strings.NewReader(""), &stdout, &stderr); err != nil {
@@ -180,7 +180,7 @@ func TestCompleteArgsMatchesCommandDefinitions(t *testing.T) {
 				name:          "completion shell values",
 				args:          []string{"completion", ""},
 				wantDirective: completionDirectiveNone,
-				wantAll:       []string{"bash", "zsh"},
+				wantAll:       []string{"bash"},
 			},
 			{
 				name:          "hooks pre-push subcommands",

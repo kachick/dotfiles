@@ -160,7 +160,7 @@ func TestClassifyChanges(t *testing.T) {
 		{
 			name:         "home-manager only change runs home-manager and skips packages and nixos",
 			event:        "pull_request",
-			changedFiles: []string{"home-manager/zsh.nix"},
+			changedFiles: []string{"home-manager/bash.nix"},
 			want: changeResult{
 				Packages:    false,
 				HomeManager: true,

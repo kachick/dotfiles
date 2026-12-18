@@ -56,7 +56,7 @@ type boolFlag interface {
 }
 
 func supportedCompletionShells() []string {
-	return []string{"bash", "zsh"}
+	return []string{"bash"}
 }
 
 func extractFlagsFromFlagSet(fs *flag.FlagSet, flagValues map[string][]string) []cliFlagSpec {
@@ -323,8 +323,8 @@ func runComplete(args []string, stdout, _ io.Writer) error {
 }
 
 func printCompletionUsage(w io.Writer) {
-	fmt.Fprintf(w, "Usage: git x completion <bash|zsh>\n\n")
-	fmt.Fprintf(w, "Generate shell completion script for bash or zsh.\n")
+	fmt.Fprintf(w, "Usage: git x completion <bash>\n\n")
+	fmt.Fprintf(w, "Generate shell completion script for bash.\n")
 }
 
 func runCompletion(args []string, stdout, stderr io.Writer) error {
@@ -346,9 +346,6 @@ func runCompletion(args []string, stdout, stderr io.Writer) error {
 	switch remaining[0] {
 	case "bash":
 		_, err := io.WriteString(stdout, bashCompletionScript)
-		return err
-	case "zsh":
-		_, err := io.WriteString(stdout, zshCompletionScript)
 		return err
 	default:
 		fs.Usage()
@@ -404,55 +401,4 @@ _git_x() {
 }
 
 complete -F _git_x git-x
-`
-
-const zshCompletionScript = `#compdef git-x
-#description Unified Git and GitHub workflow helper CLI
-
-_git-x() {
-  local out directive line value desc bin="git-x"
-  local -a args items
-
-  args=("${(@)words[2,CURRENT]}")
-  if (( ${#args} == 0 )); then
-    args=("")
-  fi
-
-  if [[ "${words[1]}" == */git-x || "${words[1]}" == "git-x" ]]; then
-    bin="${words[1]}"
-  fi
-
-  out="$(command "$bin" __complete "${args[@]}" 2>/dev/null)" || return 1
-
-  local first=1
-  for line in "${(@f)out}"; do
-    if (( first )); then
-      directive="$line"
-      first=0
-      continue
-    fi
-    [[ -z "$line" ]] && continue
-    value="${line%%$'\t'*}"
-    if [[ "$line" == *$'\t'* ]]; then
-      desc="${line#*$'\t'}"
-      items+=("${value//:/\\:}:${desc}")
-    else
-      items+=("${value//:/\\:}")
-    fi
-  done
-
-  if (( ${#items} > 0 )); then
-    _describe -t completions 'git-x' items
-  fi
-
-  if [[ "$directive" == "dir" ]]; then
-    _files -/
-  fi
-}
-
-if [ "$funcstack[1]" = "_git-x" ]; then
-  _git-x "$@"
-else
-  (( $+functions[compdef] )) && compdef _git-x git-x
-fi
 `

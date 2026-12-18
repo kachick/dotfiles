@@ -135,37 +135,13 @@ in
       (lib.mkOrder 1510 ''
         source "${direnvBashHook}"
       '')
+      # Register Ctrl+G in flyline after flyline loads (1540 in bash.nix); readline bind -x above is ignored under flyline.
+      (lib.mkOrder 1550 ''
+        if [[ -n "''${FLYLINE_VERSION:-}" ]]; then
+          flyline key bind Ctrl+g 'always=runBashCommand(gx)'
+        fi
+      '')
     ];
-
-    zsh.initContent = lib.mkOrder 1001 ''
-      source_sh "${pkgs.local.posix_dev_functions}"
-      # Run actions through accept-line (like fzf-cd-widget) so precmd hooks update prompt, title, and direnv.
-      git-x-menu-widget() {
-        local target
-        target="$(${lib.getExe pkgs.local.git-x} menu < /dev/tty)"
-        local ret=$?
-        if [[ -z "$target" ]]; then
-          zle reset-prompt
-          return $ret
-        fi
-        zle push-line
-        if [[ "$target" == ":commit-from-history" ]]; then
-          # Leading space keeps the helper call out of history via HIST_IGNORE_SPACE.
-          BUFFER=" gx --commit-from-history"
-        else
-          BUFFER="builtin cd -- ''${(q)target}"
-        fi
-        zle accept-line
-        ret=$?
-        unset target
-        zle reset-prompt
-        return $ret
-      }
-      zle     -N            git-x-menu-widget
-      bindkey -M emacs '^G' git-x-menu-widget
-      bindkey -M vicmd '^G' git-x-menu-widget
-      bindkey -M viins '^G' git-x-menu-widget
-    '';
 
     # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/direnv.nix
     direnv = {
@@ -173,7 +149,6 @@ in
 
       # Sourced from a static build-time script above instead of Home Manager's runtime `eval "$(...)"`.
       enableBashIntegration = false;
-      enableZshIntegration = true;
 
       config.global = {
         # https://github.com/direnv/direnv/issues/68#issuecomment-2054033048

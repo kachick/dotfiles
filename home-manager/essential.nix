@@ -12,7 +12,6 @@
   imports = [
     ./writable-config.nix
     ./bash.nix
-    ./zsh.nix
     ./ssh.nix
     # ./git.nix # Don't import git.nix here even if requires git package. The module is heavily customized for dev purpose
     ./editor.nix
@@ -65,9 +64,11 @@
       (with pkgs; [
         # Use `bashInteractive`, don't `bash` - https://github.com/NixOS/nixpkgs/issues/29960, https://github.com/NixOS/nix/issues/730#issuecomment-162323824
         bashInteractive
+        # Replaces only readline in interactive bash without altering bash's parser or script execution.
+        # Background: https://github.com/kachick/times_kachick/issues/184
+        # Re-evaluate brush if it gains zsh-level fuzzy history substring search.
+        flyline
         # readline # needless and using it does not fix bash problems
-        zsh
-        brush # Use unstable version because I maintain
         starship
         file # Especially useful to inspect the aarch and linker type for executables. # Candidates: magika
 
@@ -155,12 +156,6 @@
   xdg.dataFile."chezmoi".text = ''
     # Guard file to prevent chezmoi from creating a default source directory here.
   '';
-
-  # Highlighting is a core requirement for me: https://github.com/kachick/times_kachick/issues/184#issuecomment-1396670990
-  xdg.configFile."brush/config.toml".source = ../config/brush/config.toml;
-  home.file.".brushrc".source = pkgs.replaceVars ../config/brush/brushrc.bash {
-    betterleaks = lib.getExe pkgs.betterleaks;
-  };
 
   home.file.".hushlogin".text = "This file disables daily login message. Not depend on this text.";
 
