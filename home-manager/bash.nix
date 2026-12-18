@@ -264,7 +264,7 @@ in
         source "${zoxideBashInit}"
       '')
       # Load flyline as the interactive line editor instead of readline (non-interactive shells and scripts stay pure GNU bash).
-      # Why flyline over ble.sh or brush:
+      # Why flyline over ble.sh or brush, and what is still missing: see ./shell.md
       # - ble.sh injects a large bash codebase into every interactive session.
       # - brush lacks zsh-level fuzzy history substring search; re-evaluate brush if that lands upstream.
       (lib.mkOrder 1540 ''
