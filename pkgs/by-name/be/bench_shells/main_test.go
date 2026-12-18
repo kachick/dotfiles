@@ -23,16 +23,6 @@ func TestHasPrompt(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "bare brush prompt",
-			raw:  "brush-0.6$ ",
-			want: true,
-		},
-		{
-			name: "bare zsh prompt",
-			raw:  "host% ",
-			want: true,
-		},
-		{
 			name: "nushell banner without prompt yet",
 			raw:  "Welcome to Nushell\r\nStartup Time: 20ms\r\n",
 			want: false,
@@ -89,9 +79,6 @@ func TestPrepareProbeEnv(t *testing.T) {
 	if envMap["SHLVL"] != "2" {
 		t.Errorf("SHLVL = %q, want 2", envMap["SHLVL"])
 	}
-	if v, ok := envMap["PROMPT_EOL_MARK"]; !ok || v != "" {
-		t.Errorf("PROMPT_EOL_MARK = (%q, %v), want empty string set", v, ok)
-	}
 	if _, ok := envMap["XDG_CACHE_HOME"]; ok {
 		t.Errorf("XDG_CACHE_HOME should not be set when cacheDir is empty")
 	}
@@ -133,9 +120,7 @@ func TestPrepareProbeEnvOverridesCacheDir(t *testing.T) {
 func TestDefaultBenchCases(t *testing.T) {
 	defaultCases := defaultBenchCases(false)
 	wantDefaultNames := []string{
-		"zsh (interactive, cached)",
 		"bash (interactive, cached)",
-		"brush (interactive, cached)",
 		"nu (interactive, cached)",
 	}
 	if len(defaultCases) != len(wantDefaultNames) {
@@ -155,15 +140,9 @@ func TestDefaultBenchCases(t *testing.T) {
 		name      string
 		coldCache bool
 	}{
-		{"zsh (interactive, cached)", false},
-		{"zsh (interactive, cold-cache)", true},
-		{"zsh (no-rc)", false},
 		{"bash (interactive, cached)", false},
 		{"bash (interactive, cold-cache)", true},
 		{"bash (no-rc)", false},
-		{"brush (interactive, cached)", false},
-		{"brush (interactive, cold-cache)", true},
-		{"brush (no-rc)", false},
 		{"nu (interactive, cached)", false},
 		{"nu (interactive, cold-cache)", true},
 		{"nu (no-rc)", false},
@@ -199,7 +178,7 @@ func TestParseRunnerArgs(t *testing.T) {
 func TestBuildHyperfineArgsRespectsUserOverrides(t *testing.T) {
 	cases := []benchCase{
 		{name: "bash", cmd: []string{"bash", "--norc", "-i"}},
-		{name: "zsh (interactive, cold-cache)", cmd: []string{"zsh", "--interactive"}, coldCache: true},
+		{name: "nu (interactive, cold-cache)", cmd: []string{"nu", "--interactive"}, coldCache: true},
 	}
 
 	gotDefault := buildHyperfineArgs("/bin/bench_shells", nil, cases)
@@ -209,8 +188,8 @@ func TestBuildHyperfineArgsRespectsUserOverrides(t *testing.T) {
 		"--shell", "none",
 		"--command-name", "bash",
 		"'/bin/bench_shells' --probe -- 'bash' '--norc' '-i'",
-		"--command-name", "zsh (interactive, cold-cache)",
-		"'/bin/bench_shells' --probe --cold-cache -- 'zsh' '--interactive'",
+		"--command-name", "nu (interactive, cold-cache)",
+		"'/bin/bench_shells' --probe --cold-cache -- 'nu' '--interactive'",
 	}
 	if !slices.Equal(gotDefault, wantDefault) {
 		t.Fatalf("default args mismatch:\ngot:  %v\nwant: %v", gotDefault, wantDefault)

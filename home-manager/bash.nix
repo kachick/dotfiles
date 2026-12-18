@@ -11,32 +11,6 @@ let
     HOME="$TMPDIR" PATH="" ${lib.getExe pkgs.starship} init bash --print-full-init > "$out"
   '';
 
-  # Override [shell].bash_indicator at build time so brush renders simply `brush` instead of `bash`
-  # while keeping STARSHIP_SHELL="bash" for bash prompt escapes (`\[...\]`).
-  starshipBrushConfig = pkgs.runCommand "starship-brush.toml" { } ''
-    substitute "${../config/starship/starship.toml}" "$out" \
-      --replace-fail "bash_indicator = 'bash'" "bash_indicator = 'brush'"
-  '';
-
-  # Pass starshipBrushConfig only to `starship prompt` calls instead of exporting STARSHIP_CONFIG,
-  # so child shells (e.g. brush -> bash or zsh) keep the default config. Replace Home Manager's
-  # default STARSHIP_CONFIG too while preserving explicit overrides (e.g. dev or adjust_to_linux_vt).
-  starshipBrushInit = pkgs.runCommand "starship-init.brush.bash" { } ''
-    cat > "$out" <<'EOF'
-    _starship_brush_prompt() {
-      if [[ -z "''${STARSHIP_CONFIG:-}" || "''${STARSHIP_CONFIG}" == '${config.programs.starship.configPath}' ]]; then
-        STARSHIP_CONFIG='${starshipBrushConfig}' '${lib.getExe pkgs.starship}' prompt "$@"
-      else
-        '${lib.getExe pkgs.starship}' prompt "$@"
-      fi
-    }
-    EOF
-    substitute "${starshipBashInit}" "$TMPDIR/starship-init.brush.bash" \
-      --replace-fail '$(${lib.getExe pkgs.starship} prompt ' '$(_starship_brush_prompt '
-    cat "$TMPDIR/starship-init.brush.bash" >> "$out"
-    bash -n "$out"
-  '';
-
   zoxideBashInit = pkgs.runCommand "zoxide-init.bash" { } ''
     ${lib.getExe pkgs.zoxide} init bash > "$out"
   '';
@@ -102,8 +76,8 @@ in
       "checkjobs"
     ];
 
-    # Lazy-loaded below via `complete -D` when not already sourced (e.g. brush skips /etc/bashrc).
-    # Eagerly parsing bash-completion (~3.8k lines) adds ~13ms in bash and ~28ms in brush.
+    # Lazy-loaded below via `complete -D` when not already sourced.
+    # Eagerly parsing bash-completion (~3.8k lines) adds ~13ms in bash.
     enableCompletion = false;
 
     historySize = 100000;
@@ -179,7 +153,7 @@ in
       '')
       (
         ''
-          # Lazy-load bash-completion on first <Tab> when not already loaded (e.g. brush skips /etc/bashrc).
+          # Lazy-load bash-completion on first <Tab> when not already loaded.
           if [[ ! -v BASH_COMPLETION_VERSINFO ]] && shopt -q progcomp; then
             _lazy_bash_completion() {
               unset -f _lazy_bash_completion
@@ -188,7 +162,7 @@ in
                 . "${pkgs.bash-completion}/etc/profile.d/bash_completion.sh"
               fi
               # Match NixOS /etc/bashrc by also loading legacy etc/bash_completion.d scripts
-              # when /etc/bashrc was skipped (e.g. brush or non-NixOS hosts).
+              # when /etc/bashrc was skipped (e.g. non-NixOS hosts).
               local _had_nullglob=0 _p _m
               shopt -q nullglob && _had_nullglob=1
               shopt -s nullglob
@@ -205,58 +179,56 @@ in
             complete -D -F _lazy_bash_completion
           fi
 
-          # Load fzf key-bindings when interactive widgets are available (flyline or brush).
-          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" || ( -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ) ]]; then
+          # Load fzf key-bindings when interactive widgets are available.
+          if [[ -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
             source "${pkgs.fzf}/share/fzf/key-bindings.bash"
           fi
 
-          # Guard history against secrets via PROMPT_COMMAND (bash has no zshaddhistory hook).
-          if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
-            _bash_update_last_histnum() {
-              local entry rest
-              entry="$(history 1)"
-              if [[ -z "$entry" ]]; then
-                _bash_last_checked_histnum=""
-                return 0
-              fi
-              rest="''${entry#"''${entry%%[! ]*}"}"
-              _bash_last_checked_histnum="''${rest%%[[:space:]]*}"
-            }
-
-            _bash_filter_history() {
-              local -r rc=$?
-              if [[ "''${_bash_history_seeded:-0}" -eq 0 ]]; then
-                _bash_history_seeded=1
-                _bash_update_last_histnum
-                return "$rc"
-              fi
-
-              local entry rest num cmd
-              entry="$(history 1)"
-              [[ -n "$entry" ]] || return "$rc"
-
-              rest="''${entry#"''${entry%%[! ]*}"}"
-              num="''${rest%%[[:space:]]*}"
-              if [[ -z "$num" || "$num" == "''${_bash_last_checked_histnum:-}" ]]; then
-                return "$rc"
-              fi
-
-              cmd="''${rest#"$num"}"
-              cmd="''${cmd#"''${cmd%%[! ]*}"}"
-              if [[ -n "$cmd" ]] && ! '${lib.getExe pkgs.betterleaks}' stdin <<<"$cmd" >/dev/null 2>&1; then
-                history -d "$num" 2>/dev/null || true
-                _bash_update_last_histnum
-              else
-                _bash_last_checked_histnum="$num"
-              fi
-
-              return "$rc"
-            }
-
-            : "''${_bash_history_seeded:=0}"
-            if [[ "''${PROMPT_COMMAND:-}" != *_bash_filter_history* ]]; then
-              PROMPT_COMMAND="''${PROMPT_COMMAND:+''${PROMPT_COMMAND%;};}_bash_filter_history"
+          # Guard history against secrets via PROMPT_COMMAND.
+          _bash_update_last_histnum() {
+            local entry rest
+            entry="$(history 1)"
+            if [[ -z "$entry" ]]; then
+              _bash_last_checked_histnum=""
+              return 0
             fi
+            rest="''${entry#"''${entry%%[! ]*}"}"
+            _bash_last_checked_histnum="''${rest%%[[:space:]]*}"
+          }
+
+          _bash_filter_history() {
+            local -r rc=$?
+            if [[ "''${_bash_history_seeded:-0}" -eq 0 ]]; then
+              _bash_history_seeded=1
+              _bash_update_last_histnum
+              return "$rc"
+            fi
+
+            local entry rest num cmd
+            entry="$(history 1)"
+            [[ -n "$entry" ]] || return "$rc"
+
+            rest="''${entry#"''${entry%%[! ]*}"}"
+            num="''${rest%%[[:space:]]*}"
+            if [[ -z "$num" || "$num" == "''${_bash_last_checked_histnum:-}" ]]; then
+              return "$rc"
+            fi
+
+            cmd="''${rest#"$num"}"
+            cmd="''${cmd#"''${cmd%%[! ]*}"}"
+            if [[ -n "$cmd" ]] && ! '${lib.getExe pkgs.betterleaks}' stdin <<<"$cmd" >/dev/null 2>&1; then
+              history -d "$num" 2>/dev/null || true
+              _bash_update_last_histnum
+            else
+              _bash_last_checked_histnum="$num"
+            fi
+
+            return "$rc"
+          }
+
+          : "''${_bash_history_seeded:=0}"
+          if [[ "''${PROMPT_COMMAND:-}" != *_bash_filter_history* ]]; then
+            PROMPT_COMMAND="''${PROMPT_COMMAND:+''${PROMPT_COMMAND%;};}_bash_filter_history"
           fi
 
           # Disable `Ctrl + S(no output tty)`
@@ -281,22 +253,11 @@ in
         ''
         + builtins.readFile ./initExtra.bash
       )
-      (lib.mkAfter ''
-        # brush skips ~/.brushrc in login shells, and Home Manager's .bash_profile only sources ~/.bashrc.
-        # https://brush.sh/how-tos/configuration/#which-files-are-read
-        if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]] && shopt -q login_shell && [[ -r ~/.brushrc ]]; then
-          source ~/.brushrc
-        fi
-      '')
-      # Keep order: ~/.brushrc (1500) -> direnv (1510 in dev.nix) -> starship (1520) -> zoxide (1530)
+      # Keep order: direnv (1510 in dev.nix) -> starship (1520) -> zoxide (1530) -> flyline (1540)
       # so direnv updates env vars before starship renders the prompt.
       (lib.mkOrder 1520 ''
         if [[ "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
-          if [[ -n "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" ]]; then
-            source "${starshipBrushInit}"
-          else
-            source "${starshipBashInit}"
-          fi
+          source "${starshipBashInit}"
         fi
       '')
       (lib.mkOrder 1530 ''
@@ -307,7 +268,7 @@ in
       # - ble.sh injects a large bash codebase into every interactive session.
       # - brush lacks zsh-level fuzzy history substring search; re-evaluate brush if that lands upstream.
       (lib.mkOrder 1540 ''
-        if [[ -z "''${BRUSH_VERSION+this_shell_is_brush_not_the_bash}" && -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
+        if [[ -t 0 && "$TERM" != "dumb" && "$TERM" != "linux" ]]; then
           if enable -f "${flylineLib}" flyline 2>/dev/null; then
             flyline mouse --mode disabled
 

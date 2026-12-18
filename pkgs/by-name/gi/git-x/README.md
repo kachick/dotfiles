@@ -107,7 +107,7 @@ flowchart LR
 | Log & Review        | `resolve-conflict`                                                 | `git x resolve-conflict`                                | Find `<<<<<< HEAD` markers in unmerged files with `rg` and open them in Helix (`hx --hsplit`)                       |
 | Log & Review        | `commit-from-history`                                              | `gx` (`Ctrl-G` -> `Ctrl-X`), `gx --commit-from-history` | Pick a shell history line via `fzf` and commit all changes with `` `<command>` ``                                   |
 | Hooks               | `hooks pre-push <subcommand>`                                      | Git `hook.*` config                                     | Run `betterleaks`, `typos-commits`, or `typos-branch` before pushing                                                |
-| Shell               | `completion <bash\|zsh>`                                           | Nix `installShellCompletion` (`git-x`)                  | Print shell completion wrappers backed by `git-x __complete`                                                        |
+| Shell               | `completion <bash>`                                                | Nix `installShellCompletion` (`git-x`)                  | Print shell completion wrappers backed by `git-x __complete`                                                        |
 
 ## Clean-Bare Worktree Layout & Lifecycle
 

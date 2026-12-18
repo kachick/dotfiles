@@ -16,5 +16,4 @@ runCommandLocal "task-completions"
   ''
     mkdir -p "$out/share"
     cp -r "${go-task}/share/bash-completion" "$out/share/"
-    cp -r "${go-task}/share/zsh" "$out/share/"
   ''

@@ -1,5 +1,0 @@
-[
-  "orgiin"
-  "orgin"
-  "commti"
-]

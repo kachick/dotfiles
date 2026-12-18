@@ -43,19 +43,9 @@ type shellSpec struct {
 func defaultBenchCases(includeAll bool) []benchCase {
 	shells := []shellSpec{
 		{
-			name:           "zsh",
-			interactiveCmd: []string{"zsh", "--interactive"},
-			noRCCmd:        []string{"zsh", "--no-rcs", "--interactive"},
-		},
-		{
 			name:           "bash",
 			interactiveCmd: []string{"bash", "-i"},
 			noRCCmd:        []string{"bash", "--norc", "-i"},
-		},
-		{
-			name:           "brush",
-			interactiveCmd: []string{"brush", "-i"},
-			noRCCmd:        []string{"brush", "--norc", "--no-config", "-i"},
 		},
 		{
 			name:           "nu",
@@ -175,7 +165,7 @@ func prepareProbeEnv(baseEnv []string, cacheDir string) []string {
 		envMap[k] = v
 	}
 
-	// Avoid triggering bash->zsh delegation or reporting benchmark runs to herdr.
+	// Avoid reporting benchmark runs to herdr or multiplexer integrations.
 	delete(envMap, "ZELLIJ")
 	delete(envMap, "HERDR_ENV")
 	delete(envMap, "HERDR_WORKSPACE_ID")
@@ -187,19 +177,13 @@ func prepareProbeEnv(baseEnv []string, cacheDir string) []string {
 		envMap["TERM"] = "xterm-256color"
 	}
 
-	// Keep SHLVL >= 2 so delegate_to_zsh does not replace bash with zsh.
+	// Keep SHLVL >= 2 so bash skips top-level session variable reloading during benchmarks.
 	if shlvl := envMap["SHLVL"]; shlvl == "" || shlvl == "1" {
 		if _, exists := envMap["SHLVL"]; !exists {
 			order = append(order, "SHLVL")
 		}
 		envMap["SHLVL"] = "2"
 	}
-
-	// Suppress zsh's PROMPT_SP end-of-line '%' marker so it cannot trigger prompt detection early.
-	if _, exists := envMap["PROMPT_EOL_MARK"]; !exists {
-		order = append(order, "PROMPT_EOL_MARK")
-	}
-	envMap["PROMPT_EOL_MARK"] = ""
 
 	if cacheDir != "" {
 		if _, exists := envMap["XDG_CACHE_HOME"]; !exists {

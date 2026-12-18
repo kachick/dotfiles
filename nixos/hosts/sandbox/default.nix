@@ -222,17 +222,6 @@
   };
   security.pam.services.login.allowNullPassword = true;
 
-  # Suppress zsh-newuser-install wizard and export ZDOTDIR for instant shell readiness
-  programs.zsh = {
-    enable = true;
-    shellInit = ''
-      zsh-newuser-install() { :; }
-    '';
-  };
-  environment.etc."zshenv".text = ''
-    export ZDOTDIR="''${XDG_CONFIG_HOME:-$HOME/.config}/zsh"
-  '';
-
   # Expose host-installed tools (such as antigravity-cli on unfree desktop hosts)
   # without baking unfree packages into the sandbox closure.
   # Append via extraInit rather than prepending via home.sessionPath so guest
@@ -250,9 +239,6 @@
         # The host repos mount creates /home/visitor/repos before HM activation.
         # Disable repos/.keep to avoid permission errors when managing repos directory.
         home.file."repos/.keep".enable = false;
-
-        # Disable 9p-slow compinit in sandbox for instant shell startup
-        programs.zsh.enableCompletion = lib.mkForce false;
       })
     ];
   };

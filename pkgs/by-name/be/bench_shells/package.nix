@@ -3,9 +3,7 @@
   buildGo127Module,
   makeWrapper,
   hyperfine,
-  zsh,
   bashInteractive,
-  brush,
   nushell,
   ...
 }:
@@ -54,9 +52,7 @@ buildGo127Module (finalAttrs: {
       --suffix PATH : "${
         lib.makeBinPath [
           hyperfine
-          zsh
           bashInteractive
-          brush
           nushell
         ]
       }"
