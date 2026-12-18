@@ -230,13 +230,8 @@ func runReload(args []string) error {
 		return err
 	}
 
-	if *ifRunningFlag {
-		if _, err := exec.LookPath("ibus"); err != nil {
-			return nil
-		}
-		if err := exec.Command("ibus", "address").Run(); err != nil {
-			return nil
-		}
+	if *ifRunningFlag && !ibusIsRunning() {
+		return nil
 	}
 
 	if err := runCommand("ibus", "write-cache"); err != nil {
@@ -258,6 +253,23 @@ func runReload(args []string) error {
 		}
 	}
 	return nil
+}
+
+func ibusIsRunning() bool {
+	// Skip outside a user session (such as NixOS boot activation) where ibus restart cannot connect.
+	if os.Getenv("XDG_RUNTIME_DIR") == "" {
+		return false
+	}
+	if _, err := exec.LookPath("ibus"); err != nil {
+		return false
+	}
+	out, err := exec.Command("ibus", "address").Output()
+	if err != nil {
+		return false
+	}
+	// ibus address prints "(null)" with exit status 0 when no bus is running.
+	addr := strings.TrimSpace(string(out))
+	return addr != "" && addr != "(null)"
 }
 
 func runCommand(name string, args ...string) error {
