@@ -274,7 +274,7 @@ in
             flyline set-cursor --backend terminal
             flyline --enable-easter-eggs false --set-newline-marker ""
             flyline editor --show-inline-history-metadata false --auto-close-chars false
-            flyline suggestions --use-flycomp false
+            flyline suggestions --auto-suggest false --auto-suggest-inline true --use-flycomp false
 
             _flyline_rg_fzf() {
               "${lib.getExe pkgs.local.rg-fzf}" "$READLINE_LINE"
