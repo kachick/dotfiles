@@ -208,6 +208,9 @@ jobs:
           - name: git-x
             run: go run ./cmd/ci-build package git-x
 
+          - name: go_1_27
+            run: go run ./cmd/ci-build package go_1_27 --skip-tests
+
           - name: hcpu_shogi
             run: go run ./cmd/ci-build package hcpu_shogi
 

@@ -16,6 +16,12 @@
     "gh-actions-lock": { "build": true, "test": true, "update": true },
     "ghadiag": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
     "git-x": { "build": true, "test": true, "update": false },
+    "go_1_27": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Tracks latest Go 1.27 patch ahead of nixpkgs; falls back to nixpkgs automatically"
+    },
     "hcpu_shogi": { "build": true, "test": true, "update": false },
     "ibus": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" },
     "ibus-engine-selector": { "build": true, "test": true, "update": false },

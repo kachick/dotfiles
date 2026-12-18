@@ -21,7 +21,11 @@ let
 
   baseImage = pkgs.dockerTools.pullImage (pkgs.lib.importJSON ./base-image.json);
 
-  updateScript = pkgs.buildGo127Module {
+  buildGo127Module = pkgs.buildGo127Module.override {
+    go = pkgs.pinned.go_1_27;
+  };
+
+  updateScript = buildGo127Module {
     pname = "update-container-base";
     version = "0.0.1";
 

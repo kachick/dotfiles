@@ -32,6 +32,27 @@ in
       ibus
       ;
 
+    # Track the latest Go 1.27 security patch ahead of nixpkgs staging-next
+    # without overriding pkgs.go_1_27 globally (which would rebuild all upstream
+    # Go packages). Falls back to _prev.go_1_27 automatically once nixpkgs
+    # catches up so Hydra binary cache is reused without removing this pin.
+    go_1_27 =
+      let
+        version = "1.27.5";
+      in
+      if final.lib.versionOlder _prev.go_1_27.version version then
+        _prev.go_1_27.overrideAttrs (
+          finalAttrs: _prevAttrs: {
+            inherit version;
+            src = final.fetchurl {
+              url = "https://go.dev/dl/go${finalAttrs.version}.src.tar.gz";
+              hash = "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=";
+            };
+          }
+        )
+      else
+        _prev.go_1_27;
+
     # Pinning home-manager from the flake input
     home-manager = home-manager.packages.${system}.home-manager;
   };

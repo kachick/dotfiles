@@ -3,7 +3,12 @@
   declaredRunner,
 }:
 
-pkgs.buildGo127Module {
+let
+  buildGo127Module = pkgs.buildGo127Module.override {
+    go = pkgs.pinned.go_1_27;
+  };
+in
+buildGo127Module {
   pname = "microvm-sandbox";
   version = "0.0.1";
 

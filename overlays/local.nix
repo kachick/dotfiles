@@ -3,6 +3,15 @@ final: _prev: {
   local =
     let
       byNameDir = ../pkgs/by-name;
+      localCallPackage = final.lib.callPackageWith (
+        final
+        // {
+          go_1_27 = final.pinned.go_1_27;
+          buildGo127Module = final.buildGo127Module.override {
+            go = final.pinned.go_1_27;
+          };
+        }
+      );
       packageArgs = {
         p = { inherit nixpkgs; };
       };
@@ -20,7 +29,7 @@ final: _prev: {
           builtins.attrNames
           (map (name: {
             inherit name;
-            value = final.callPackage (prefixDir + "/${name}/package.nix") (packageArgs.${name} or { });
+            value = localCallPackage (prefixDir + "/${name}/package.nix") (packageArgs.${name} or { });
           }))
         ]
       ))
