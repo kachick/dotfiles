@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Startup Settings
+Name=Cloudflare WARP Connect
 Type=Application
 Exec=warp-cli --accept-tos connect
 OnlyShowIn=GNOME;
