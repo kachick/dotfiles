@@ -196,10 +196,12 @@ in
     enable = true; # If enabled, you should care the conflict with systemd-resolved
 
     settings.publish = {
-      disable-publishing = false;
+      # repocheck: allow-unused-mkdefault: allow external host configs to override
+      disable-publishing = lib.mkDefault false;
       # Keep address publishing so LAN peers can resolve `hostname.local` over SSH,
       # while avoiding unnecessary workstation record broadcasts.
-      publish-addresses = true;
+      # repocheck: allow-unused-mkdefault: allow external host configs to override
+      publish-addresses = lib.mkDefault true;
       publish-workstation = false;
     };
 
@@ -221,10 +223,13 @@ in
   };
 
   # Enable mDNS(hostname.local). Use resolve mode to avoid conflict with Avahi responder.
-  services.resolved.settings.Resolve.MulticastDNS = "resolve";
+  # Use priority 900 so desktop overrides configuration.nix's mkDefault (1000) while
+  # allowing external host configs to override with normal priority (100).
+  services.resolved.settings.Resolve.MulticastDNS = lib.mkOverride 900 "resolve";
 
   # Avahi module has openFirewall, but resolved module does not have it
-  networking.firewall.allowedUDPPorts = [ 5353 ];
+  # repocheck: allow-unused-mkdefault: allow external host configs to override
+  networking.firewall.allowedUDPPorts = lib.mkDefault [ 5353 ];
 
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/networkmanager.nix
   networking.networkmanager = {
