@@ -106,8 +106,19 @@
   # Ryzen 5 7530U (Barcelo Vega 7) shares the same GCN5/RADV architecture as algae (see 2026-12 benchmark notes there).
   # Re-benchmark and remove this override if Mesa/RADV or llama.cpp fixes GCN5 token generation speed.
   home-manager.sharedModules = [
-    {
-      dotfiles.llama-cpp.plamoDevice = "none";
-    }
+    (
+      { lib, ... }:
+      {
+        dotfiles.llama-cpp.plamoDevice = "none";
+
+        # Enable screen idle lock (30m) and battery sleep (60m) for energy saving
+        # and theft protection now that LUKS2 disk encryption is enabled.
+        # Keep sleep-inactive-ac-timeout disabled to match algae.
+        dconf.settings = {
+          "org/gnome/desktop/session".idle-delay = lib.hm.gvariant.mkUint32 (30 * 60);
+          "org/gnome/settings-daemon/plugins/power".sleep-inactive-battery-timeout = 60 * 60;
+        };
+      }
+    )
   ];
 }

@@ -268,24 +268,24 @@
         ];
       };
 
-      # Do not depend on this value with home-manager. Stationary devices need longer times before sleep, while laptops need shorter times.
-      # However, this repository does not handle this pattern smartly with home-manager.
-      #
+      # Disable automatic screen blank/lock by default for stationary jump hosts like algae.
+      # Laptops override this in their host config (see nixos/hosts/moss/default.nix).
       "org/gnome/desktop/session" = {
         # Preset time is limited to 1-15 minutes. However, manually entered values appear correctly in the UI.
-        idle-delay =
+        idle-delay = lib.mkDefault (
           let
             minutes = 0; # `0` disables this option
           in
-          lib.hm.gvariant.mkUint32 (minutes * 60);
+          lib.hm.gvariant.mkUint32 (minutes * 60)
+        );
       };
 
-      # Disable automatic sleep/hibernation to prevent unintended disconnections.
-      # This is crucial for devices serving as a jump host for development, accessed via SSH or Tailscale-SSH.
-      # These settings should be device-specific in the future.
+      # Disable automatic sleep/hibernation by default to prevent unintended disconnections
+      # on devices serving as a jump host for development, accessed via SSH or Tailscale-SSH.
+      # Laptops override the battery timeout in their host config.
       "org/gnome/settings-daemon/plugins/power" = {
         sleep-inactive-ac-timeout = 0;
-        sleep-inactive-battery-timeout = 0;
+        sleep-inactive-battery-timeout = lib.mkDefault 0;
       };
 
       "org/gnome/desktop/interface" = {
