@@ -34,6 +34,14 @@ antigravity-hub.overrideAttrs (old: {
 
   src = sourceData.${stdenvNoCC.hostPlatform.system} or throwSystem;
 
+  # Upstream renamed the Linux binary from antigravity to antigravity-app in 2.42.0.
+  # Drop this override once nixpkgs updates past that change.
+  postFixup =
+    lib.replaceStrings
+      [ "$out/share/antigravity/antigravity " ]
+      [ "$out/share/antigravity/antigravity-app " ]
+      old.postFixup;
+
   passthru = (old.passthru or { }) // {
     inherit buildId wholeVersion;
     updateScript = buildGo127Module {
