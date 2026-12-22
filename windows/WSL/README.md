@@ -35,7 +35,7 @@ Set up Nix and Home Manager (`visitor@wsl-ubuntu`) following [home-manager/READM
 Disable cgroup v1 with [.wslconfig](.wslconfig) for rootless Podman:
 
 ```pwsh
-winit-conf.exe generate -path=windows/WSL/.wslconfig > %UserProfile%\.wslconfig
+winit-conf.exe generate -path=windows/WSL/.wslconfig > "$env:USERPROFILE\.wslconfig"
 wsl.exe --shutdown
 ```
 

@@ -72,10 +72,12 @@ If you faced following error, needed to enable the permission from Administrator
 .\windows\scripts\enable_verbose_context_menu.ps1: File \\wsl.localhost\Ubuntu-26.04\home\user\repos\dotfiles\windows\scripts\enable_verbose_context_menu.ps1 cannot be loaded. The file \\wsl.localhost\Ubuntu-26.04\home\user\repos\dotfiles\windows\scripts\enable_verbose_context_menu.ps1 is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https://go.microsoft.com/fwlink/?LinkID=135170.
 ```
 
-Executing loccal scrips just requires "RemoteSigned", but in wsl path, it is remote, so needed to relax more.
+Executing local scripts just requires "RemoteSigned", but on a WSL path it is remote. Prefer relaxing the policy only for the current process or invocation instead of changing `CurrentUser` permanently:
 
 ```pwsh
-Set-ExecutionPolicy -ExecutionPolicy Unrestricted -Scope CurrentUser
+Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
+# Or for a single script:
+# pwsh -ExecutionPolicy Bypass -File .\windows\scripts\enable_verbose_context_menu.ps1
 ```
 
 ```console

@@ -50,7 +50,7 @@ This repository provides a mount based solution, mount from another instance as 
    Get pubkey
 
    ```bash
-   <~/.ssh/id_ed25519.pub | clip.exe
+   clip.exe <~/.ssh/id_ed25519.pub
    ```
 
 2. WSL - podman-machine
@@ -84,7 +84,7 @@ After SSH setup as above steps
 In WSL - Ubuntu
 
 ```bash
-rclone config create podman-machine sftp host=localhost port=53061 publickey=~/.ssh/id_ed25519.pub user=user
+rclone config create podman-machine sftp host=localhost port=53061 key_file=~/.ssh/id_ed25519 user=user
 # Make sure the connection
 rclone lsd podman-machine:/home/user
 
