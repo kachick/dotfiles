@@ -6,6 +6,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +39,7 @@ type tailscaleRunner interface {
 	Run(ctx context.Context, name string, args ...string) error
 	GetOIDCToken(audience string) (string, error)
 	Hostname() (string, error)
+	LookupHost(ctx context.Context, host string) ([]string, error)
 	Sleep(d time.Duration)
 }
 
@@ -125,6 +129,10 @@ func (realTailscaleRunner) GetOIDCToken(audience string) (string, error) {
 
 func (realTailscaleRunner) Hostname() (string, error) {
 	return os.Hostname()
+}
+
+func (realTailscaleRunner) LookupHost(ctx context.Context, host string) ([]string, error) {
+	return net.DefaultResolver.LookupHost(ctx, host)
 }
 
 func (realTailscaleRunner) Sleep(d time.Duration) {
@@ -283,8 +291,64 @@ func connectTailscale(ctx context.Context, cfg tailscaleOIDCConfig, r tailscaleR
 		return nil, fmt.Errorf("tailscale backend state is %q, want Running", status.BackendState)
 	}
 
+	if host := hostnameToVerifyFromURL(os.Getenv("NIKS3_SERVER_URL")); host != "" {
+		if err := waitForHostResolvable(ctx, host, r); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+
 	fmt.Println("Tailscale connected.")
 	return cleanup, nil
+}
+
+func hostnameToVerifyFromURL(rawURL string) string {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return ""
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "" {
+		return ""
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ""
+	}
+	return host
+}
+
+// Go's pure-Go resolver (CGO_ENABLED=0) caches /etc/resolv.conf for 5 seconds.
+// Calling GetOIDCToken before `tailscale up` populates that cache without the
+// tailnet MagicDNS search domain, so subsequent in-process lookups (e.g. createPin)
+// fail with "server misbehaving" until the cache refreshes.
+func waitForHostResolvable(ctx context.Context, host string, r tailscaleRunner) error {
+	const (
+		maxAttempts    = 30
+		pollInterval   = 500 * time.Millisecond
+		attemptTimeout = 2 * time.Second
+	)
+	var lastErr error
+	for attempt := range maxAttempts {
+		lookupCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
+		addrs, err := r.LookupHost(lookupCtx, host)
+		cancel()
+		if err == nil && len(addrs) > 0 {
+			return nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = errors.New("DNS lookup returned no addresses")
+		}
+		if attempt < maxAttempts-1 {
+			r.Sleep(pollInterval)
+		}
+	}
+	return fmt.Errorf("resolving %s after Tailscale connect failed: %w", host, lastErr)
 }
 
 func waitForTailscaledReady(ctx context.Context, tailscaleBin string, r tailscaleRunner) error {

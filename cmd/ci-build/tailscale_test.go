@@ -23,6 +23,8 @@ type fakeTailscaleRunner struct {
 	statusCalls  int
 	runErrSeq    []error
 	runCalls     [][]string
+	lookupErrSeq []error
+	lookupCalls  []string
 	sleeps       []time.Duration
 }
 
@@ -67,6 +69,15 @@ func (f *fakeTailscaleRunner) GetOIDCToken(string) (string, error) {
 
 func (f *fakeTailscaleRunner) Hostname() (string, error) {
 	return f.hostname, nil
+}
+
+func (f *fakeTailscaleRunner) LookupHost(_ context.Context, host string) ([]string, error) {
+	idx := len(f.lookupCalls)
+	f.lookupCalls = append(f.lookupCalls, host)
+	if idx < len(f.lookupErrSeq) && f.lookupErrSeq[idx] != nil {
+		return nil, f.lookupErrSeq[idx]
+	}
+	return []string{"100.64.0.10"}, nil
 }
 
 func (f *fakeTailscaleRunner) Sleep(d time.Duration) {
@@ -128,7 +139,8 @@ func TestFormatTailscaleHostname(t *testing.T) {
 }
 
 func TestConnectTailscaleLifecycle(t *testing.T) {
-	t.Run("polls daemon, retries up, verifies Running, and cleans up", func(t *testing.T) {
+	t.Run("polls daemon, retries up, verifies Running, waits for DNS, and cleans up", func(t *testing.T) {
+		t.Setenv("NIKS3_SERVER_URL", "http://vps:8080")
 		r := &fakeTailscaleRunner{
 			bins:     tailscaleBins{Tailscale: "/nix/store/ts/bin/tailscale", Tailscaled: "/nix/store/ts/bin/tailscaled"},
 			pid:      4242,
@@ -148,6 +160,10 @@ func TestConnectTailscaleLifecycle(t *testing.T) {
 				errors.New("temporary control error"),
 				nil,
 			},
+			lookupErrSeq: []error{
+				errors.New("dial tcp: lookup vps on 127.0.0.53:53: server misbehaving"),
+				nil,
+			},
 		}
 
 		cleanup, err := connectTailscale(context.Background(), tailscaleOIDCConfig{
@@ -157,6 +173,9 @@ func TestConnectTailscaleLifecycle(t *testing.T) {
 		}, r)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
+		}
+		if !slices.Equal(r.lookupCalls, []string{"vps", "vps"}) {
+			t.Fatalf("lookup calls = %v, want [vps vps]", r.lookupCalls)
 		}
 
 		wantUp := []string{
@@ -220,4 +239,56 @@ func TestConnectTailscaleLifecycle(t *testing.T) {
 			t.Fatal("expected daemon cleanup on failure")
 		}
 	})
+
+	t.Run("cleans up daemon when NIKS3 host never resolves", func(t *testing.T) {
+		t.Setenv("NIKS3_SERVER_URL", "http://vps:8080")
+		lookupErrs := make([]error, 30)
+		for i := range lookupErrs {
+			lookupErrs[i] = errors.New("server misbehaving")
+		}
+		r := &fakeTailscaleRunner{
+			bins:     tailscaleBins{Tailscale: "/nix/store/ts/bin/tailscale", Tailscaled: "/nix/store/ts/bin/tailscaled"},
+			pid:      1001,
+			hostname: "runner-3",
+			token:    "secret-oidc-jwt",
+			statusSeq: [][]byte{
+				[]byte(`{"BackendState":"NeedsLogin"}`),
+				[]byte(`{"BackendState":"Running"}`),
+			},
+			lookupErrSeq: lookupErrs,
+		}
+
+		_, err := connectTailscale(context.Background(), tailscaleOIDCConfig{
+			ClientID: "cid-123",
+			Audience: "https://tailscale.example",
+			Tags:     "tag:ci",
+		}, r)
+		if err == nil {
+			t.Fatal("expected error when DNS lookup keeps failing")
+		}
+		if len(r.lookupCalls) != 30 {
+			t.Fatalf("got %d lookup calls, want 30", len(r.lookupCalls))
+		}
+		if !r.waited {
+			t.Fatal("expected daemon cleanup on DNS failure")
+		}
+	})
+}
+
+func TestHostnameToVerifyFromURL(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"", ""},
+		{"http://vps:8080", "vps"},
+		{"https://cache.example.ts.net/path", "cache.example.ts.net"},
+		{"http://100.64.0.10:8080", ""},
+		{"http://[fd7a:115c:a1e0::1]:8080", ""},
+	}
+	for _, tc := range cases {
+		if got := hostnameToVerifyFromURL(tc.raw); got != tc.want {
+			t.Errorf("hostnameToVerifyFromURL(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
 }
