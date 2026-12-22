@@ -84,9 +84,9 @@ GitHub Persistent Commit Signature Verification keeps past commits Verified even
 - <https://blog.github.com/changelog/2024-11-12-persistent-commit-signature-verification-now-in-public-preview/>
 - <https://github.com/kachick/times_kachick/issues/252>
 
-Keep retired public keys in [signing-keys.nix](./signing-keys.nix) so local `git verify-commit` and `git log --show-signature` also verify older commits.
+Keep only active public keys in [signing-keys.nix](./signing-keys.nix) and remove retired keys on rotation so old keys are not trusted for new commits locally.
 
 ```bash
-# Register each ecdsa-sha2-nistp384 key as a GitHub Signing Key and append it to config/ssh/signing-keys.nix
+# Register each ecdsa-sha2-nistp384 key as a GitHub Signing Key and list it in config/ssh/signing-keys.nix
 ssh-add -L | awk '$1 == "ecdsa-sha2-nistp384"'
 ```
