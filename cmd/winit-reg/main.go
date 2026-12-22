@@ -22,17 +22,32 @@ $ winit-reg.exe run --all
 `
 }
 
-var funcByAction = map[string]func(){
-	"enable_long_path":            windows.EnableLongPath,
-	"regain_verbose_context_menu": windows.RegainVerboseContextMenu,
-	"disable_beeps":               windows.DisableBeeps,
+type namedAction struct {
+	name string
+	run  func()
+}
+
+// Keep user-scope actions before HKLM so non-elevated runs behave predictably.
+var actions = []namedAction{
+	{name: "disable_beeps", run: windows.DisableBeeps},
+	{name: "regain_verbose_context_menu", run: windows.RegainVerboseContextMenu},
+	{name: "enable_long_path", run: windows.EnableLongPath},
+}
+
+func findAction(name string) (func(), bool) {
+	for _, action := range actions {
+		if action.name == name {
+			return action.run, true
+		}
+	}
+	return nil, false
 }
 
 func printActions() {
 	fmt.Println(`Supported actions:`)
 
-	for action := range funcByAction {
-		fmt.Printf("  - %s\n", action)
+	for _, action := range actions {
+		fmt.Printf("  - %s\n", action.name)
 	}
 }
 
@@ -72,15 +87,15 @@ func main() {
 				log.Fatalln("Specify either --all or one --action, not both together")
 			}
 
-			for action, f := range funcByAction {
-				log.Println(action)
-				f()
+			for _, action := range actions {
+				log.Println(action.name)
+				action.run()
 			}
 
 			return
 		}
 
-		f, known := funcByAction[*actionFlag]
+		f, known := findAction(*actionFlag)
 		if !known {
 			printActions()
 			os.Exit(1)

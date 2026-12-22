@@ -55,14 +55,17 @@ func RegainVerboseContextMenu() {
 	}
 	defer key.Close()
 
-	newKey, isExists, err := registry.CreateKey(key, `{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`, registry.SET_VALUE)
+	newKey, isExists, err := registry.CreateKey(key, `{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32`, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		log.Fatalf("Failed to update registry: %+v", err)
 	}
 	defer newKey.Close()
 	if isExists {
-		log.Println("Skipped creating registry key because it already exists")
-		return
+		val, _, err := newKey.GetStringValue("")
+		if err == nil && val == "" {
+			log.Println("Skipped updating registry key because empty default value already exists")
+			return
+		}
 	}
 
 	err = newKey.SetStringValue("", "")
