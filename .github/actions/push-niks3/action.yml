@@ -35,17 +35,13 @@ runs:
     - name: Logging disk space
       shell: bash
       run: df -h
-    - name: Connect Tailscale
-      if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.tailscale-oauth-client-id != '' }}
-      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-      with:
-        oauth-client-id: ${{ inputs.tailscale-oauth-client-id }}
-        audience: ${{ inputs.tailscale-audience }}
-        tags: ${{ inputs.tailscale-tags }}
-    - name: Push build closures to niks3
+    - name: Connect Tailscale and push build closures to niks3
       if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.tailscale-oauth-client-id != '' }}
       shell: bash
       env:
+        TAILSCALE_OAUTH_CLIENT_ID: ${{ inputs.tailscale-oauth-client-id }}
+        TAILSCALE_AUDIENCE: ${{ inputs.tailscale-audience }}
+        TAILSCALE_TAGS: ${{ inputs.tailscale-tags }}
         NIKS3_SERVER_URL: ${{ inputs.niks3-server-url }}
         FROM_DIR: ${{ inputs.from-dir }}
         STORE_PATH: ${{ inputs.store-path }}

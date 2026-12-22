@@ -772,24 +772,44 @@ func runPush(args []string) error {
 		rawPaths = append(rawPaths, *storePath)
 	}
 
+	if *fromDir == "" && len(rawPaths) == 0 && *pinFlakeAttr == "" {
+		return fmt.Errorf("at least one path or --from-dir is required")
+	}
+	if *fromDir != "" && *pinName != "" && *pinFlakeAttr == "" {
+		return errors.New("--pin cannot be used with --from-dir without --pin-flake-attr")
+	}
+	if *fromDir == "" && len(rawPaths) > 1 && *pinName != "" && *pinFlakeAttr == "" {
+		return errors.New("--pin requires exactly one store path")
+	}
+
+	var recordedPaths []string
 	if *fromDir != "" {
-		if *pinName != "" && *pinFlakeAttr == "" {
-			return errors.New("--pin cannot be used with --from-dir without --pin-flake-attr")
-		}
-		paths, err := readRecordedOutPaths(*fromDir)
+		var err error
+		recordedPaths, err = readRecordedOutPaths(*fromDir)
 		if err != nil {
 			return err
 		}
-		if len(paths) == 0 {
+		if len(recordedPaths) == 0 {
 			fmt.Printf("No recorded output paths found in %s, skipping niks3 push\n", *fromDir)
-		} else if err := maybePushToNiks3("recorded-paths", true, paths); err != nil {
-			return err
+			if *pinFlakeAttr == "" || *pinName == "" {
+				return nil
+			}
+		}
+	}
+
+	cleanupTailscale, err := connectTailscaleFromEnv(context.Background())
+	if err != nil {
+		return err
+	}
+	defer cleanupTailscale()
+
+	if *fromDir != "" {
+		if len(recordedPaths) > 0 {
+			if err := maybePushToNiks3("recorded-paths", true, recordedPaths); err != nil {
+				return err
+			}
 		}
 	} else if len(rawPaths) > 0 {
-		if *pinName != "" && *pinFlakeAttr == "" && len(rawPaths) > 1 {
-			return errors.New("--pin requires exactly one store path")
-		}
-
 		paths := make([]string, 0, len(rawPaths))
 		for _, rawPath := range rawPaths {
 			resolved, err := resolveStorePath(rawPath)
@@ -808,8 +828,6 @@ func runPush(args []string) error {
 				return err
 			}
 		}
-	} else if *pinFlakeAttr == "" {
-		return fmt.Errorf("at least one path or --from-dir is required")
 	}
 
 	if *pinFlakeAttr != "" && *pinName != "" {
