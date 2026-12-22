@@ -50,16 +50,9 @@ in
 {
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/services/ssh-agent.nix
   services.ssh-agent = {
-    enable = true;
+    enable = lib.mkDefault true;
     defaultMaximumIdentityLifetime = 60 * 60 * 24 * 7;
-    # Keep YubiKey PIV PKCS#11 allowlisted for optional on-demand hardware signing.
-    pkcs11Whitelist = [ "${pkgs.yubico-piv-tool}/lib/libykcs11.so*" ];
   };
-
-  # Stable PKCS#11 library path across yubico-piv-tool store path updates.
-  # OpenSSH ssh-agent resolves symlinks with realpath(3) before checking pkcs11Whitelist.
-  # Inspect PIV public keys with: `ssh-keygen -D ~/.local/share/pkcs11/libykcs11.so`
-  xdg.dataFile."pkcs11/libykcs11.so".source = "${pkgs.yubico-piv-tool}/lib/libykcs11.so";
 
   home.file = {
     "${sshDir}/control/.keep".text = "Make ControlPath shorter";
@@ -134,48 +127,51 @@ in
         };
 
         fallbacks = {
-          "*" = lib.hm.dag.entryAfter (builtins.attrNames domains) {
-            # https://groups.google.com/g/opensshunixdev/c/e5-kTKpxcaI/m/bdVNyL4BBAAJ
-            hashKnownHosts = false;
+          "*" = lib.hm.dag.entryAfter (builtins.attrNames domains) (
+            {
+              # https://groups.google.com/g/opensshunixdev/c/e5-kTKpxcaI/m/bdVNyL4BBAAJ
+              hashKnownHosts = false;
 
-            # Keep known_hosts writable for local hosts while StrictHostKeyChecking=yes stays fail-closed.
-            userKnownHostsFile = localKnownHostsPath;
+              # Keep known_hosts writable for local hosts while StrictHostKeyChecking=yes stays fail-closed.
+              userKnownHostsFile = localKnownHostsPath;
 
-            # unit: seconds
-            serverAliveInterval = 60;
+              # unit: seconds
+              serverAliveInterval = 60;
 
-            forwardAgent = false;
+              forwardAgent = false;
 
-            controlMaster = "auto";
-            controlPersist = "10m";
-            # Using %r by default often causes `ControlPath too long` errors, especially when using upterm.
-            # See following resources and GH-1030
-            # https://github.com/nix-community/home-manager/blob/20665c6efa83d71020c8730f26706258ba5c6b2a/modules/programs/ssh.nix#L424-L430
-            # https://github.com/owenthereal/upterm/issues/283#issuecomment-2508582116
-            # And just avoiding %r is not enough for `tailscale ssh`. So, only use %C to avoid it.
-            # https://gist.github.com/andyvanee/bcf95b1044b80e72b4a42933549a079b
-            controlPath = "~/.ssh/control/%C";
+              controlMaster = "auto";
+              controlPersist = "10m";
+              # Using %r by default often causes `ControlPath too long` errors, especially when using upterm.
+              # See following resources and GH-1030
+              # https://github.com/nix-community/home-manager/blob/20665c6efa83d71020c8730f26706258ba5c6b2a/modules/programs/ssh.nix#L424-L430
+              # https://github.com/owenthereal/upterm/issues/283#issuecomment-2508582116
+              # And just avoiding %r is not enough for `tailscale ssh`. So, only use %C to avoid it.
+              # https://gist.github.com/andyvanee/bcf95b1044b80e72b4a42933549a079b
+              controlPath = "~/.ssh/control/%C";
 
-            addKeysToAgent = "yes";
+              addKeysToAgent = if config.services.ssh-agent.enable then "yes" else "no";
 
-            # https://serverfault.com/a/1109184/112217
-            checkHostIP = false;
+              # https://serverfault.com/a/1109184/112217
+              checkHostIP = false;
 
-            # Remove classical and non-ML-KEM KEX from OpenSSH defaults instead of pinning
-            # a single algorithm name, so future ML-KEM upgrades apply automatically while
-            # `verifySshPqcKex` fails closed if a non-ML-KEM default ever appears.
-            # Override per host in ~/.ssh/config.local for legacy devices.
-            KexAlgorithms = "-curve25519-*,ecdh-sha2-*,diffie-hellman-*,sntrup*";
+              # Remove classical and non-ML-KEM KEX from OpenSSH defaults instead of pinning
+              # a single algorithm name, so future ML-KEM upgrades apply automatically while
+              # `verifySshPqcKex` fails closed if a non-ML-KEM default ever appears.
+              # Override per host in ~/.ssh/config.local for legacy devices.
+              KexAlgorithms = "-curve25519-*,ecdh-sha2-*,diffie-hellman-*,sntrup*";
 
-            # OpenSSH 10.6 lists ssh-mldsa44-ed25519 last by default; prepend it so
-            # post-quantum hybrid auth is chosen whenever the server supports it.
-            HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
-            PubkeyAcceptedAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
-
-            # Offer only the login key over SSH so signing keys in ssh-agent are never exposed to remote hosts.
-            IdentityFile = "~/.ssh/id_mldsa44_ed25519";
-            IdentitiesOnly = true;
-          };
+              # OpenSSH 10.6 lists ssh-mldsa44-ed25519 last by default; prepend it so
+              # post-quantum hybrid auth is chosen whenever the server supports it.
+              HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+              PubkeyAcceptedAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+            }
+            // lib.optionalAttrs config.services.ssh-agent.enable {
+              # Offer only the login key over SSH so signing keys in ssh-agent are never exposed to remote hosts.
+              IdentityFile = "~/.ssh/id_mldsa44_ed25519";
+              IdentitiesOnly = true;
+            }
+          );
         };
       in
       hosts // domains // fallbacks;

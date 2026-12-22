@@ -95,6 +95,10 @@ in
   # systemd's built-in uaccess rules already cover FIDO2 devices.
   services.pcscd.enable = true;
 
+  # Use yubikey-agent as the sole SSH agent on desktops for hardware-backed
+  # post-quantum SSH login and Git signing.
+  services.yubikey-agent.enable = true;
+
   # Prevent the NixOS ssh module from injecting x11-ssh-askpass into GUI sessions.
   programs.ssh.enableAskPassword = false;
 
@@ -141,7 +145,7 @@ in
   services.gnome = {
     gnome-keyring.enable = false;
 
-    # Disabling SSH_AUTH_SOCK by gcr-ssh-agent so services.ssh-agent stays the sole agent.
+    # Disabling SSH_AUTH_SOCK by gcr-ssh-agent so yubikey-agent stays the sole agent.
     # Keep explicit false because the GNOME desktop module defaults this to true.
     gcr-ssh-agent.enable = false;
 
@@ -159,7 +163,12 @@ in
     touchpad.naturalScrolling = true;
   };
 
-  services.dbus.packages = [ config.i18n.inputMethod.package ];
+  services.dbus.packages = [
+    config.i18n.inputMethod.package
+    # Provide org.gnome.keyring.SystemPrompter for pinentry-gnome3 used by yubikey-agent,
+    # since both gnome-keyring and gnupg.agent are disabled.
+    pkgs.gcr_3
+  ];
 
   services.blueman.enable = true;
 

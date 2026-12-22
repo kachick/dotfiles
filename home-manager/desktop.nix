@@ -134,6 +134,9 @@ in
     };
   };
 
+  # NixOS desktop modules enable services.yubikey-agent as SSH_AUTH_SOCK.
+  services.ssh-agent.enable = false;
+
   services.tailscale-systray = {
     enable = true;
   };

@@ -29,13 +29,15 @@ ssh -o StrictHostKeyChecking=ask <host>
 
 ## Key Roles & Unlocking
 
-`Host *` pins `IdentityFile ~/.ssh/id_mldsa44_ed25519` with `IdentitiesOnly yes`, so Git signing keys loaded into `ssh-agent` are never sent to remote SSH hosts.
+On NixOS desktops, `services.yubikey-agent` replaces `SSH_AUTH_SOCK` and serves both SSH login and Git commit signing keys from a connected YubiKey (`yubikey-agent` v0.2.0+). Non-desktop environments (such as WSL or containers) keep Home Manager's `services.ssh-agent` with `IdentityFile ~/.ssh/id_mldsa44_ed25519` and `IdentitiesOnly yes`.
 
-| Role                     | Key / Storage                                                | Unlock & Cache                                                                                                      |
-| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| SSH login                | Local `ssh-mldsa44-ed25519` (`~/.ssh/id_mldsa44_ed25519`)    | `unlock-ssh-keys` via `passage` (`ssh/passphrase`) or first `ssh` prompt; `ssh-agent` caches up to 7 days           |
-| Git commit signing       | Local `ecdsa-sha2-nistp384` (`~/.ssh/id_ecdsa_p384_signing`) | `unlock-ssh-keys` via `passage` (shares `ssh/passphrase` by default for one FIDO2 touch); `ssh-agent` caches 7 days |
-| Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                         | Touch hardware token on `passage` access (does not use `ssh-agent`)                                                 |
+| Role                     | Desktop (`yubikey-agent`)                                  | Non-desktop (`services.ssh-agent`)                                                                     |
+| ------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| SSH login                | `ssh-mldsa44-ed25519` from YubiKey retired PIV slots       | Local `~/.ssh/id_mldsa44_ed25519` loaded via `unlock-ssh-keys` (`passage` entry `ssh/passphrase`)      |
+| Git commit signing       | `ecdsa-sha2-nistp384` auto-selected by `defaultKeyCommand` | Local `~/.ssh/id_ecdsa_p384_signing` loaded via `unlock-ssh-keys` (shares `ssh/passphrase` by default) |
+| Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                       | FIDO2 HMAC stub + post-quantum `age` (does not use `ssh-agent`)                                        |
+
+On non-desktop hosts:
 
 ```bash
 # Load both SSH login and Git signing keys via passage (skips keys already loaded)
@@ -50,7 +52,19 @@ unlock-ssh-keys --login-only --passage-entry ssh/passphrase
 
 ## User Key (`ssh-mldsa44-ed25519`)
 
-NixOS `sshd` accepts only `ssh-mldsa44-ed25519` user keys registered in [keys.nix](./keys.nix):
+NixOS `sshd` accepts only `ssh-mldsa44-ed25519` user keys registered in [keys.nix](./keys.nix).
+
+On desktops with `yubikey-agent`, initialize each YubiKey one at a time (with only one key plugged in):
+
+```bash
+# Generate retired PIV keys (ssh-mldsa87-p384, ssh-mldsa44-ed25519, ecdsa-sha2-nistp384)
+yubikey-agent -setup
+
+# List keys exposed by the active agent
+ssh-add -L
+```
+
+For software keys on non-desktop hosts:
 
 ```bash
 # Generate a per-machine ML-DSA hybrid key (matches IdentityFile in home-manager/ssh.nix)
@@ -63,7 +77,7 @@ ssh-add -l
 
 ## Git Signing Key (`ecdsa-sha2-nistp384`)
 
-Git commit signing uses a separate per-host `ecdsa-sha2-nistp384` software key until GitHub accepts `ssh-mldsa44-ed25519` commit signatures. Because `Host *` pins `IdentityFile ~/.ssh/id_mldsa44_ed25519` with `IdentitiesOnly yes`, this signing key is never offered for SSH login.
+Git commit signing uses `ecdsa-sha2-nistp384` until GitHub accepts `ssh-mldsa44-ed25519` commit signatures. `gpg.ssh.defaultKeyCommand` picks the first `ecdsa-sha2-nistp384` key from `ssh-add -L` so multiple YubiKeys work interchangeably without changing Git config.
 
 GitHub Persistent Commit Signature Verification keeps past commits Verified even after rotating or deleting old signing keys:
 
@@ -73,22 +87,6 @@ GitHub Persistent Commit Signature Verification keeps past commits Verified even
 Keep retired public keys in [signing-keys.nix](./signing-keys.nix) so local `git verify-commit` and `git log --show-signature` also verify older commits.
 
 ```bash
-# Generate a per-machine P-384 signing key (use the ssh/passphrase passphrase for single-touch unlock)
-ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_p384_signing
-
-# Register the public key as a GitHub Signing Key and append it to config/ssh/signing-keys.nix
-cat ~/.ssh/id_ecdsa_p384_signing.pub
-```
-
-For optional one-off Git signing directly from a YubiKey PIV slot:
-
-```bash
-# Load the PIV key (disable askpass so PIV PIN prompts stay interactive)
-SSH_ASKPASS_REQUIRE=never ssh-add -s ~/.local/share/pkcs11/libykcs11.so
-
-# Sign a commit with a specific PIV public key from config/ssh/signing-keys.nix
-git -c user.signingkey="key::ecdsa-sha2-nistp384 ..." commit
-
-# Unload the PIV module when done
-ssh-add -e ~/.local/share/pkcs11/libykcs11.so
+# Register each ecdsa-sha2-nistp384 key as a GitHub Signing Key and append it to config/ssh/signing-keys.nix
+ssh-add -L | awk '$1 == "ecdsa-sha2-nistp384"'
 ```
