@@ -33,7 +33,7 @@ in
       TimeoutStartSec = "15min";
       # --parallel 4 --ctx-size 8192 --kv-unified: Provide 4 parallel slots sharing a unified KV buffer for concurrent requests and lookahead prefetching.
       # --flash-attn on: Enable Flash Attention to speed up prompt and batch evaluation.
-      # WHY NOT -t / -tb: llama-server detects physical CPU cores automatically at runtime, which works across hosts with different core counts (e.g. 8 cores on algae, 6 cores on moss).
+      # WHY NOT -t / -tb: llama-server detects physical CPU cores automatically at runtime, which works across hosts with different core counts (e.g. 6-core laptops and 8-core desktops).
       # WHY NOT port 8080: Port 8080 is commonly used by local web development servers; 18080 avoids conflicts.
       ExecStart = "${lib.getExe' cfg.package "llama-server"} --model ${modelPath} --host 127.0.0.1 --port 18080 --ctx-size 8192 --parallel 4 --kv-unified --flash-attn on${deviceFlag}";
       # WHY NOT Restart = "on-failure": Keep startup simple; fail once if offline before the first model download, instead of retrying in the background.

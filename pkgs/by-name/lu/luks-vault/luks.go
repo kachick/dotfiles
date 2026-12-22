@@ -24,7 +24,6 @@ const (
 	defaultVaultName  = "vault.luks"
 	defaultInitSize   = "512M"
 	sharedDataDirLive = "/mnt/shared"
-	algaeSharedDir    = "/mnt/archive/shared"
 )
 
 type vaultState string
@@ -247,7 +246,6 @@ func searchDirs() []string {
 			}
 		}
 	}
-	dirs = append(dirs, algaeSharedDir)
 	if cwd, err := os.Getwd(); err == nil {
 		dirs = append(dirs, cwd)
 	}

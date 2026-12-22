@@ -29,7 +29,7 @@ func testEnv(calls *[]recordedCall) env {
 		},
 		cmdOutput: func(name string, args ...string) ([]byte, error) {
 			if name == "nix" && len(args) >= 3 && args[2] == ".#nixosConfigurations" {
-				return []byte(`["algae","moss","wsl"]`), nil
+				return []byte(`["desktop-free","laptop","wsl"]`), nil
 			}
 			if name == "nix" && len(args) >= 3 && args[2] == ".#homeConfigurations" {
 				return []byte(`["visitor@container","visitor@lima","visitor@wsl-ubuntu"]`), nil
@@ -49,7 +49,7 @@ func testEnv(calls *[]recordedCall) env {
 			return false
 		},
 		hostname: func() (string, error) {
-			return "moss", nil
+			return "laptop", nil
 		},
 		getenv: func(key string) string {
 			if key == "USER" {
@@ -73,8 +73,8 @@ func TestRunCheckNixos(t *testing.T) {
 			name: "nix",
 			args: []string{
 				"build", "--dry-run",
-				".#nixosConfigurations.algae.config.system.build.toplevel",
-				".#nixosConfigurations.moss.config.system.build.toplevel",
+				".#nixosConfigurations.desktop-free.config.system.build.toplevel",
+				".#nixosConfigurations.laptop.config.system.build.toplevel",
 				".#nixosConfigurations.wsl.config.system.build.toplevel",
 			},
 		}}
@@ -104,7 +104,7 @@ func TestRunApply(t *testing.T) {
 
 		want := []recordedCall{{
 			name: "sudo",
-			args: []string{"nixos-rebuild", "switch", "--flake", ".#moss", "--show-trace"},
+			args: []string{"nixos-rebuild", "switch", "--flake", ".#laptop", "--show-trace"},
 		}}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)
@@ -142,7 +142,7 @@ func TestRunApply(t *testing.T) {
 
 		want := []recordedCall{{
 			name: "nixos-rebuild",
-			args: []string{"build", "--flake", ".#moss", "--show-trace"},
+			args: []string{"build", "--flake", ".#laptop", "--show-trace"},
 		}}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)
@@ -167,9 +167,29 @@ func TestRunApply(t *testing.T) {
 		}
 	})
 
+	t.Run("skips unmatched host when --if-matched is set", func(t *testing.T) {
+		var calls []recordedCall
+		var stdout bytes.Buffer
+		e := testEnv(&calls)
+		e.stdout = &stdout
+		e.fileExists = func(path string) bool { return path == nixosMarkerPath }
+		e.hostname = func() (string, error) { return "external-host", nil }
+		e.isTerminal = func() bool { return false }
+
+		if err := run([]string{"apply", "--dry-run", "--if-matched"}, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(calls) != 0 {
+			t.Fatalf("expected no commands when unmatched, got %+v", calls)
+		}
+		if !strings.Contains(stdout.String(), "external-host") {
+			t.Errorf("expected skip message to mention hostname, got %q", stdout.String())
+		}
+	})
+
 	t.Run("rejects extra arguments", func(t *testing.T) {
 		var calls []recordedCall
-		if err := run([]string{"apply", "moss"}, testEnv(&calls)); err == nil {
+		if err := run([]string{"apply", "laptop"}, testEnv(&calls)); err == nil {
 			t.Fatal("expected error for extra args, got nil")
 		}
 	})
@@ -184,7 +204,7 @@ func TestRunNixos(t *testing.T) {
 			if !strings.Contains(header, "unknown-host") {
 				t.Errorf("expected header to mention hostname, got %q", header)
 			}
-			return "algae", nil
+			return "desktop-free", nil
 		}
 
 		if err := run([]string{"nixos"}, e); err != nil {
@@ -193,7 +213,7 @@ func TestRunNixos(t *testing.T) {
 
 		want := []recordedCall{{
 			name: "sudo",
-			args: []string{"nixos-rebuild", "switch", "--flake", ".#algae", "--show-trace"},
+			args: []string{"nixos-rebuild", "switch", "--flake", ".#desktop-free", "--show-trace"},
 		}}
 		if !reflect.DeepEqual(calls, want) {
 			t.Fatalf("calls = %+v, want %+v", calls, want)

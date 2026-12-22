@@ -119,7 +119,9 @@
             pkgs
             nixpkgs
             system
+            inputs
             outputs
+            overlays
             ;
         }
       );

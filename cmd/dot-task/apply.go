@@ -12,45 +12,52 @@ import (
 
 const nixosMarkerPath = "/etc/NIXOS"
 
-func parseApplyFlags(name string, args []string) (dryRun bool, err error) {
+func parseApplyFlags(name string, args []string) (dryRun, ifMatched bool, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	dryRunFlag := fs.Bool("dry-run", false, "Run without activating changes")
+	ifMatchedFlag := fs.Bool("if-matched", false, "Skip if current host is not defined in this flake")
 	if err := fs.Parse(args); err != nil {
-		return false, fmt.Errorf("usage: dot-task %s [--dry-run]", name)
+		return false, false, fmt.Errorf("usage: dot-task %s [--dry-run] [--if-matched]", name)
 	}
 	if fs.NArg() > 0 {
-		return false, fmt.Errorf("usage: dot-task %s [--dry-run]", name)
+		return false, false, fmt.Errorf("usage: dot-task %s [--dry-run] [--if-matched]", name)
 	}
-	return *dryRunFlag, nil
+	return *dryRunFlag, *ifMatchedFlag, nil
 }
 
 func runApply(args []string, e env) error {
-	dryRun, err := parseApplyFlags("apply", args)
+	dryRun, ifMatched, err := parseApplyFlags("apply", args)
 	if err != nil {
 		return err
 	}
 	if e.fileExists(nixosMarkerPath) {
-		return executeNixos(dryRun, e)
+		return executeNixos(dryRun, ifMatched, e)
 	}
-	return executeHomeManager(dryRun, e)
+	return executeHomeManager(dryRun, ifMatched, e)
 }
 
 func runNixos(args []string, e env) error {
-	dryRun, err := parseApplyFlags("nixos", args)
+	dryRun, ifMatched, err := parseApplyFlags("nixos", args)
 	if err != nil {
 		return err
 	}
-	return executeNixos(dryRun, e)
+	return executeNixos(dryRun, ifMatched, e)
 }
 
-func executeNixos(dryRun bool, e env) error {
+func executeNixos(dryRun, ifMatched bool, e env) error {
 	available, err := listFlakeAttrs("nixosConfigurations", e)
 	if err != nil {
 		return err
 	}
 
 	host, _ := e.hostname()
+	if ifMatched && (host == "" || !slices.Contains(available, host)) {
+		if e.stdout != nil {
+			fmt.Fprintf(e.stdout, "Skipping nixos apply: host %q is not defined in this flake\n", host)
+		}
+		return nil
+	}
 	target, err := resolveFlakeTarget("nixosConfigurations", host, available, "nixos> ", e)
 	if err != nil {
 		if errors.Is(err, errSelectionCanceled) {
@@ -94,14 +101,14 @@ func runCheckNixos(args []string, e env) error {
 }
 
 func runHomeManager(args []string, e env) error {
-	dryRun, err := parseApplyFlags("home-manager", args)
+	dryRun, ifMatched, err := parseApplyFlags("home-manager", args)
 	if err != nil {
 		return err
 	}
-	return executeHomeManager(dryRun, e)
+	return executeHomeManager(dryRun, ifMatched, e)
 }
 
-func executeHomeManager(dryRun bool, e env) error {
+func executeHomeManager(dryRun, ifMatched bool, e env) error {
 	available, err := listFlakeAttrs("homeConfigurations", e)
 	if err != nil {
 		return err
@@ -112,6 +119,13 @@ func executeHomeManager(dryRun bool, e env) error {
 	candidate := ""
 	if user != "" && host != "" {
 		candidate = user + "@" + host
+	}
+
+	if ifMatched && (candidate == "" || !slices.Contains(available, candidate)) {
+		if e.stdout != nil {
+			fmt.Fprintf(e.stdout, "Skipping home-manager apply: target %q is not defined in this flake\n", candidate)
+		}
+		return nil
 	}
 
 	target, err := resolveFlakeTarget("homeConfigurations", candidate, available, "home-manager> ", e)

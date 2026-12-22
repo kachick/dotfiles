@@ -19,7 +19,7 @@ func TestMkDefaultScopeForFile(t *testing.T) {
 	}{
 		{"nixos/configuration.nix", "nixos", true},
 		{"nixos/modules/desktop-base.nix", "nixos", true},
-		{"nixos/hosts/moss/hardware-configuration.nix", "", false},
+		{"nixos/hosts/desktop-free/hardware-configuration.nix", "", false},
 		{"home-manager/kachick.nix", "hm", true},
 		{"pkgs/by-name/gi/git-x/package.nix", "", false},
 		{"flake.nix", "", false},

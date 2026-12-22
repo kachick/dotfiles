@@ -62,7 +62,7 @@ func allVerifyTasks() map[string]verifyTask {
 		{
 			name: "apply-dry-run",
 			desc: "Dry-run NixOS or home-manager apply for current host",
-			cmd:  runner.Cmd{Name: "apply-dry-run", Path: "./dist/dot-task", Args: []string{"apply", "--dry-run"}},
+			cmd:  runner.Cmd{Name: "apply-dry-run", Path: "./dist/dot-task", Args: []string{"apply", "--dry-run", "--if-matched"}},
 		},
 	}
 

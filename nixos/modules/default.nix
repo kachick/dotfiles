@@ -8,6 +8,7 @@
   game = ../desktop/game.nix;
   game-unfree = ../desktop/game-unfree.nix;
   ephemeral = ../desktop/ephemeral.nix;
+  owner = ../desktop/owner.nix;
   home-manager =
     { pkgs, outputs, ... }:
     {

@@ -30,6 +30,7 @@
         specialArgs = {
           inherit inputs;
           outputs = dotfiles;
+          overlays = [ dotfiles.overlays.default ];
         };
         modules = [
           # Import modules from the dotfiles input
@@ -40,20 +41,43 @@
           #   nixpkgs.allowedUnfreePackageNames = [ "steam" ];
           # This list will be merged with the default allowed packages.
 
-          # dotfiles.nixosModules.common  # Basic CLI set (Included in desktop)
+          # Generic AMD PC desktop stack using only free software
           dotfiles.nixosModules.desktop # Desktop set (Includes common. Comment out for servers)
+          dotfiles.nixosModules.game # Free gaming stack (Gamescope, Gamemode, etc.)
           dotfiles.nixosModules.hardware # Shared hardware tweaks (Keyboard remaps, etc.)
+          dotfiles.nixosModules.swap # zswap + systemd-oomd defaults
+          dotfiles.nixosModules.vulkan-compute # Vulkan ICDs and llama-cpp-vulkan
           dotfiles.nixosModules.ephemeral
 
           # Import your own hardware configuration
           ./hardware-configuration.nix
 
-          # Define machine specific settings
+          # Define generic AMD machine settings (ready to customize for real hardware)
           (
             { ... }:
             {
               networking.hostName = "sample";
               system.stateVersion = "26.11";
+
+              # Load amdgpu early for clean high-DPI console and Plymouth rendering
+              boot.initrd.kernelModules = [ "amdgpu" ];
+              boot.loader.systemd-boot = {
+                enable = true;
+                configurationLimit = 10;
+              };
+
+              services.xserver.videoDrivers = [ "amdgpu" ];
+              services.fstrim.enable = true;
+              services.fwupd.enable = true;
+
+              # Backing swap file for zswap
+              swapDevices = [
+                {
+                  device = "/var/lib/swapfile";
+                  size = 16 * 1024;
+                }
+              ];
+
               # Grant sudo access because visitor is the sole user on this sample host.
               users.users.visitor.extraGroups = [ "wheel" ];
             }

@@ -15,7 +15,9 @@
     outputs.nixosModules.desktop
     outputs.nixosModules.game
     outputs.nixosModules.hardware
-    ../../desktop/owner.nix
+    outputs.nixosModules.swap
+    outputs.nixosModules.vulkan-compute
+    outputs.nixosModules.owner
 
     ./hardware-configuration.nix
   ];
@@ -23,4 +25,11 @@
   system.stateVersion = "26.11";
 
   boot.loader.systemd-boot.enable = true;
+
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 16 * 1024;
+    }
+  ];
 }

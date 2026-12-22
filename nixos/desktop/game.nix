@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 {
   environment.systemPackages = with pkgs; [
     # Shogi
@@ -17,7 +17,7 @@
     enable = true;
     # Cap resolution and unfocused FPS to keep GNOME responsive on iGPU hosts.
     # Match output size to nested size so the window does not open at 720p.
-    args = lib.mkDefault [
+    args = [
       "--output-width"
       "1920"
       "--output-height"

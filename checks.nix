@@ -2,7 +2,9 @@
   pkgs,
   nixpkgs,
   system,
+  inputs,
   outputs,
+  overlays,
 }:
 
 let
@@ -178,6 +180,35 @@ let
         "nls_utf8"
       ]
     );
+
+  # Evaluate exported unfree NixOS modules together without building or caching any unfree packages.
+  unfreeNixosModulesEval = nixpkgs.lib.nixosSystem {
+    inherit system;
+    specialArgs = { inherit inputs outputs overlays; };
+    modules = [
+      outputs.nixosModules.desktop
+      outputs.nixosModules.desktop-unfree
+      outputs.nixosModules.game
+      outputs.nixosModules.game-unfree
+      outputs.nixosModules.hardware
+      outputs.nixosModules.cloudflare-warp
+      outputs.nixosModules.swap
+      outputs.nixosModules.vulkan-compute
+      outputs.nixosModules.owner
+      ./nixos/hosts/desktop-free/hardware-configuration.nix
+      {
+        networking.hostName = "unfree-modules-eval";
+        system.stateVersion = "26.11";
+        boot.loader.systemd-boot.enable = true;
+        swapDevices = [
+          {
+            device = "/var/lib/swapfile";
+            size = 16 * 1024;
+          }
+        ];
+      }
+    ];
+  };
 in
 {
   pkgs-list-exists =
@@ -239,4 +270,11 @@ in
         exit 1
       ''
   );
+
+  # Verify exported unfree NixOS modules evaluate cleanly (including assertions and
+  # allowUnfreePredicate) while discarding string context so no unfree outputs build.
+  unfree-nixos-modules-eval =
+    builtins.seq
+      (builtins.unsafeDiscardStringContext unfreeNixosModulesEval.config.system.build.toplevel.drvPath)
+      (pkgs.runCommandLocal "check-unfree-nixos-modules-eval" { } "touch $out");
 }

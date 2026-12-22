@@ -131,7 +131,7 @@ func TestRunDiff(t *testing.T) {
 		want := []recordedCall{
 			{
 				name: "nixos-rebuild",
-				args: []string{"build", "--flake", ".#moss", "--show-trace"},
+				args: []string{"build", "--flake", ".#laptop", "--show-trace"},
 			},
 			{
 				name: "iets",
