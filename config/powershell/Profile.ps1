@@ -4,13 +4,13 @@
 # Enable ctrl+a, ctrl+e
 Set-PSReadLineOption -EditMode Emacs
 Set-PSReadlineOption -BellStyle None
-Set-PSReadLineOption –HistoryNoDuplicates:$True
+Set-PSReadLineOption -HistoryNoDuplicates:$True
 
 Set-PSReadlineOption -AddToHistoryHandler {
     param ($command)
     switch -regex ($command) {
         "^[a-z]$" {return $false}
-        "exit" {return $false}
+        "^exit$" {return $false}
         "^function" {return $false}
     }
     return $true
