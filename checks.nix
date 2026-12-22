@@ -120,6 +120,12 @@ let
       minVersion = "0.3.1";
       target = "overlays/overrides/tpm2-totp.nix and overlays/patches/tpm2-totp-reassert-plymouth-message.patch";
     }
+    {
+      name = "yubikey-agent";
+      upstream = upstreamPkgs.yubikey-agent.version;
+      minVersion = "0.2.0";
+      target = "overlays/overrides/yubikey-agent.nix";
+    }
   ];
 
   # nixpkgs keeps a removed-package throw alias for lanzaboote-tool, so check
