@@ -26,6 +26,7 @@ $ winit-conf.exe generate --path="config/powershell/Profile.ps1" > "$PROFILE"
 $ winit-conf.exe run
 `
 
+// Note: on Windows, os.Chmod only controls the read-only attribute and does not restrict ACL access.
 const configFilePermission fs.FileMode = 0o600
 
 type dstRoot uint8
@@ -82,6 +83,7 @@ var assetSpecs = []assetSpec{
 
 	{embedTree: []string{"windows", "winget", "winget-pkgs-basic.json"}, root: rootTempDir, dstTree: []string{"winget-pkgs-basic.json"}},
 	{embedTree: []string{"windows", "winget", "winget-pkgs-entertainment.json"}, root: rootTempDir, dstTree: []string{"winget-pkgs-entertainment.json"}},
+	{embedTree: []string{"windows", "winget", "winget-pkgs-hardware.json"}, root: rootTempDir, dstTree: []string{"winget-pkgs-hardware.json"}},
 	{embedTree: []string{"windows", "winget", "winget-pkgs-storage.json"}, root: rootTempDir, dstTree: []string{"winget-pkgs-storage.json"}},
 
 	// You may need to custom the memory size
@@ -332,7 +334,9 @@ func main() {
 			if err != nil {
 				log.Fatalf("Failed to open file: %s %+v", p, err)
 			}
-			fmt.Println(string(body))
+			if _, err := os.Stdout.Write(body); err != nil {
+				log.Fatalf("Failed to write file: %s %+v", p, err)
+			}
 		}
 	case "run":
 		err := runCmd.Parse(os.Args[2:])
