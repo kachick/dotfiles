@@ -29,7 +29,7 @@ nix run .#microvm-sandbox -- down --all
 
 - By default, no host working directory is mounted and SLiRP runs with `restrict=on` so guest code cannot reach host `127.0.0.1`, LAN, or Tailscale.
 - Add `--mount <DIR>` (with optional `--read-only`) to expose a single directory at `/home/visitor/workspace`. `--plain` is kept as a no-op for compatibility.
-- Add `--allow-net` only when outbound network access is needed.
+- Add `--allow-net` only when outbound network access is needed. It removes `restrict=on` and allows guest traffic to host `127.0.0.1`, LAN, and Tailscale (`100.64.0.0/10`), not just the internet. QEMU SLiRP has no destination CIDR filter, `sandbox-host-dns` needs host port `5354`, and guest `visitor` has passwordless `sudo-rs`, so guest firewall rules cannot enforce a security boundary.
 - `/nix/store` uses a volatile `tmpfs` overlay (`2G`) and resets on shutdown.
 - Background SSH logins require a local private key or `ssh-agent` matching `config/ssh/keys.nix`.
 

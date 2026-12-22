@@ -328,7 +328,7 @@ func parseConsoleArgs(args []string) (bool, error) {
 	fs.SetOutput(io.Discard)
 
 	var allowNet bool
-	fs.BoolVar(&allowNet, "allow-net", false, "enable outbound SLiRP networking (disables restrict=on)")
+	fs.BoolVar(&allowNet, "allow-net", false, "enable unrestricted SLiRP networking (also exposes host 127.0.0.1, LAN, and Tailscale)")
 
 	if err := fs.Parse(args); err != nil {
 		return false, err
@@ -347,7 +347,7 @@ func parseUpArgs(args []string) (upOptions, error) {
 	fs.BoolVar(&opts.plain, "plain", false, "no-op (plain mode is now the default)")
 	fs.StringVar(&opts.mountDir, "mount", "", "host directory to mount at /home/visitor/workspace")
 	fs.BoolVar(&opts.readOnly, "read-only", false, "mount --mount directory read-only")
-	fs.BoolVar(&opts.allowNet, "allow-net", false, "enable outbound SLiRP networking (disables restrict=on)")
+	fs.BoolVar(&opts.allowNet, "allow-net", false, "enable unrestricted SLiRP networking (also exposes host 127.0.0.1, LAN, and Tailscale)")
 
 	if err := fs.Parse(args); err != nil {
 		return upOptions{}, err

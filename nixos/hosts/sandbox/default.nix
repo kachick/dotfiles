@@ -82,6 +82,9 @@
     # Rootless user networking (SLiRP).
     # microvm-sandbox patches this with `restrict=on` by default so guest code
     # cannot reach host 127.0.0.1, LAN, or Tailscale unless `--allow-net` is passed.
+    # `--allow-net` keeps plain SLiRP because QEMU has no CIDR filter,
+    # sandbox-host-dns needs gateway port 5354, and guest firewall rules cannot
+    # block `visitor` (passwordless sudo-rs).
     interfaces = [
       {
         type = "user";
