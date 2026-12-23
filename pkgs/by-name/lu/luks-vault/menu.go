@@ -15,16 +15,16 @@ import (
 const (
 	menuExpectKeys = "ctrl-n,ctrl-k,ctrl-o,ctrl-x"
 
-	menuActionOpen       = "Open (YubiKey / passphrase)"
+	menuActionOpen       = "Open (FIDO2 / passphrase)"
 	menuActionOpenManual = "Open with passphrase"
 	menuActionClose      = "Close (unmount & lock)"
 	menuActionFiles      = "Open in file manager"
-	menuActionKeys       = "Manage keys (YubiKey / FIDO2)"
+	menuActionKeys       = "Manage keys (FIDO2)"
 	menuActionLabel      = "Rename label (ext4)"
 	menuActionInit       = "Create new vault (init)"
 	menuActionCloseAll   = "Close all open vaults"
 
-	keyActionAdd    = "Add YubiKey (FIDO2)"
+	keyActionAdd    = "Add FIDO2 key"
 	keyActionLabel  = "Label a key slot"
 	keyActionRemove = "Remove key slot"
 	keyActionBack   = "Back"
@@ -316,7 +316,7 @@ func pickFido2DeviceInteractive(ui menuUI, stderr io.Writer) (string, error) {
 		}
 		switch len(devices) {
 		case 0:
-			retry, err := ui.confirm("No FIDO2 key detected. Plug in a YubiKey and retry?", true, stderr)
+			retry, err := ui.confirm("No FIDO2 key detected. Plug in a FIDO2 key and retry?", true, stderr)
 			if err != nil {
 				return "", err
 			}
@@ -348,7 +348,7 @@ func enrollOneFido2Interactive(ui menuUI, vaultPath, unlockKeyFile string, stdou
 	if err != nil {
 		return err
 	}
-	label, err := ui.inputOptional("Key label (optional, e.g. yk5c-main)> ", "yk5c-main", "", stderr)
+	label, err := ui.inputOptional("Key label (optional, e.g. key-main)> ", "key-main", "", stderr)
 	if err != nil {
 		return err
 	}
@@ -367,7 +367,7 @@ func promptEnrollFido2Loop(ui menuUI, vaultPath string, askFirst bool, stdout, s
 
 func promptEnrollFido2LoopWithUnlock(ui menuUI, vaultPath, unlockKeyFile string, askFirst bool, stdout, stderr io.Writer) (int, error) {
 	if askFirst {
-		ok, err := ui.confirm("Enroll a YubiKey (FIDO2) now? (passphrase remains as fallback)", true, stderr)
+		ok, err := ui.confirm("Enroll a FIDO2 key now? (passphrase remains as fallback)", true, stderr)
 		if err != nil || !ok {
 			return 0, err
 		}
@@ -381,11 +381,11 @@ func promptEnrollFido2LoopWithUnlock(ui menuUI, vaultPath, unlockKeyFile string,
 			return enrolled, err
 		}
 		enrolled++
-		more, err := ui.confirm("Enroll another YubiKey (e.g. backup key)?", false, stderr)
+		more, err := ui.confirm("Enroll another FIDO2 key (e.g. backup key)?", false, stderr)
 		if err != nil || !more {
 			return enrolled, err
 		}
-		fmt.Fprintln(stderr, "Swap or plug in the next YubiKey before continuing.")
+		fmt.Fprintln(stderr, "Swap or plug in the next FIDO2 key before continuing.")
 	}
 }
 
@@ -411,7 +411,7 @@ func runInitFido2First(ui menuUI, path, size, label string, stdout, stderr io.Wr
 		}
 	}()
 
-	fmt.Fprintln(stderr, "YubiKey detected: enrolling FIDO2 key first (no passphrase required).")
+	fmt.Fprintln(stderr, "FIDO2 key detected: enrolling it first (no passphrase required).")
 	enrolled, err := promptEnrollFido2LoopWithUnlock(ui, absPath, keyFile, false, stdout, stderr)
 	if err != nil && !errors.Is(err, errMenuCanceled) {
 		return err
@@ -420,7 +420,7 @@ func runInitFido2First(ui menuUI, path, size, label string, stdout, stderr io.Wr
 		return errors.New("canceled before enrolling any FIDO2 key; removed unfinished vault")
 	}
 
-	if addPass, err := ui.confirm("Add a fallback passphrase too? (optional; skip for YubiKey-only)", false, stderr); err == nil && addPass {
+	if addPass, err := ui.confirm("Add a fallback passphrase too? (optional; skip for FIDO2-only)", false, stderr); err == nil && addPass {
 		if err := addFallbackPassphrase(absPath, keyFile, stderr); err != nil {
 			fmt.Fprintf(stderr, "warning: failed to add fallback passphrase: %v\n", err)
 		}
@@ -491,7 +491,7 @@ func runMenuKeys(ui menuUI, vaultPath string, stdout, stderr io.Writer) error {
 				fmt.Fprintf(stderr, "error: %v\n", err)
 				continue
 			}
-			newLabel, err := ui.inputText("Key label> ", "yk5c-main", slot.Label, stderr)
+			newLabel, err := ui.inputText("Key label> ", "key-main", slot.Label, stderr)
 			if errors.Is(err, errMenuCanceled) {
 				continue
 			}

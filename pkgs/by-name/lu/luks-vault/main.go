@@ -16,7 +16,7 @@ func usage(w io.Writer) {
   vault                                           # Interactive TUI menu
   vault menu                                      # Interactive TUI menu
   vault init [PATH] [--size 512M] [--label NAME] [--password] [--no-fido2]
-                                                  # Uses YubiKey first when connected
+                                                  # Uses a FIDO2 key first when connected
   vault open [PATH] [--password]
   vault close [PATH|--all]
   vault label [PATH] [--name NAME]
@@ -102,8 +102,8 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	size := fs.String("size", defaultInitSize, "Container size (e.g. 256M, 1G)")
 	label := fs.String("label", "", "Filesystem label (defaults to file stem, max 16 chars)")
-	passwordOnly := fs.Bool("password", false, "Create with a passphrase first instead of YubiKey-first")
-	noFido2 := fs.Bool("no-fido2", false, "Skip interactive YubiKey (FIDO2) enrollment prompt")
+	passwordOnly := fs.Bool("password", false, "Create with a passphrase first instead of FIDO2-first")
+	noFido2 := fs.Bool("no-fido2", false, "Skip interactive FIDO2 key enrollment prompt")
 
 	flagArgs, posArgs := reorderFlags(args, []string{"password", "no-fido2"})
 	if err := fs.Parse(flagArgs); err != nil {
@@ -321,7 +321,7 @@ func cmdKeysAdd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("vault keys add", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	device := fs.String("device", "", "FIDO2 device path (e.g. /dev/hidraw3; defaults to interactive detection)")
-	label := fs.String("label", "", "Optional label for this key slot (e.g. yk5c-main)")
+	label := fs.String("label", "", "Optional label for this key slot (e.g. key-main)")
 
 	flagArgs, posArgs := reorderFlags(args, nil)
 	if err := fs.Parse(flagArgs); err != nil {
@@ -356,7 +356,7 @@ func cmdKeysAdd(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if keyLabel == "" && isTerminalFile(os.Stdin) {
-		keyLabel, err = ui.inputOptional("Key label (optional, e.g. yk5c-main)> ", "yk5c-main", "", stderr)
+		keyLabel, err = ui.inputOptional("Key label (optional, e.g. key-main)> ", "key-main", "", stderr)
 		if err != nil {
 			if errors.Is(err, errMenuCanceled) {
 				return nil
@@ -422,7 +422,7 @@ func cmdKeysLabel(args []string, stdout, stderr io.Writer) error {
 
 	newLabel := strings.TrimSpace(*name)
 	if newLabel == "" {
-		newLabel, err = ui.inputText("Key label> ", "yk5c-main", currentLabel, stderr)
+		newLabel, err = ui.inputText("Key label> ", "key-main", currentLabel, stderr)
 		if err != nil {
 			if errors.Is(err, errMenuCanceled) {
 				return nil

@@ -17,20 +17,20 @@ Live USB sessions share a writable exFAT partition (`/mnt/shared` on Live ISO, `
 vault
 
 # Create a new 512 MiB LUKS2 + ext4 container (defaults to /mnt/shared/vault.luks when writable)
-# Uses YubiKey (FIDO2) first when connected, with optional fallback passphrase
+# Uses a FIDO2 key (e.g. YubiKey) first when connected, with optional fallback passphrase
 vault init --size 512M
 vault init --size 512M --password
 vault init --size 512M --no-fido2
 
-# Unlock and mount without sudo (tries enrolled YubiKeys first, falls back to passphrase)
+# Unlock and mount without sudo (tries enrolled FIDO2 keys first, falls back to passphrase)
 vault open
 vault open /path/to/custom.luks
 vault open --password /path/to/custom.luks
 
-# Manage enrolled YubiKeys (FIDO2) and per-slot labels stored in the LUKS2 header
+# Manage enrolled FIDO2 keys and per-slot labels stored in the LUKS2 header
 vault keys
-vault keys add /path/to/custom.luks --label yk5c-main
-vault keys label /path/to/custom.luks --slot 1 --name yk5c-backup
+vault keys add /path/to/custom.luks --label key-main
+vault keys label /path/to/custom.luks --slot 1 --name key-backup
 vault keys remove /path/to/custom.luks --slot 1
 
 # Unmount, lock, and detach loop device
