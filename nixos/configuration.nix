@@ -243,6 +243,16 @@
     };
   };
 
+  # Work around until NixOS/nixpkgs#600829 is merged: reloading nftables
+  # recreates the crowdsec tables empty, and PartOf= does not propagate reload.
+  systemd.services.nftables.serviceConfig.ExecReload =
+    lib.mkIf config.services.crowdsec-firewall-bouncer.enable
+      (
+        lib.mkAfter [
+          "+${lib.getExe' pkgs.systemd "systemctl"} try-restart --no-block crowdsec-firewall-bouncer.service"
+        ]
+      );
+
   # Use nftables as the default firewall backend so extraInputRules works consistently.
   networking.nftables.enable = true;
 
