@@ -1,21 +1,62 @@
 {
-  writeShellApplication,
+  lib,
+  buildGo127Module,
   nixpkgs,
+  localPackageNames ? [ ],
+  pinnedPackageNames ? [ ],
 }:
-writeShellApplication {
-  name = "p";
-  text = builtins.readFile ./p.bash;
-  runtimeEnv = {
-    # Intentionally avoiding use of the global NIX_PATH to prevent confusion:
-    # * I deliberately don't set this env var on non-NixOS systems, even though home-manager provides a module for it:
-    #   https://github.com/nix-community/home-manager/blob/7c1cefb98369cc85440642fdccc1c1394ca6dd2c/modules/misc/nix.nix#L170-L183
-    # * On NixOS, it's set by default — my dotfiles assume it points to the stable channel.
-    # * Some of my repos define it via flake to provide hints for nixd.
-    # TODO: Can I reduce the container image size? It's currently around 400–500 MiB.
-    # Use the flake input store path instead of pkgs.path (a path value) to avoid re-copying nixpkgs into the store.
-    NIX_PATH = "nixpkgs=${nixpkgs}";
-  };
+let
+  repoSrc =
+    with lib.fileset;
+    toSource {
+      root = ../../../..;
+      fileset = unions [
+        ../../../../flake.nix
+        ../../../../flake.lock
+        ../../../../packages.nix
+        ../../../../overlays
+        ../../../../pkgs/by-name
+        ../../../../go.mod
+        ../../../../internal
+      ];
+    };
+in
+buildGo127Module {
+  pname = "p";
+  version = "0.0.1";
+
+  __structuredAttrs = true;
+
+  vendorHash = null;
+  src =
+    with lib.fileset;
+    toSource {
+      root = ../../../..;
+      fileset = unions [
+        ../../../../go.mod
+        ./.
+      ];
+    };
+
+  subPackages = [
+    "pkgs/by-name/p/p"
+  ];
+
+  env.CGO_ENABLED = 0;
+
+  # Use the flake input store path instead of pkgs.path (a path value) to avoid re-copying nixpkgs into the store.
+  # repoSrc embeds only the files needed to evaluate packages.<system>.* without pulling built outputs or flake input sources.
+  ldflags = [
+    "-s"
+    "-w"
+    "-X main.nixpkgsPath=${nixpkgs}"
+    "-X main.repoSrcPath=${repoSrc}"
+    "-X main.localPackagesCSV=${lib.concatStringsSep "," localPackageNames}"
+    "-X main.pinnedPackagesCSV=${lib.concatStringsSep "," pinnedPackageNames}"
+  ];
+
   meta = {
-    description = "Wrapper for nix-shell";
+    description = "Run a shell or command with packages from this dotfiles repository and nixpkgs";
+    mainProgram = "p";
   };
 }
