@@ -24,7 +24,7 @@
 
   # WSL2 is accessed directly from the Windows host without running an SSH daemon.
   services.openssh.enable = false;
-  services.fail2ban.enable = false;
+  services.crowdsec.enable = false;
 
   # wsl.defaultUser is `nixos`
 

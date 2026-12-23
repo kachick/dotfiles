@@ -195,7 +195,53 @@
     )
   ];
 
-  services.fail2ban.enable = lib.mkDefault true;
+  # Standalone local-only CrowdSec setup replacing fail2ban.
+  # Keep default SSH scenario threshold (capacity: 5) and ban duration (4h)
+  # instead of lowering them: fail2ban counted multiple log lines from a single
+  # failed SSH attempt (such as an invalid user), consuming roughly 4 retries
+  # at once and causing false bans. CrowdSec uses structured parsing so duplicate
+  # hits per attempt are less likely, and capacity 5 leaves room for one extra
+  # hit if it still happens.
+  services.crowdsec = {
+    enable = lib.mkDefault true;
+    hub = {
+      # Do not use crowdsecurity/linux because it pulls in
+      # crowdsecurity/whitelist-good-actors (LAN and Tailscale ranges).
+      # Keep LAN and Tailscale traffic in scope for lateral-movement defense.
+      collections = [ "crowdsecurity/sshd" ];
+      # Required to extract program/message fields from journalctl syslog events.
+      parsers = [ "crowdsecurity/syslog-logs" ];
+    };
+    settings = {
+      acquisitions = [
+        {
+          source = "journalctl";
+          journalctl_filter = [ "_SYSTEMD_UNIT=sshd.service" ];
+          labels = {
+            type = "syslog";
+          };
+        }
+      ];
+      config.api.server = {
+        enable = true;
+        # Avoid the default 127.0.0.1:8080 port commonly used by local apps.
+        listen_uri = "127.0.0.1:8089";
+        # Disable CAPI and Console integration for local-only detection.
+        online_client.credentials_path = null;
+      };
+      console.enrollKeyFile = null;
+    };
+  };
+
+  services.crowdsec-firewall-bouncer = {
+    enable = config.services.crowdsec.enable;
+    createRulesets = true;
+    registerBouncer.enable = true;
+    settings = {
+      mode = "nftables";
+      api_url = "http://${config.services.crowdsec.settings.config.api.server.listen_uri}";
+    };
+  };
 
   # Use nftables as the default firewall backend so extraInputRules works consistently.
   networking.nftables.enable = true;

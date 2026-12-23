@@ -99,6 +99,12 @@ let
 
   staleWorkaroundRules = [
     {
+      name = "crowdsec";
+      upstream = upstreamPkgs.crowdsec.version;
+      minVersion = "1.8.3";
+      target = "overlays/overrides/crowdsec.nix";
+    }
+    {
       name = "ibus";
       upstream = upstreamPkgs.ibus.version;
       minVersion = "1.5.35";
