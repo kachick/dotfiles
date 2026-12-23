@@ -1,7 +1,6 @@
 # https://wiki.archlinux.org/title/Alacritty
 
 [terminal.shell]
-# - bash with "login mode" will delegate to zsh, so needed the specifying here for GNOME etc
-# - zsh maybe not installed in plain distro
+# Use login bash so profile and Home Manager session variables load cleanly on desktop sessions.
 program = "bash"
 args = ["--login"]

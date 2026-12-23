@@ -83,7 +83,7 @@ func TestBashCompletionBehavior(t *testing.T) {
 			name:    "completion shell argument",
 			words:   `("` + binPath + `" "completion" "")`,
 			cword:   2,
-			wantAll: []string{"bash", "zsh"},
+			wantAll: []string{"bash"},
 		},
 		{
 			name:    "hooks pre-push subcommands",

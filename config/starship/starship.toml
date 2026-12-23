@@ -23,6 +23,7 @@ $nodejs\
 $direnv\
 $nix_shell\
 $shell\
+${env_var.FLYLINE_VERSION}\
 $jobs\
 $time\
 $cmd_duration\
@@ -91,6 +92,10 @@ style = "yellow"
 [shell]
 disabled = false
 bash_indicator = 'bash'
+
+[env_var.FLYLINE_VERSION]
+format = '[flyline]($style) '
+style = 'cyan'
 
 [container]
 disabled = false

@@ -28,9 +28,5 @@ if [ "$has_dash_dash" = true ]; then
 	cmd=$(printf '%q ' "${command_args[@]}")
 	exec nix-shell --packages "${packages[@]}" --run "$cmd"
 else
-	shell_cmd="bash"
-	if command -v zsh >/dev/null 2>&1; then
-		shell_cmd="zsh"
-	fi
-	exec nix-shell --command "$shell_cmd" --packages "${packages[@]}"
+	exec nix-shell --command "bash" --packages "${packages[@]}"
 fi

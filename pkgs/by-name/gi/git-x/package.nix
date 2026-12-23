@@ -49,8 +49,7 @@ buildGo127Module (finalAttrs: {
 
   postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
     installShellCompletion --cmd ${finalAttrs.meta.mainProgram} \
-      --bash <("$out/bin/${finalAttrs.meta.mainProgram}" completion bash) \
-      --zsh <("$out/bin/${finalAttrs.meta.mainProgram}" completion zsh)
+      --bash <("$out/bin/${finalAttrs.meta.mainProgram}" completion bash)
   '';
 
   postFixup = ''

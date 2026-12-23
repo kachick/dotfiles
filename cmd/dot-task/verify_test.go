@@ -21,7 +21,7 @@ func TestRunVerifyList(t *testing.T) {
 	}
 
 	out := stdout.String()
-	for _, want := range []string{"go", "lint-all", "home-session-vars", "shell-delegation"} {
+	for _, want := range []string{"go", "lint-all", "home-session-vars"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected --list output to contain %q, got:\n%s", want, out)
 		}
@@ -46,14 +46,14 @@ func TestRunVerifySingleTaskFilter(t *testing.T) {
 		},
 	}
 
-	if err := run([]string{"test", "shell-delegation"}, e); err != nil {
+	if err := run([]string{"test", "home-session-vars"}, e); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	if len(called) != 1 {
 		t.Fatalf("expected 1 runParallel call, got %d", len(called))
 	}
-	if len(called[0]) != 1 || called[0][0].Name != "shell-delegation" {
+	if len(called[0]) != 1 || called[0][0].Name != "home-session-vars" {
 		t.Errorf("unexpected commands: %+v", called[0])
 	}
 	if gotSummaryPath != "/tmp/summary.md" {

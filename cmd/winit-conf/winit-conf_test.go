@@ -112,8 +112,8 @@ func TestBuildAndSyncManifest(t *testing.T) {
 	if strings.Contains(zedContent, "/run/current-system/") {
 		t.Errorf("synced Windows Zed settings still contain NixOS store path")
 	}
-	if strings.Contains(zedContent, `"program": "zsh"`) {
-		t.Errorf("synced Windows Zed settings still contain zsh")
+	if strings.Contains(zedContent, `"program": "bash"`) {
+		t.Errorf("synced Windows Zed settings still contain bash")
 	}
 	if !strings.Contains(zedContent, `"program": "pwsh"`) {
 		t.Errorf("synced Windows Zed settings missing pwsh shell")
@@ -121,8 +121,24 @@ func TestBuildAndSyncManifest(t *testing.T) {
 }
 
 func TestRenderWindowsZedSettingsRejectsNixOSPaths(t *testing.T) {
-	_, err := renderWindowsZedSettings([]byte(`{"path": "/run/current-system/sw/bin/tool", "program": "zsh"}`))
+	_, err := renderWindowsZedSettings([]byte(`{"path": "/run/current-system/sw/bin/tool", "program": "bash"}`))
 	if err == nil {
 		t.Fatal("expected error when NixOS path is present")
+	}
+}
+
+func TestRenderWindowsZedSettingsHandlesCRLF(t *testing.T) {
+	input := "{\r\n  \"terminal\": {\r\n    \"shell\": {\r\n      \"with_arguments\": {\r\n        \"program\": \"bash\",\r\n        \"args\": [\"--login\"]\r\n      }\r\n    }\r\n  }\r\n}\r\n"
+	got, err := renderWindowsZedSettings([]byte(input))
+	if err != nil {
+		t.Fatalf("renderWindowsZedSettings failed on CRLF input: %v", err)
+	}
+	out := string(got)
+	if strings.Contains(out, `"program": "bash"`) || strings.Contains(out, `"--login"`) {
+		t.Fatalf("expected bash login shell to be replaced, got:\n%s", out)
+	}
+	want := "\"program\": \"pwsh\",\r\n        \"args\": []"
+	if !strings.Contains(out, want) {
+		t.Fatalf("expected CRLF pwsh shell entry %q, got:\n%s", want, out)
 	}
 }

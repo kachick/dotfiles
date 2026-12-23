@@ -143,8 +143,8 @@
   "terminal": {
     "shell": {
       "with_arguments": {
-        "program": "zsh",
-        "args": []
+        "program": "bash",
+        "args": ["--login"]
       }
     },
     "copy_on_select": true,
