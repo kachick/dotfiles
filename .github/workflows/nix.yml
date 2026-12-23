@@ -325,7 +325,7 @@ jobs:
       - name: Run homemade commands
         run: |
           zsh -c 'la ~; lat ~/.config'
-          zsh -c "p neo-cowsay hello --command 'cowsay --rainbow \$(hello)'"
+          zsh -c "p neo-cowsay hello -- zsh -c 'cowsay --rainbow \$(hello)'"
       - uses: $/.github/actions/push-niks3
         with:
           tailscale-oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
