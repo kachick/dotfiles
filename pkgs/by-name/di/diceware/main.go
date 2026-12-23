@@ -7,10 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"os"
 	"strings"
 )
+
+// Printable ASCII characters excluding space (0x21-0x7E).
+const asciiPrintableChars = 94
 
 //go:embed eff_large_wordlist.txt
 var rawWordlist string
@@ -33,6 +37,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var opts options
 	var dumpWordlist bool
+	var targetChars int
 	fs := flag.NewFlagSet("diceware", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.IntVar(&opts.words, "words", 6, "number of words per passphrase")
@@ -42,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&opts.number, "number", false, "append one random digit to a random word")
 	fs.StringVar(&opts.symbols, "symbols", "", "append one random symbol chosen from this string to a random word")
 	fs.BoolVar(&dumpWordlist, "dump-wordlist", false, "print the embedded EFF Large Wordlist and exit")
+	fs.IntVar(&targetChars, "words-for-chars", 0, "print required words to match N random ASCII chars and exit")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: diceware [options]\n\n")
 		fmt.Fprintf(stderr, "Generate offline passphrases from the embedded EFF Large Wordlist.\n\n")
@@ -77,6 +83,38 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+
+	wordsForCharsSet := false
+	hasOtherFlag := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "words-for-chars" {
+			wordsForCharsSet = true
+		} else {
+			hasOtherFlag = true
+		}
+	})
+	if wordsForCharsSet {
+		if hasOtherFlag {
+			fmt.Fprintf(stderr, "Error: -words-for-chars cannot be combined with other options\n")
+			return 2
+		}
+		if targetChars < 1 {
+			fmt.Fprintf(stderr, "Error: -words-for-chars must be at least 1\n")
+			return 2
+		}
+		words, err := parseWordlist(rawWordlist)
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		required, err := wordsForChars(targetChars, len(words))
+		if err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, required)
+		return 0
+	}
 	if opts.words < 1 {
 		fmt.Fprintf(stderr, "Error: -words must be at least 1\n")
 		return 2
@@ -101,6 +139,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, passphrase)
 	}
 	return 0
+}
+
+func wordsForChars(chars, wordlistSize int) (int, error) {
+	if chars <= 0 {
+		return 0, fmt.Errorf("chars must be positive: %d", chars)
+	}
+	if wordlistSize <= 1 {
+		return 0, fmt.Errorf("wordlist size must be greater than 1: %d", wordlistSize)
+	}
+	requiredEntropy := float64(chars) * math.Log2(asciiPrintableChars)
+	entropyPerWord := math.Log2(float64(wordlistSize))
+	return int(math.Ceil(requiredEntropy / entropyPerWord)), nil
 }
 
 func parseWordlist(raw string) ([]string, error) {

@@ -123,6 +123,20 @@ func TestRunOptions(t *testing.T) {
 		}
 	})
 
+	t.Run("words-for-chars prints required word count", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"--words-for-chars", "55"}, &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("exit code = %d, want 0 (stderr=%q)", code, stderr.String())
+		}
+		if got := stdout.String(); got != "28\n" {
+			t.Fatalf("stdout = %q, want %q", got, "28\n")
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("unexpected stderr %q", stderr.String())
+		}
+	})
+
 	t.Run("help exits 0", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		code := run([]string{"--help"}, &stdout, &stderr)
@@ -132,11 +146,52 @@ func TestRunOptions(t *testing.T) {
 	})
 }
 
+func TestWordsForChars(t *testing.T) {
+	cases := []struct {
+		name         string
+		chars        int
+		wordlistSize int
+		want         int
+		wantErr      bool
+	}{
+		{name: "eff large 55 chars", chars: 55, wordlistSize: 7776, want: 28},
+		{name: "bip39 2048 words 55 chars", chars: 55, wordlistSize: 2048, want: 33},
+		{name: "single char", chars: 1, wordlistSize: 7776, want: 1},
+		{name: "zero chars", chars: 0, wordlistSize: 7776, wantErr: true},
+		{name: "negative chars", chars: -1, wordlistSize: 7776, wantErr: true},
+		{name: "wordlist size 1", chars: 10, wordlistSize: 1, wantErr: true},
+		{name: "wordlist size 0", chars: 10, wordlistSize: 0, wantErr: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := wordsForChars(tc.chars, tc.wordlistSize)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("wordsForChars(%d, %d) succeeded with %d, want error", tc.chars, tc.wordlistSize, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("wordsForChars(%d, %d) unexpected error: %v", tc.chars, tc.wordlistSize, err)
+			}
+			if got != tc.want {
+				t.Fatalf("wordsForChars(%d, %d) = %d, want %d", tc.chars, tc.wordlistSize, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRunInvalidArgs(t *testing.T) {
 	cases := [][]string{
 		{"--words", "0"},
 		{"--count", "0"},
 		{"--dump-wordlist", "--words", "2"},
+		{"--words-for-chars", "0"},
+		{"--words-for-chars", "-5"},
+		{"--words-for-chars", "55", "--words", "4"},
+		{"--words-for-chars", "55", "--dump-wordlist"},
+		{"--dump-wordlist", "--words-for-chars", "55"},
 		{"-w", "2"},
 		{"extra"},
 		{"--unknown"},
