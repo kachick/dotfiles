@@ -353,16 +353,23 @@ func listFido2Devices() ([]fido2Device, error) {
 }
 
 func fido2EnrollArgs(devicePath, vaultPath string) []string {
+	return fido2EnrollArgsWithUnlock(devicePath, "", vaultPath)
+}
+
+func fido2EnrollArgsWithUnlock(devicePath, unlockKeyFile, vaultPath string) []string {
 	if devicePath == "" {
 		devicePath = "auto"
 	}
 	// Always require both FIDO2 client PIN and physical user presence (touch).
-	return []string{
+	args := []string{
 		"--fido2-device=" + devicePath,
 		"--fido2-with-client-pin=yes",
 		"--fido2-with-user-presence=yes",
-		vaultPath,
 	}
+	if unlockKeyFile != "" {
+		args = append(args, "--unlock-key-file="+unlockKeyFile)
+	}
+	return append(args, vaultPath)
 }
 
 func fido2AssertArgs(devicePath string, tok fido2TokenInfo) []string {
@@ -542,6 +549,10 @@ func findAddedSlot(before, after []luksKeySlot) (int, bool) {
 }
 
 func enrollFido2Key(vaultPath, devicePath, label string, stdout, stderr io.Writer) (int, error) {
+	return enrollFido2KeyWithUnlock(vaultPath, devicePath, label, "", stdout, stderr)
+}
+
+func enrollFido2KeyWithUnlock(vaultPath, devicePath, label, unlockKeyFile string, stdout, stderr io.Writer) (int, error) {
 	canon := canonicalPath(vaultPath)
 	if _, err := os.Stat(canon); err != nil {
 		return -1, fmt.Errorf("vault file not found: %w", err)
@@ -560,7 +571,7 @@ func enrollFido2Key(vaultPath, devicePath, label string, stdout, stderr io.Write
 		return -1, err
 	}
 
-	args := fido2EnrollArgs(devicePath, canon)
+	args := fido2EnrollArgsWithUnlock(devicePath, unlockKeyFile, canon)
 	cmd := exec.Command("systemd-cryptenroll", args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stderr

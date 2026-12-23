@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -888,7 +889,69 @@ func luksFormatArgs(path string) []string {
 	return []string{"luksFormat", "--type", "luks2", "--batch-mode", "--verify-passphrase", path}
 }
 
+func luksFormatWithKeyFileArgs(path, keyFile string) []string {
+	return []string{"luksFormat", "--type", "luks2", "--batch-mode", "--key-file", keyFile, path}
+}
+
+func createTempBootstrapKey() ([]byte, string, func(), error) {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, "", func() {}, fmt.Errorf("generate bootstrap key: %w", err)
+	}
+	f, err := os.CreateTemp("", "luks-vault-init-*")
+	if err != nil {
+		return nil, "", func() {}, fmt.Errorf("create bootstrap key file: %w", err)
+	}
+	keyPath := f.Name()
+	cleanup := func() {
+		clear(key)
+		if z, err := os.OpenFile(keyPath, os.O_WRONLY, 0o600); err == nil {
+			_, _ = z.Write(make([]byte, 32))
+			_ = z.Close()
+		}
+		_ = os.Remove(keyPath)
+	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		cleanup()
+		return nil, "", func() {}, fmt.Errorf("chmod bootstrap key file: %w", err)
+	}
+	if _, err := f.Write(key); err != nil {
+		_ = f.Close()
+		cleanup()
+		return nil, "", func() {}, fmt.Errorf("write bootstrap key file: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return nil, "", func() {}, fmt.Errorf("close bootstrap key file: %w", err)
+	}
+	return key, keyPath, cleanup, nil
+}
+
+func addFallbackPassphrase(vaultPath, unlockKeyFile string, stderr io.Writer) error {
+	cmd := exec.Command("cryptsetup", "luksAddKey", "--key-file", unlockKeyFile, vaultPath)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = stderr
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("cryptsetup luksAddKey failed: %w", err)
+	}
+	return nil
+}
+
+func removeBootstrapKey(vaultPath, keyFile string, stderr io.Writer) error {
+	_, err := runCommandCapture("cryptsetup", []string{"luksRemoveKey", "--batch-mode", vaultPath, keyFile}, false, stderr)
+	if err != nil {
+		return fmt.Errorf("remove bootstrap keyslot: %w", err)
+	}
+	return nil
+}
+
 func initVault(path, sizeRaw, label string, stdout, stderr io.Writer) error {
+	return initVaultWithKey(path, sizeRaw, label, nil, "", stdout, stderr)
+}
+
+func initVaultWithKey(path, sizeRaw, label string, keyBytes []byte, keyFile string, stdout, stderr io.Writer) error {
 	sizeBytes, err := parseByteSize(sizeRaw)
 	if err != nil {
 		return err
@@ -938,8 +1001,15 @@ func initVault(path, sizeRaw, label string, stdout, stderr io.Writer) error {
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 
-	fmt.Fprintf(stderr, "Formatting LUKS2 container (%s, may take a few seconds after passphrase)...\n", absPath)
-	formatCmd := exec.Command("cryptsetup", luksFormatArgs(absPath)...)
+	var formatArgs []string
+	if keyFile != "" {
+		fmt.Fprintf(stderr, "Formatting LUKS2 container (%s)...\n", absPath)
+		formatArgs = luksFormatWithKeyFileArgs(absPath, keyFile)
+	} else {
+		fmt.Fprintf(stderr, "Formatting LUKS2 container (%s, may take a few seconds after passphrase)...\n", absPath)
+		formatArgs = luksFormatArgs(absPath)
+	}
+	formatCmd := exec.Command("cryptsetup", formatArgs...)
 	formatCmd.Stdin = os.Stdin
 	formatCmd.Stdout = stderr
 	formatCmd.Stderr = stderr
@@ -963,7 +1033,12 @@ func initVault(path, sizeRaw, label string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	mapperDev, _, err := unlockLoopDevice(loopDev, stderr)
+	var mapperDev string
+	if keyFile != "" {
+		mapperDev, _, err = unlockLoopDeviceWithKeyBytes(loopDev, keyBytes, stderr)
+	} else {
+		mapperDev, _, err = unlockLoopDevice(loopDev, stderr)
+	}
 	if err != nil {
 		return err
 	}

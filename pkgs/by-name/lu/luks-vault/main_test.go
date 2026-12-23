@@ -687,3 +687,42 @@ func TestAttachAndUnlockVaultOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestFido2FirstInitHelpers(t *testing.T) {
+	gotFormat := luksFormatWithKeyFileArgs("/tmp/vault.luks", "/tmp/boot.key")
+	wantFormat := []string{"luksFormat", "--type", "luks2", "--batch-mode", "--key-file", "/tmp/boot.key", "/tmp/vault.luks"}
+	if !slices.Equal(gotFormat, wantFormat) {
+		t.Fatalf("luksFormatWithKeyFileArgs = %v, want %v", gotFormat, wantFormat)
+	}
+
+	gotEnroll := fido2EnrollArgsWithUnlock("/dev/hidraw0", "/tmp/boot.key", "/tmp/vault.luks")
+	wantEnroll := []string{
+		"--fido2-device=/dev/hidraw0",
+		"--fido2-with-client-pin=yes",
+		"--fido2-with-user-presence=yes",
+		"--unlock-key-file=/tmp/boot.key",
+		"/tmp/vault.luks",
+	}
+	if !slices.Equal(gotEnroll, wantEnroll) {
+		t.Fatalf("fido2EnrollArgsWithUnlock = %v, want %v", gotEnroll, wantEnroll)
+	}
+
+	key, keyPath, cleanup, err := createTempBootstrapKey()
+	if err != nil {
+		t.Fatalf("createTempBootstrapKey failed: %v", err)
+	}
+	if len(key) != 32 {
+		t.Fatalf("bootstrap key length = %d, want 32", len(key))
+	}
+	diskKey, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatalf("read bootstrap key file: %v", err)
+	}
+	if !bytes.Equal(diskKey, key) {
+		t.Fatalf("bootstrap key file contents do not match returned bytes")
+	}
+	cleanup()
+	if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected bootstrap key file to be removed, stat err=%v", err)
+	}
+}

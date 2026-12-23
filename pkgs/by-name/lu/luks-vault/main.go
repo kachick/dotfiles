@@ -15,7 +15,8 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
   vault                                           # Interactive TUI menu
   vault menu                                      # Interactive TUI menu
-  vault init [PATH] [--size 512M] [--label NAME] [--no-fido2]
+  vault init [PATH] [--size 512M] [--label NAME] [--password] [--no-fido2]
+                                                  # Uses YubiKey first when connected
   vault open [PATH] [--password]
   vault close [PATH|--all]
   vault label [PATH] [--name NAME]
@@ -101,9 +102,10 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	size := fs.String("size", defaultInitSize, "Container size (e.g. 256M, 1G)")
 	label := fs.String("label", "", "Filesystem label (defaults to file stem, max 16 chars)")
+	passwordOnly := fs.Bool("password", false, "Create with a passphrase first instead of YubiKey-first")
 	noFido2 := fs.Bool("no-fido2", false, "Skip interactive YubiKey (FIDO2) enrollment prompt")
 
-	flagArgs, posArgs := reorderFlags(args, []string{"no-fido2"})
+	flagArgs, posArgs := reorderFlags(args, []string{"password", "no-fido2"})
 	if err := fs.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -116,6 +118,11 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(posArgs) > 1 {
 		return errors.New("vault init accepts at most one path argument")
+	}
+	if !*noFido2 && !*passwordOnly && isTerminalFile(os.Stdin) && isTerminalFile(os.Stdout) {
+		if devices, err := listFido2Devices(); err == nil && len(devices) > 0 {
+			return runInitFido2First((menuUI{}).withDefaults(), path, *size, *label, stdout, stderr)
+		}
 	}
 	if err := initVault(path, *size, *label, stdout, stderr); err != nil {
 		return err

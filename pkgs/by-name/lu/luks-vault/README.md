@@ -17,8 +17,9 @@ Live USB sessions share a writable exFAT partition (`/mnt/shared` on Live ISO, `
 vault
 
 # Create a new 512 MiB LUKS2 + ext4 container (defaults to /mnt/shared/vault.luks when writable)
-# Prompts to enroll one or more YubiKeys (FIDO2) after creating the fallback passphrase
+# Uses YubiKey (FIDO2) first when connected, with optional fallback passphrase
 vault init --size 512M
+vault init --size 512M --password
 vault init --size 512M --no-fido2
 
 # Unlock and mount without sudo (tries enrolled YubiKeys first, falls back to passphrase)
