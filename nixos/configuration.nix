@@ -135,6 +135,8 @@
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
     enable = lib.mkDefault true;
+    # Keep port 22 closed by default; hosts opt in via openFirewall or extraInputRules.
+    openFirewall = lib.mkDefault false;
     # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
     hostKeys = [
       {

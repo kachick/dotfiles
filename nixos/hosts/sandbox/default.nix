@@ -30,6 +30,8 @@
   # so a few preauth probes or auth failures would otherwise lock out all host access.
   services.openssh = {
     enable = true;
+    # SLiRP port forwarding delivers host SSH connections on net0.
+    openFirewall = true;
     settings.PerSourcePenalties = "no";
   };
 
