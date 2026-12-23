@@ -187,6 +187,9 @@ jobs:
           - name: conoha-cli
             run: go run ./cmd/ci-build package conoha-cli
 
+          - name: crowdsec
+            run: go run ./cmd/ci-build package crowdsec --skip-tests
+
           - name: diceware
             run: go run ./cmd/ci-build package diceware
 
@@ -220,6 +223,9 @@ jobs:
           - name: ibus-engine-selector
             run: go run ./cmd/ci-build package ibus-engine-selector
 
+          - name: ibusMinimal
+            run: go run ./cmd/ci-build package ibusMinimal --skip-tests
+
           - name: kanata-tray
             run: go run ./cmd/ci-build package kanata-tray
 
@@ -238,6 +244,9 @@ jobs:
           - name: nix-update
             run: go run ./cmd/ci-build package nix-update
 
+          - name: passage
+            run: go run ./cmd/ci-build package passage --skip-tests
+
           - name: rclone-fzf
             run: go run ./cmd/ci-build package rclone-fzf
 
@@ -247,6 +256,9 @@ jobs:
           - name: shuck
             run: go run ./cmd/ci-build package shuck
 
+          - name: tpm2-totp
+            run: go run ./cmd/ci-build package tpm2-totp --skip-tests
+
           - name: tree-diff
             run: go run ./cmd/ci-build package tree-diff
 
@@ -255,6 +267,9 @@ jobs:
 
           - name: yaneuraou-avx2
             run: go run ./cmd/ci-build package yaneuraou-avx2
+
+          - name: yubikey-agent
+            run: go run ./cmd/ci-build package yubikey-agent --skip-tests
 
           - name: zed-editor
             run: go run ./cmd/ci-build package zed-editor --skip-tests

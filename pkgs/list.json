@@ -4,6 +4,12 @@
     "antigravity-hub": { "build": true, "test": true, "update": true, "unfree": true },
     "cloudflare-warp": { "build": true, "test": true, "update": true, "unfree": true },
     "conoha-cli": { "build": true, "test": true, "update": true },
+    "crowdsec": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Manual override in overlays/overrides/crowdsec.nix; coupled to NixOS module"
+    },
     "diceware": { "build": true, "test": true, "update": false },
     "dot-writable-sync": { "build": true, "test": true, "update": false },
     "dprint-global-plugin-cache": {
@@ -24,6 +30,12 @@
     },
     "hcpu_shogi": { "build": true, "test": true, "update": false },
     "ibus": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" },
+    "ibusMinimal": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Kept on upstream prev.ibus in overlays/overrides/ibusMinimal.nix"
+    },
     "ibus-engine-selector": { "build": true, "test": true, "update": false },
     "kanata-tray": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
     "leaf-markdown-viewer": { "build": true, "test": true, "update": true },
@@ -32,12 +44,30 @@
     "loopboot-usb": { "build": true, "test": true, "update": false },
     "mozc-config": { "build": true, "test": true, "update": false },
     "nix-update": { "build": true, "test": true, "update": false, "note": "Follows nixpkgs flake input" },
+    "passage": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Overridden in overlays/overrides/passage.nix"
+    },
     "rclone-fzf": { "build": true, "test": true, "update": false },
     "rclone-ui": { "build": true, "test": true, "update": true },
     "shuck": { "build": true, "test": true, "update": true },
+    "tpm2-totp": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Overridden in overlays/overrides/tpm2-totp.nix (withPlymouth = true)"
+    },
     "tree-diff": { "build": true, "test": true, "update": false },
     "unlock-ssh-keys": { "build": true, "test": true, "update": false },
     "yaneuraou-avx2": { "build": true, "test": true, "update": false },
+    "yubikey-agent": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Overridden in overlays/overrides/yubikey-agent.nix"
+    },
     "zed-editor": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" }
   }
 }

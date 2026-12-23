@@ -72,6 +72,36 @@ let
 
   missingPackages = lib.filter (name: !(systemPackages ? ${name})) (builtins.attrNames pkgsList);
 
+  overridePackageNames = lib.pipe ./overlays/overrides [
+    builtins.readDir
+    (lib.filterAttrs (
+      name: type: type == "regular" && lib.hasSuffix ".nix" name && name != "default.nix"
+    ))
+    builtins.attrNames
+    (map (lib.removeSuffix ".nix"))
+  ];
+
+  # home-manager is built and verified in the dedicated home-manager job via `nix run .#home-manager`.
+  exemptPinnedPackages = [ "home-manager" ];
+
+  requiredCachedPackages = lib.unique (
+    overridePackageNames
+    ++ lib.filter (name: !(builtins.elem name exemptPinnedPackages)) (builtins.attrNames pkgs.pinned)
+  );
+
+  missingCachedOverlayErrors = builtins.concatMap (
+    name:
+    let
+      cfg = pkgsList.${name} or null;
+    in
+    (lib.optional (
+      !(systemPackages ? ${name})
+    ) "${name}: not exposed in outputs.packages.${system} (add to overlays/pinned.nix)")
+    ++ (lib.optional (cfg == null || !(cfg.build or false))
+      "${name}: must be listed in pkgs/list.json with \"build\": true so nix.yml packages job caches it"
+    )
+  ) requiredCachedPackages;
+
   isPackageFree =
     drv:
     let
@@ -221,6 +251,11 @@ in
     lib.throwIf (missingPackages != [ ])
       "pkgs/list.json references unknown packages: ${lib.concatStringsSep ", " missingPackages}"
       (pkgs.runCommandLocal "check-pkgs-list-exists" { } "touch $out");
+
+  overlay-packages-cached =
+    lib.throwIf (missingCachedOverlayErrors != [ ])
+      "Overlay/pinned packages missing from nix.yml packages cache:\n- ${lib.concatStringsSep "\n- " missingCachedOverlayErrors}"
+      (pkgs.runCommandLocal "check-overlay-packages-cached" { } "touch $out");
 
   pkgs-list-unfree-sync =
     lib.throwIf (unfreeSyncErrors != [ ])

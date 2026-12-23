@@ -29,8 +29,14 @@ in
 
     # Expose overridden packages for dedicated CI builds and binary caching
     inherit (final)
+      crowdsec
       ibus
+      ibusMinimal
+      passage
+      yubikey-agent
       ;
+    # tpm2-totp is enabled with Plymouth in nixos/modules/tpm2-totp.nix
+    tpm2-totp = final.tpm2-totp.override { withPlymouth = true; };
 
     # Track the latest Go 1.27 security patch ahead of nixpkgs staging-next
     # without overriding pkgs.go_1_27 globally (which would rebuild all upstream
