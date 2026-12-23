@@ -294,6 +294,11 @@
         # https://unix.stackexchange.com/questions/327975/how-to-change-the-gnome-panel-time-format
         clock-show-weekday = true;
         show-battery-percentage = true;
+
+        # Adwaita Sans has no CJK glyphs and falls back to Noto Sans CJK KR
+        # instead of IBM Plex Sans JP, which turns Chrome tab/omnibox kanji
+        # into non-Japanese forms (e.g. U+9001).
+        font-name = "IBM Plex Sans JP 11";
       };
 
       "org/gnome/shell/extensions/dash-to-dock" = {
