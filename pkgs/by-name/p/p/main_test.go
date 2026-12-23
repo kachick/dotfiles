@@ -2,23 +2,39 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
 
-func testConfig() config {
-	return config{
-		nixpkgsPath: "/nix/store/fake-nixpkgs",
-		repoSrcPath: "/nix/store/fake-dotfiles",
-		localPkgs: map[string]struct{}{
+func testConfigWithSources() config {
+	localSrc := packageSource{
+		name:            "local",
+		flake:           "path:/nix/store/fake-repo",
+		overrideNixpkgs: true,
+		pkgs: map[string]struct{}{
 			"shuck": {},
 			"git-x": {},
 			"prs":   {},
 		},
-		pinnedPkgs: map[string]struct{}{
+	}
+	pinnedSrc := packageSource{
+		name:            "pinned",
+		flake:           "path:/nix/store/fake-repo",
+		overrideNixpkgs: true,
+		pkgs: map[string]struct{}{
 			"ghadiag":     {},
 			"kanata-tray": {},
+		},
+	}
+	return config{
+		nixpkgsPath: "/nix/store/fake-nixpkgs",
+		sources:     []packageSource{localSrc, pinnedSrc},
+		sourceByKey: map[string]packageSource{
+			"local":  localSrc,
+			"pinned": pinnedSrc,
 		},
 	}
 }
@@ -29,6 +45,12 @@ func fakeLookPath(available ...string) func(string) (string, error) {
 			return "/usr/bin/" + name, nil
 		}
 		return "", errors.New("not found")
+	}
+}
+
+func fakeEnv(vars map[string]string) func(string) string {
+	return func(key string) string {
+		return vars[key]
 	}
 }
 
@@ -100,15 +122,114 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
+func TestLoadConfig(t *testing.T) {
+	t.Parallel()
+
+	t.Run("missing default sources file is allowed", func(t *testing.T) {
+		t.Parallel()
+		tmp := t.TempDir()
+		cfg, err := loadConfig(
+			fakeEnv(map[string]string{
+				nixpkgsPathEnv:    "/nix/store/fake-nixpkgs",
+				"XDG_CONFIG_HOME": tmp,
+			}),
+			func() (string, error) { return tmp, nil },
+		)
+		if err != nil {
+			t.Fatalf("loadConfig: %v", err)
+		}
+		if cfg.nixpkgsPath != "/nix/store/fake-nixpkgs" {
+			t.Fatalf("nixpkgsPath = %q, want /nix/store/fake-nixpkgs", cfg.nixpkgsPath)
+		}
+		if len(cfg.sources) != 0 {
+			t.Fatalf("sources = %v, want empty", cfg.sources)
+		}
+	})
+
+	t.Run("loads XDG sources.json", func(t *testing.T) {
+		t.Parallel()
+		tmp := t.TempDir()
+		cfgDir := filepath.Join(tmp, "p")
+		if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		content := `{"sources":[{"name":"local","flake":"path:/nix/store/repo","overrideNixpkgs":true,"packages":["shuck"]}]}`
+		if err := os.WriteFile(filepath.Join(cfgDir, "sources.json"), []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+
+		cfg, err := loadConfig(
+			fakeEnv(map[string]string{
+				nixpkgsPathEnv:    "/nix/store/fake-nixpkgs",
+				"XDG_CONFIG_HOME": tmp,
+			}),
+			func() (string, error) { return "/unused", nil },
+		)
+		if err != nil {
+			t.Fatalf("loadConfig: %v", err)
+		}
+		if len(cfg.sources) != 1 || cfg.sources[0].name != "local" {
+			t.Fatalf("sources = %+v, want 1 local source", cfg.sources)
+		}
+	})
+
+	t.Run("explicit P_CONFIG fails closed when missing", func(t *testing.T) {
+		t.Parallel()
+		_, err := loadConfig(
+			fakeEnv(map[string]string{
+				nixpkgsPathEnv: "/nix/store/fake-nixpkgs",
+				configPathEnv:  filepath.Join(t.TempDir(), "missing.json"),
+			}),
+			func() (string, error) { return "/unused", nil },
+		)
+		if err == nil {
+			t.Fatal("expected error for missing explicit P_CONFIG")
+		}
+	})
+
+	t.Run("rejects unknown JSON fields and reserved names", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name string
+			body string
+		}{
+			{
+				name: "unknown field",
+				body: `{"sources":[],"extra":true}`,
+			},
+			{
+				name: "reserved nixpkgs name",
+				body: `{"sources":[{"name":"nixpkgs","flake":"path:/nix/store/repo","packages":["jq"]}]}`,
+			},
+			{
+				name: "duplicate source name",
+				body: `{"sources":[{"name":"local","flake":"path:/a","packages":["x"]},{"name":"local","flake":"path:/b","packages":["y"]}]}`,
+			},
+			{
+				name: "flake containing fragment",
+				body: `{"sources":[{"name":"local","flake":"path:/a#x","packages":["x"]}]}`,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				if _, _, err := parseSourcesJSON([]byte(tc.body), "sources.json"); err == nil {
+					t.Fatalf("expected error for %s", tc.name)
+				}
+			})
+		}
+	})
+}
+
 func TestBuildInvocation_NixShellMode(t *testing.T) {
 	t.Parallel()
 
-	cfg := testConfig()
+	cfg := testConfigWithSources()
 	baseEnv := []string{"PATH=/bin", "NIX_PATH=/old"}
 
-	t.Run("mixed packages prioritize dotfiles and override nixpkgs input", func(t *testing.T) {
+	t.Run("mixed packages prioritize configured sources and override nixpkgs input", func(t *testing.T) {
 		t.Parallel()
-		parsed, err := parseArgs([]string{"jq", "shuck", "ghadiag", "nixpkgs.prs", "--", "shuck", "--version"})
+		parsed, err := parseArgs([]string{"jq", "shuck", "ghadiag", "nixpkgs.prs", "python3Packages.requests", "--", "shuck", "--version"})
 		if err != nil {
 			t.Fatalf("parseArgs: %v", err)
 		}
@@ -120,9 +241,10 @@ func TestBuildInvocation_NixShellMode(t *testing.T) {
 			"nix", "shell",
 			"--override-input", "nixpkgs", "path:/nix/store/fake-nixpkgs",
 			"path:/nix/store/fake-nixpkgs#jq",
-			"path:/nix/store/fake-dotfiles#shuck",
-			"path:/nix/store/fake-dotfiles#ghadiag",
+			"path:/nix/store/fake-repo#shuck",
+			"path:/nix/store/fake-repo#ghadiag",
 			"path:/nix/store/fake-nixpkgs#prs",
+			"path:/nix/store/fake-nixpkgs#python3Packages.requests",
 			"--command", "shuck", "--version",
 		}
 		if got.binary != "nix" {
@@ -135,11 +257,15 @@ func TestBuildInvocation_NixShellMode(t *testing.T) {
 
 	t.Run("nixpkgs only omits override-input and picks bash when zsh missing", func(t *testing.T) {
 		t.Parallel()
+		cleanCfg := config{
+			nixpkgsPath: "/nix/store/fake-nixpkgs",
+			sourceByKey: make(map[string]packageSource),
+		}
 		parsed, err := parseArgs([]string{"jq"})
 		if err != nil {
 			t.Fatalf("parseArgs: %v", err)
 		}
-		got, err := buildInvocation(cfg, parsed, baseEnv, fakeLookPath("bash"))
+		got, err := buildInvocation(cleanCfg, parsed, baseEnv, fakeLookPath("bash"))
 		if err != nil {
 			t.Fatalf("buildInvocation: %v", err)
 		}
@@ -153,7 +279,7 @@ func TestBuildInvocation_NixShellMode(t *testing.T) {
 		}
 	})
 
-	t.Run("explicit local and pinned prefixes validate membership", func(t *testing.T) {
+	t.Run("explicit configured source prefixes validate membership", func(t *testing.T) {
 		t.Parallel()
 		parsed, err := parseArgs([]string{"local.prs", "pinned.ghadiag"})
 		if err != nil {
@@ -166,8 +292,8 @@ func TestBuildInvocation_NixShellMode(t *testing.T) {
 		wantArgs := []string{
 			"nix", "shell",
 			"--override-input", "nixpkgs", "path:/nix/store/fake-nixpkgs",
-			"path:/nix/store/fake-dotfiles#prs",
-			"path:/nix/store/fake-dotfiles#ghadiag",
+			"path:/nix/store/fake-repo#prs",
+			"path:/nix/store/fake-repo#ghadiag",
 			"--command", "zsh",
 		}
 		if !slices.Equal(got.args, wantArgs) {
@@ -184,7 +310,7 @@ func TestBuildInvocation_NixShellMode(t *testing.T) {
 func TestBuildInvocation_LegacyNixShellMode(t *testing.T) {
 	t.Parallel()
 
-	cfg := testConfig()
+	cfg := testConfigWithSources()
 	baseEnv := []string{"PATH=/bin", "NIX_PATH=/old"}
 
 	t.Run("runs nix-shell with pinned NIX_PATH and quoted command", func(t *testing.T) {
@@ -215,7 +341,7 @@ func TestBuildInvocation_LegacyNixShellMode(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects dotfiles local or pinned package", func(t *testing.T) {
+	t.Run("rejects packages from configured sources", func(t *testing.T) {
 		t.Parallel()
 		for _, spec := range []string{"shuck", "ghadiag", "local.shuck", "pinned.ghadiag"} {
 			parsed, err := parseArgs([]string{"--nix-shell", spec})

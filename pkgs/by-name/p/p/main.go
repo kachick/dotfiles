@@ -1,27 +1,44 @@
 package main
 
 import (
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 )
 
-// Values injected via -ldflags -X by pkgs/by-name/p/p/package.nix.
-var (
-	nixpkgsPath       string
-	repoSrcPath       string
-	localPackagesCSV  string
-	pinnedPackagesCSV string
+const (
+	nixpkgsPathEnv = "P_NIXPKGS_PATH"
+	configPathEnv  = "P_CONFIG"
 )
+
+type sourcesFile struct {
+	Sources []sourceEntry `json:"sources"`
+}
+
+type sourceEntry struct {
+	Name            string   `json:"name"`
+	Flake           string   `json:"flake"`
+	OverrideNixpkgs bool     `json:"overrideNixpkgs"`
+	Packages        []string `json:"packages"`
+}
+
+type packageSource struct {
+	name            string
+	flake           string
+	overrideNixpkgs bool
+	pkgs            map[string]struct{}
+}
 
 type config struct {
 	nixpkgsPath string
-	repoSrcPath string
-	localPkgs   map[string]struct{}
-	pinnedPkgs  map[string]struct{}
+	sources     []packageSource
+	sourceByKey map[string]packageSource
 }
 
 type invocation struct {
@@ -38,24 +55,102 @@ type parsedArgs struct {
 	hasDashDash bool
 }
 
-func loadConfig() config {
-	return config{
-		nixpkgsPath: nixpkgsPath,
-		repoSrcPath: repoSrcPath,
-		localPkgs:   parseCSVSet(localPackagesCSV),
-		pinnedPkgs:  parseCSVSet(pinnedPackagesCSV),
+func loadConfig(getenv func(string) string, userHomeDir func() (string, error)) (config, error) {
+	cfg := config{
+		nixpkgsPath: strings.TrimSpace(getenv(nixpkgsPathEnv)),
+		sourceByKey: make(map[string]packageSource),
 	}
+
+	configPath, explicit, err := resolveSourcesConfigPath(getenv, userHomeDir)
+	if err != nil {
+		return config{}, err
+	}
+	if configPath == "" {
+		return cfg, nil
+	}
+
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		if !explicit && errors.Is(err, os.ErrNotExist) {
+			return cfg, nil
+		}
+		return config{}, fmt.Errorf("reading %s: %w", configPath, err)
+	}
+
+	sources, sourceByKey, err := parseSourcesJSON(data, configPath)
+	if err != nil {
+		return config{}, err
+	}
+	cfg.sources = sources
+	cfg.sourceByKey = sourceByKey
+	return cfg, nil
 }
 
-func parseCSVSet(csv string) map[string]struct{} {
-	set := make(map[string]struct{})
-	for item := range strings.SplitSeq(csv, ",") {
-		name := strings.TrimSpace(item)
-		if name != "" {
-			set[name] = struct{}{}
-		}
+func resolveSourcesConfigPath(getenv func(string) string, userHomeDir func() (string, error)) (path string, explicit bool, err error) {
+	if p := strings.TrimSpace(getenv(configPathEnv)); p != "" {
+		return p, true, nil
 	}
-	return set
+	if xdg := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "p", "sources.json"), false, nil
+	}
+	home, err := userHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return "", false, nil
+	}
+	return filepath.Join(home, ".config", "p", "sources.json"), false, nil
+}
+
+func parseSourcesJSON(data []byte, path string) ([]packageSource, map[string]packageSource, error) {
+	var raw sourcesFile
+	if err := json.Unmarshal(data, &raw, json.RejectUnknownMembers(true)); err != nil {
+		return nil, nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+
+	sources := make([]packageSource, 0, len(raw.Sources))
+	byKey := make(map[string]packageSource, len(raw.Sources))
+	for i, entry := range raw.Sources {
+		name := strings.TrimSpace(entry.Name)
+		if name == "" {
+			return nil, nil, fmt.Errorf("%s: sources[%d].name must not be empty", path, i)
+		}
+		if name == "nixpkgs" {
+			return nil, nil, fmt.Errorf("%s: sources[%d].name %q is reserved", path, i, name)
+		}
+		if strings.Contains(name, ".") {
+			return nil, nil, fmt.Errorf("%s: sources[%d].name %q must not contain '.'", path, i, name)
+		}
+		if _, dup := byKey[name]; dup {
+			return nil, nil, fmt.Errorf("%s: duplicate source name %q", path, name)
+		}
+
+		flake := strings.TrimSpace(entry.Flake)
+		if flake == "" {
+			return nil, nil, fmt.Errorf("%s: sources[%d].flake must not be empty", path, i)
+		}
+		if strings.Contains(flake, "#") {
+			return nil, nil, fmt.Errorf("%s: sources[%d].flake %q must not contain '#'", path, i, flake)
+		}
+
+		pkgSet := make(map[string]struct{}, len(entry.Packages))
+		for j, rawPkg := range entry.Packages {
+			pkg := strings.TrimSpace(rawPkg)
+			if pkg == "" {
+				return nil, nil, fmt.Errorf("%s: sources[%d].packages[%d] must not be empty", path, i, j)
+			}
+			pkgSet[pkg] = struct{}{}
+		}
+
+		src := packageSource{
+			name:            name,
+			flake:           flake,
+			overrideNixpkgs: entry.OverrideNixpkgs,
+			pkgs:            pkgSet,
+		}
+		sources = append(sources, src)
+		byKey[name] = src
+	}
+
+	return sources, byKey, nil
 }
 
 func parseArgs(args []string) (parsedArgs, error) {
@@ -93,47 +188,42 @@ func parseArgs(args []string) (parsedArgs, error) {
 func printHelp(w *os.File) {
 	fmt.Fprintln(w, "Usage: p [--nix-shell] <package>... [-- <command> [arg]...]")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "Run a shell or command with packages from this dotfiles repository and nixpkgs.")
-	fmt.Fprintln(w, "When a package name exists in both, the dotfiles package takes priority.")
-	fmt.Fprintln(w, "Use nixpkgs.<name>, local.<name>, or pinned.<name> to pick a source explicitly.")
+	fmt.Fprintln(w, "Run a shell or command with packages from nixpkgs and optional flake sources.")
+	fmt.Fprintln(w, "Configured sources (from $P_CONFIG or $XDG_CONFIG_HOME/p/sources.json) take")
+	fmt.Fprintln(w, "priority over nixpkgs on name conflicts.")
+	fmt.Fprintln(w, "Use nixpkgs.<name> or <source>.<name> to pick a source explicitly.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Options:")
 	fmt.Fprintln(w, "  --nix-shell  Use nix-shell --packages instead of nix shell (for dev libraries and shellHook)")
 	fmt.Fprintln(w, "  --help, -h   Show this help message")
 }
 
-func (c config) resolveForNixShell(spec string) (installable string, fromRepo bool, err error) {
+func (c config) resolveForNixShell(spec string) (installable string, overrideNixpkgs bool, err error) {
 	if name, ok := strings.CutPrefix(spec, "nixpkgs."); ok {
 		if name == "" {
 			return "", false, fmt.Errorf("empty package name after nixpkgs.: %s", spec)
 		}
 		return fmt.Sprintf("path:%s#%s", c.nixpkgsPath, name), false, nil
 	}
-	if name, ok := strings.CutPrefix(spec, "local."); ok {
-		if name == "" {
-			return "", false, fmt.Errorf("empty package name after local.: %s", spec)
+
+	if prefix, name, hasDot := strings.Cut(spec, "."); hasDot {
+		if src, exists := c.sourceByKey[prefix]; exists {
+			if name == "" {
+				return "", false, fmt.Errorf("empty package name after %s.: %s", prefix, spec)
+			}
+			if _, ok := src.pkgs[name]; !ok {
+				return "", false, fmt.Errorf("unknown %s package: %s", prefix, name)
+			}
+			return fmt.Sprintf("%s#%s", src.flake, name), src.overrideNixpkgs, nil
 		}
-		if _, exists := c.localPkgs[name]; !exists {
-			return "", false, fmt.Errorf("unknown local package: %s", name)
-		}
-		return fmt.Sprintf("path:%s#%s", c.repoSrcPath, name), true, nil
-	}
-	if name, ok := strings.CutPrefix(spec, "pinned."); ok {
-		if name == "" {
-			return "", false, fmt.Errorf("empty package name after pinned.: %s", spec)
-		}
-		if _, exists := c.pinnedPkgs[name]; !exists {
-			return "", false, fmt.Errorf("unknown pinned package: %s", name)
-		}
-		return fmt.Sprintf("path:%s#%s", c.repoSrcPath, name), true, nil
 	}
 
-	if _, exists := c.localPkgs[spec]; exists {
-		return fmt.Sprintf("path:%s#%s", c.repoSrcPath, spec), true, nil
+	for _, src := range c.sources {
+		if _, ok := src.pkgs[spec]; ok {
+			return fmt.Sprintf("%s#%s", src.flake, spec), src.overrideNixpkgs, nil
+		}
 	}
-	if _, exists := c.pinnedPkgs[spec]; exists {
-		return fmt.Sprintf("path:%s#%s", c.repoSrcPath, spec), true, nil
-	}
+
 	return fmt.Sprintf("path:%s#%s", c.nixpkgsPath, spec), false, nil
 }
 
@@ -144,15 +234,19 @@ func (c config) resolveForLegacyNixShell(spec string) (string, error) {
 		}
 		return name, nil
 	}
-	if strings.HasPrefix(spec, "local.") || strings.HasPrefix(spec, "pinned.") {
-		return "", fmt.Errorf("package %q is from dotfiles and is not supported with --nix-shell; run without --nix-shell", spec)
+
+	if prefix, _, hasDot := strings.Cut(spec, "."); hasDot {
+		if _, exists := c.sourceByKey[prefix]; exists {
+			return "", fmt.Errorf("package %q is from source %q and is not supported with --nix-shell; run without --nix-shell", spec, prefix)
+		}
 	}
-	if _, exists := c.localPkgs[spec]; exists {
-		return "", fmt.Errorf("package %q is from dotfiles (local) and is not supported with --nix-shell; run without --nix-shell", spec)
+
+	for _, src := range c.sources {
+		if _, ok := src.pkgs[spec]; ok {
+			return "", fmt.Errorf("package %q is from source %q and is not supported with --nix-shell; run without --nix-shell", spec, src.name)
+		}
 	}
-	if _, exists := c.pinnedPkgs[spec]; exists {
-		return "", fmt.Errorf("package %q is from dotfiles (pinned) and is not supported with --nix-shell; run without --nix-shell", spec)
-	}
+
 	return spec, nil
 }
 
@@ -181,7 +275,7 @@ func withEnv(baseEnv []string, key, value string) []string {
 
 func buildInvocation(cfg config, parsed parsedArgs, baseEnv []string, lookPath func(string) (string, error)) (invocation, error) {
 	if cfg.nixpkgsPath == "" {
-		return invocation{}, fmt.Errorf("nixpkgs path is not configured")
+		return invocation{}, fmt.Errorf("%s is not set", nixpkgsPathEnv)
 	}
 
 	if parsed.useNixShell {
@@ -194,7 +288,7 @@ func buildInvocation(cfg config, parsed parsedArgs, baseEnv []string, lookPath f
 			pkgs = append(pkgs, resolved)
 		}
 
-		// Intentionally override global NIX_PATH so nix-shell matches the flake's nixpkgs input
+		// Intentionally override global NIX_PATH so nix-shell matches the pinned nixpkgs
 		// instead of a host-level channel (which may point to stable or another repo).
 		env := withEnv(baseEnv, "NIX_PATH", "nixpkgs="+cfg.nixpkgsPath)
 		args := []string{"nix-shell"}
@@ -216,23 +310,20 @@ func buildInvocation(cfg config, parsed parsedArgs, baseEnv []string, lookPath f
 	}
 
 	installables := make([]string, 0, len(parsed.packages))
-	usesRepo := false
+	needsOverrideNixpkgs := false
 	for _, spec := range parsed.packages {
-		installable, fromRepo, err := cfg.resolveForNixShell(spec)
+		installable, overrideNixpkgs, err := cfg.resolveForNixShell(spec)
 		if err != nil {
 			return invocation{}, err
 		}
-		if fromRepo {
-			if cfg.repoSrcPath == "" {
-				return invocation{}, fmt.Errorf("dotfiles repository source path is not configured")
-			}
-			usesRepo = true
+		if overrideNixpkgs {
+			needsOverrideNixpkgs = true
 		}
 		installables = append(installables, installable)
 	}
 
 	args := []string{"nix", "shell"}
-	if usesRepo {
+	if needsOverrideNixpkgs {
 		args = append(args, "--override-input", "nixpkgs", "path:"+cfg.nixpkgsPath)
 	}
 	args = append(args, installables...)
@@ -256,7 +347,13 @@ func main() {
 		return
 	}
 
-	inv, err := buildInvocation(loadConfig(), parsed, os.Environ(), exec.LookPath)
+	cfg, err := loadConfig(os.Getenv, os.UserHomeDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+
+	inv, err := buildInvocation(cfg, parsed, os.Environ(), exec.LookPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)

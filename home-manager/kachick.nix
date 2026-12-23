@@ -23,6 +23,23 @@ let
       printf 'key::%s\n' "$key"
     '';
   };
+
+  # Embed only the files needed to evaluate packages.<system>.* without pulling
+  # built outputs or flake input sources into the Home Manager closure.
+  pRepoSrc =
+    with lib.fileset;
+    toSource {
+      root = ../.;
+      fileset = unions [
+        ../flake.nix
+        ../flake.lock
+        ../packages.nix
+        ../overlays
+        ../pkgs/by-name
+        ../go.mod
+        ../internal
+      ];
+    };
 in
 {
   imports = [ ./dev.nix ];
@@ -45,6 +62,23 @@ in
   xdg.configFile."git/allowed_signers".text = lib.concatMapStrings (
     key: "${email} namespaces=\"git\" ${key}\n"
   ) signingKeys;
+
+  xdg.configFile."p/sources.json".text = builtins.toJSON {
+    sources = [
+      {
+        name = "local";
+        flake = "path:${pRepoSrc}";
+        overrideNixpkgs = true;
+        packages = builtins.attrNames pkgs.local;
+      }
+      {
+        name = "pinned";
+        flake = "path:${pRepoSrc}";
+        overrideNixpkgs = true;
+        packages = builtins.attrNames pkgs.pinned;
+      }
+    ];
+  };
 
   # - stack manager can not found in https://github.com/nix-community/home-manager/tree/8d243f7da13d6ee32f722a3f1afeced150b6d4da/modules/programs
   xdg.configFile."stack" = {
