@@ -321,7 +321,7 @@ func cmdKeysAdd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("vault keys add", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	device := fs.String("device", "", "FIDO2 device path (e.g. /dev/hidraw3; defaults to interactive detection)")
-	label := fs.String("label", "", "Optional label for this key slot (e.g. key-main)")
+	label := fs.String("label", "", "Optional label for this key slot (e.g. fido2-main)")
 
 	flagArgs, posArgs := reorderFlags(args, nil)
 	if err := fs.Parse(flagArgs); err != nil {
@@ -356,7 +356,7 @@ func cmdKeysAdd(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if keyLabel == "" && isTerminalFile(os.Stdin) {
-		keyLabel, err = ui.inputOptional("Key label (optional, e.g. key-main)> ", "key-main", "", stderr)
+		keyLabel, err = ui.inputOptional("Key label (optional, e.g. fido2-main)> ", "fido2-main", "", stderr)
 		if err != nil {
 			if errors.Is(err, errMenuCanceled) {
 				return nil
@@ -422,7 +422,7 @@ func cmdKeysLabel(args []string, stdout, stderr io.Writer) error {
 
 	newLabel := strings.TrimSpace(*name)
 	if newLabel == "" {
-		newLabel, err = ui.inputText("Key label> ", "key-main", currentLabel, stderr)
+		newLabel, err = ui.inputText("Key label> ", "fido2-main", currentLabel, stderr)
 		if err != nil {
 			if errors.Is(err, errMenuCanceled) {
 				return nil

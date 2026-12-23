@@ -335,12 +335,12 @@ func TestParseLuksDumpJSONAndLabels(t *testing.T) {
 			"2": {
 				"type": "luks-vault-label",
 				"keyslots": ["1"],
-				"label": "key-main"
+				"label": "fido2-main"
 			},
 			"3": {
 				"type": "luks-vault-label",
 				"keyslots": ["2"],
-				"label": "key-backup"
+				"label": "fido2-backup"
 			}
 		}
 	}`, cred1, salt1, cred2, salt2)
@@ -354,11 +354,11 @@ func TestParseLuksDumpJSONAndLabels(t *testing.T) {
 	if meta.Slots[0].SlotID != 0 || meta.Slots[0].Type != "password" {
 		t.Fatalf("slot 0 = %+v, want password", meta.Slots[0])
 	}
-	if meta.Slots[1].Type != "fido2" || meta.Slots[1].Label != "key-main" || !meta.Slots[1].ClientPIN || !meta.Slots[1].UP {
+	if meta.Slots[1].Type != "fido2" || meta.Slots[1].Label != "fido2-main" || !meta.Slots[1].ClientPIN || !meta.Slots[1].UP {
 		t.Fatalf("slot 1 = %+v, want labeled fido2 with PIN+UP", meta.Slots[1])
 	}
-	if meta.Slots[2].Type != "fido2" || meta.Slots[2].Label != "key-backup" {
-		t.Fatalf("slot 2 = %+v, want key-backup", meta.Slots[2])
+	if meta.Slots[2].Type != "fido2" || meta.Slots[2].Label != "fido2-backup" {
+		t.Fatalf("slot 2 = %+v, want fido2-backup", meta.Slots[2])
 	}
 	if got := formatKeysOverview(meta); got != "2 FIDO2, 1 password" {
 		t.Fatalf("formatKeysOverview = %q, want %q", got, "2 FIDO2, 1 password")
@@ -403,8 +403,8 @@ func TestFido2EnrollAndAssertHelpers(t *testing.T) {
 		t.Fatalf("hmac-secret = %q, want %q", string(got), secretB64)
 	}
 
-	if err := validateKeyLabel("key-main"); err != nil {
-		t.Fatalf("validateKeyLabel(key-main) failed: %v", err)
+	if err := validateKeyLabel("fido2-main"); err != nil {
+		t.Fatalf("validateKeyLabel(fido2-main) failed: %v", err)
 	}
 	if err := validateKeyLabel("   "); err == nil {
 		t.Fatalf("validateKeyLabel(blank) expected error")
@@ -473,9 +473,9 @@ func TestMenuKeysAddTwoFido2Keys(t *testing.T) {
 		inputOptional: func(_, _, _ string, _ io.Writer) (string, error) {
 			inputCalls++
 			if inputCalls == 1 {
-				return "key-main", nil
+				return "fido2-main", nil
 			}
-			return "key-backup", nil
+			return "fido2-backup", nil
 		},
 		confirm: func(_ string, _ bool, _ io.Writer) (bool, error) {
 			confirmCalls++
@@ -492,7 +492,7 @@ func TestMenuKeysAddTwoFido2Keys(t *testing.T) {
 	if err := runMenuLoop("/bin/vault", ui, &stdout, &stderr); err != nil {
 		t.Fatalf("runMenuLoop failed: %v", err)
 	}
-	want := []string{"/dev/hidraw3:key-main", "/dev/hidraw3:key-backup"}
+	want := []string{"/dev/hidraw3:fido2-main", "/dev/hidraw3:fido2-backup"}
 	if !slices.Equal(enrolled, want) {
 		t.Fatalf("enrolled = %v, want %v", enrolled, want)
 	}

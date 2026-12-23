@@ -29,8 +29,8 @@ vault open --password /path/to/custom.luks
 
 # Manage enrolled FIDO2 keys and per-slot labels stored in the LUKS2 header
 vault keys
-vault keys add /path/to/custom.luks --label key-main
-vault keys label /path/to/custom.luks --slot 1 --name key-backup
+vault keys add /path/to/custom.luks --label fido2-main
+vault keys label /path/to/custom.luks --slot 1 --name fido2-backup
 vault keys remove /path/to/custom.luks --slot 1
 
 # Unmount, lock, and detach loop device

@@ -348,7 +348,7 @@ func enrollOneFido2Interactive(ui menuUI, vaultPath, unlockKeyFile string, stdou
 	if err != nil {
 		return err
 	}
-	label, err := ui.inputOptional("Key label (optional, e.g. key-main)> ", "key-main", "", stderr)
+	label, err := ui.inputOptional("Key label (optional, e.g. fido2-main)> ", "fido2-main", "", stderr)
 	if err != nil {
 		return err
 	}
@@ -491,7 +491,7 @@ func runMenuKeys(ui menuUI, vaultPath string, stdout, stderr io.Writer) error {
 				fmt.Fprintf(stderr, "error: %v\n", err)
 				continue
 			}
-			newLabel, err := ui.inputText("Key label> ", "key-main", slot.Label, stderr)
+			newLabel, err := ui.inputText("Key label> ", "fido2-main", slot.Label, stderr)
 			if errors.Is(err, errMenuCanceled) {
 				continue
 			}
