@@ -195,6 +195,9 @@
 
   services.fail2ban.enable = lib.mkDefault true;
 
+  # Use nftables as the default firewall backend so extraInputRules works consistently.
+  networking.nftables.enable = true;
+
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
   # networking.firewall.allowedUDPPorts = [ ... ];
