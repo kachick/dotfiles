@@ -37,14 +37,6 @@ func runApply(args []string, e env) error {
 	return executeHomeManager(dryRun, ifMatched, e)
 }
 
-func runNixos(args []string, e env) error {
-	dryRun, ifMatched, err := parseApplyFlags("nixos", args)
-	if err != nil {
-		return err
-	}
-	return executeNixos(dryRun, ifMatched, e)
-}
-
 func executeNixos(dryRun, ifMatched bool, e env) error {
 	available, err := listFlakeAttrs("nixosConfigurations", e)
 	if err != nil {

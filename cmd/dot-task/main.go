@@ -157,7 +157,7 @@ func main() {
 
 func run(args []string, e env) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: dot-task <apply|diff|nixos|home-manager|check-nixos|check-sample-nixos|nixos-iso|container-build|container-test|test|test-pkg|check|ci-dev|tui|update|ghcr> [args]")
+		return fmt.Errorf("usage: dot-task <apply|diff|home-manager|check-nixos|check-sample-nixos|nixos-iso|container-build|container-test|test|test-pkg|check|ci-dev|tui|update|ghcr> [args]")
 	}
 
 	subcommand := args[0]
@@ -167,8 +167,6 @@ func run(args []string, e env) error {
 		return runApply(rest, e)
 	case "diff":
 		return runDiff(rest, e)
-	case "nixos":
-		return runNixos(rest, e)
 	case "home-manager":
 		return runHomeManager(rest, e)
 	case "check-nixos":

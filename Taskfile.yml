@@ -44,13 +44,6 @@ tasks:
     cmds:
       - ./dist/dot-task diff {{.CLI_ARGS}}
 
-  apply:nixos:
-    desc: Enable NixOS config for current device
-    deps:
-      - build-cmd
-    cmds:
-      - ./dist/dot-task nixos {{.CLI_ARGS}}
-
   apply:hm:
     aliases:
       - apply:home-manager

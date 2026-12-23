@@ -193,12 +193,11 @@ func TestRunApply(t *testing.T) {
 			t.Fatal("expected error for extra args, got nil")
 		}
 	})
-}
 
-func TestRunNixos(t *testing.T) {
-	t.Run("falls back to fzf when hostname is not in flake", func(t *testing.T) {
+	t.Run("falls back to fzf on NixOS when hostname is not in flake", func(t *testing.T) {
 		var calls []recordedCall
 		e := testEnv(&calls)
+		e.fileExists = func(path string) bool { return path == nixosMarkerPath }
 		e.hostname = func() (string, error) { return "unknown-host", nil }
 		e.selectItem = func(items []string, prompt, header string) (string, error) {
 			if !strings.Contains(header, "unknown-host") {
@@ -207,7 +206,7 @@ func TestRunNixos(t *testing.T) {
 			return "desktop-free", nil
 		}
 
-		if err := run([]string{"nixos"}, e); err != nil {
+		if err := run([]string{"apply"}, e); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -220,15 +219,16 @@ func TestRunNixos(t *testing.T) {
 		}
 	})
 
-	t.Run("returns nil when fzf selection is canceled", func(t *testing.T) {
+	t.Run("returns nil on NixOS when fzf selection is canceled", func(t *testing.T) {
 		var calls []recordedCall
 		e := testEnv(&calls)
+		e.fileExists = func(path string) bool { return path == nixosMarkerPath }
 		e.hostname = func() (string, error) { return "unknown-host", nil }
 		e.selectItem = func(items []string, prompt, header string) (string, error) {
 			return "", errSelectionCanceled
 		}
 
-		if err := run([]string{"nixos"}, e); err != nil {
+		if err := run([]string{"apply"}, e); err != nil {
 			t.Fatalf("unexpected error on cancel: %v", err)
 		}
 		if len(calls) != 0 {
@@ -236,13 +236,14 @@ func TestRunNixos(t *testing.T) {
 		}
 	})
 
-	t.Run("fails closed in non-interactive shell when hostname does not match", func(t *testing.T) {
+	t.Run("fails closed on NixOS in non-interactive shell when hostname does not match", func(t *testing.T) {
 		var calls []recordedCall
 		e := testEnv(&calls)
+		e.fileExists = func(path string) bool { return path == nixosMarkerPath }
 		e.hostname = func() (string, error) { return "unknown-host", nil }
 		e.isTerminal = func() bool { return false }
 
-		err := run([]string{"nixos"}, e)
+		err := run([]string{"apply"}, e)
 		if err == nil || !strings.Contains(err.Error(), "non-interactive") {
 			t.Fatalf("expected non-interactive error, got %v", err)
 		}
