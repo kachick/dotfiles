@@ -19,6 +19,23 @@ const sampleMicrovmRun = `#!/bin/bash
 exec -a "microvm@sandbox" qemu-system-x86_64 -name sandbox -chardev 'stdio,id=stdio,signal=off' -serial chardev:stdio -append 'console=ttyS0 quiet' -fsdev 'local,id=fs0,path=/nix/store,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs0,mount_tag=ro-store' -fsdev 'local,id=fs1,path=/run/current-system/sw,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs1,mount_tag=host-sw' -netdev 'user,id=net0'
 `
 
+func TestSSHBaseArgs(t *testing.T) {
+	t.Parallel()
+
+	stateDir := "/run/user/1000/microvm-sandbox/dev-1"
+	got := strings.Join(sshBaseArgs(stateDir, 2221), " ")
+	for _, want := range []string{
+		"-o ControlMaster=auto",
+		"-o ControlPersist=10m",
+		"-o ControlPath=/run/user/1000/microvm-sandbox/dev-1/ssh.sock",
+		"-p 2221",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("sshBaseArgs() missing %q in %q", want, got)
+		}
+	}
+}
+
 func TestValidateName(t *testing.T) {
 	t.Parallel()
 

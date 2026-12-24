@@ -212,14 +212,15 @@ func findFreePort(root string) (int, error) {
 	return 0, fmt.Errorf("no free local port in %d-%d", portStart, portEnd)
 }
 
-// Disable ControlMaster so restarted instances reusing a port never hit stale sockets.
-func sshBaseArgs(port int) []string {
+// Keep ControlPath inside the instance stateDir so restarted instances never hit stale sockets.
+func sshBaseArgs(stateDir string, port int) []string {
 	return []string{
 		"-o", "StrictHostKeyChecking=no",
 		"-o", "UserKnownHostsFile=/dev/null",
 		"-o", "LogLevel=ERROR",
-		"-o", "ControlMaster=no",
-		"-o", "ControlPath=none",
+		"-o", "ControlMaster=auto",
+		"-o", "ControlPersist=10m",
+		"-o", "ControlPath=" + filepath.Join(stateDir, "ssh.sock"),
 		"-o", "PasswordAuthentication=no",
 		"-o", "ConnectTimeout=5",
 		"-p", strconv.Itoa(port),
@@ -622,6 +623,10 @@ func cmdExec(args []string) error {
 			return err
 		}
 	}
+	stateDir, err := safeStateDirFor(root, name)
+	if err != nil {
+		return err
+	}
 	port, err := requireRunningPort(root, name)
 	if err != nil {
 		return err
@@ -630,7 +635,7 @@ func cmdExec(args []string) error {
 	if err != nil {
 		return err
 	}
-	argv := append([]string{"ssh"}, sshBaseArgs(port)...)
+	argv := append([]string{"ssh"}, sshBaseArgs(stateDir, port)...)
 	argv = append(argv, "-o", "BatchMode=yes", "visitor@127.0.0.1", "--")
 	argv = append(argv, cmdArgs...)
 	return syscall.Exec(sshBin, argv, os.Environ())
@@ -759,6 +764,10 @@ func selectInstance(instances []instanceInfo, prompt, emptyErr string) (string, 
 }
 
 func sshInstance(root, name string) error {
+	stateDir, err := safeStateDirFor(root, name)
+	if err != nil {
+		return err
+	}
 	port, err := requireRunningPort(root, name)
 	if err != nil {
 		return err
@@ -767,7 +776,7 @@ func sshInstance(root, name string) error {
 	if err != nil {
 		return err
 	}
-	argv := append([]string{"ssh"}, sshBaseArgs(port)...)
+	argv := append([]string{"ssh"}, sshBaseArgs(stateDir, port)...)
 	argv = append(argv, "visitor@127.0.0.1")
 	return syscall.Exec(sshBin, argv, os.Environ())
 }

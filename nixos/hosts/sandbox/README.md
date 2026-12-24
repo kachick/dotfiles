@@ -81,8 +81,8 @@ flowchart TD
     up --> state["$XDG_RUNTIME_DIR/microvm-sandbox/<NAME>/{microvm-run,qemu.pid,ssh.port,console.log}"]
     state -->|"QEMU -daemonize + hostfwd"| wait["Poll SSH banner (timeout 30s)"]
 
-    cli -->|"exec [NAME] -- <CMD>"| exec_cmd["ssh -o BatchMode=yes -o ControlMaster=no visitor@127.0.0.1 -- <CMD>"]
-    cli -->|"ssh [NAME]"| ssh_cmd["Interactive ssh -o ControlMaster=no visitor@127.0.0.1"]
+    cli -->|"exec [NAME] -- <CMD>"| exec_cmd["ssh -o BatchMode=yes -o ControlPath=<stateDir>/ssh.sock visitor@127.0.0.1 -- <CMD>"]
+    cli -->|"ssh [NAME]"| ssh_cmd["Interactive ssh -o ControlPath=<stateDir>/ssh.sock visitor@127.0.0.1"]
     cli -->|"status"| status_cmd["Read qemu.pid & ssh.port under state dir"]
     cli -->|"down [NAME|--all]"| down_cmd["SIGTERM -> SIGKILL QEMU & remove state dir"]
 
