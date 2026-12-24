@@ -23,6 +23,7 @@ const (
 	portStart          = 2221
 	portEnd            = 2320
 	bootTimeoutSeconds = 30
+	ephemeralKeyName   = "id_mldsa44_ed25519"
 )
 
 var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
@@ -50,6 +51,7 @@ type patchOptions struct {
 	name     string
 	port     int
 	stateDir string
+	authDir  string
 	mountDir string
 	readOnly bool
 	allowNet bool
@@ -213,8 +215,9 @@ func findFreePort(root string) (int, error) {
 }
 
 // Keep ControlPath inside the instance stateDir so restarted instances never hit stale sockets.
+// Use the per-instance ephemeral key when present so automated exec calls do not need ssh-agent prompts.
 func sshBaseArgs(stateDir string, port int) []string {
-	return []string{
+	args := []string{
 		"-o", "StrictHostKeyChecking=no",
 		"-o", "UserKnownHostsFile=/dev/null",
 		"-o", "LogLevel=ERROR",
@@ -225,6 +228,38 @@ func sshBaseArgs(stateDir string, port int) []string {
 		"-o", "ConnectTimeout=5",
 		"-p", strconv.Itoa(port),
 	}
+	keyPath := filepath.Join(stateDir, ephemeralKeyName)
+	if _, err := os.Stat(keyPath); err == nil {
+		args = append(args, "-i", keyPath, "-o", "IdentitiesOnly=yes")
+	}
+	return args
+}
+
+// Generate a passphrase-less ML-DSA hybrid keypair inside stateDir (mode 0700)
+// and copy only the public key into a separate read-only share directory so the
+// guest can never read the private key.
+func generateEphemeralSSHKey(stateDir string) (string, error) {
+	keygenBin, err := exec.LookPath("ssh-keygen")
+	if err != nil {
+		return "", err
+	}
+	keyPath := filepath.Join(stateDir, ephemeralKeyName)
+	cmd := exec.Command(keygenBin, "-q", "-t", "mldsa44-ed25519", "-N", "", "-C", "microvm-sandbox", "-f", keyPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("generate ephemeral ssh key: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	pubData, err := os.ReadFile(keyPath + ".pub")
+	if err != nil {
+		return "", fmt.Errorf("read ephemeral ssh public key: %w", err)
+	}
+	authDir := filepath.Join(stateDir, "ssh-auth")
+	if err := os.MkdirAll(authDir, 0o755); err != nil {
+		return "", fmt.Errorf("create ssh-auth share dir: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(authDir, "authorized_keys"), pubData, 0o644); err != nil {
+		return "", fmt.Errorf("write ssh-auth authorized_keys: %w", err)
+	}
+	return authDir, nil
 }
 
 // Build an RFC 1123 hostname accepted by systemd.hostname=.
@@ -269,6 +304,9 @@ func patchRunnerContent(src string, opts patchOptions) (string, error) {
 	if strings.ContainsAny(opts.stateDir, "',\r\n") {
 		return "", fmt.Errorf("state dir contains unsupported characters: %q", opts.stateDir)
 	}
+	if opts.authDir != "" && strings.ContainsAny(opts.authDir, "',\r\n") {
+		return "", fmt.Errorf("auth dir contains unsupported characters: %q", opts.authDir)
+	}
 	if opts.mountDir != "" && strings.ContainsAny(opts.mountDir, "',\r\n") {
 		return "", fmt.Errorf("mount path contains unsupported characters: %q", opts.mountDir)
 	}
@@ -310,6 +348,13 @@ func patchRunnerContent(src string, opts patchOptions) (string, error) {
 	netdevReplacement := fmt.Sprintf("-netdev 'user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22'", opts.port)
 	if opts.allowNet {
 		netdevReplacement = fmt.Sprintf("-netdev 'user,id=net0,hostfwd=tcp:127.0.0.1:%d-:22'", opts.port)
+	}
+	if opts.authDir != "" {
+		authShare := fmt.Sprintf(
+			"-fsdev 'local,id=fs_ssh_auth,path=%s,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs_ssh_auth,mount_tag=ssh-auth' ",
+			opts.authDir,
+		)
+		netdevReplacement = authShare + netdevReplacement
 	}
 	if opts.mountDir != "" {
 		workspaceShare := fmt.Sprintf(
@@ -476,7 +521,14 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 	}
 
 	_ = os.RemoveAll(stateDir)
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+	// Restrict stateDir so other local users cannot read the per-instance SSH private key or control socket.
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return err
+	}
+
+	authDir, err := generateEphemeralSSHKey(stateDir)
+	if err != nil {
+		_ = os.RemoveAll(stateDir)
 		return err
 	}
 
@@ -500,6 +552,7 @@ func cmdUp(args []string, stdout, stderr io.Writer) error {
 		name:     opts.name,
 		port:     port,
 		stateDir: stateDir,
+		authDir:  authDir,
 		mountDir: opts.mountDir,
 		readOnly: opts.readOnly,
 		allowNet: opts.allowNet,

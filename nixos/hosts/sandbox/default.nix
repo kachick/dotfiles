@@ -33,6 +33,11 @@
     # SLiRP port forwarding delivers host SSH connections on net0.
     openFirewall = true;
     settings.PerSourcePenalties = "no";
+    # Accept both configured keys and the per-instance ephemeral key written under /run.
+    authorizedKeysFiles = lib.mkForce [
+      "/etc/ssh/authorized_keys.d/%u"
+      "/run/microvm-sandbox/authorized_keys"
+    ];
   };
 
   # Disable background daemons not needed in ephemeral sandbox
@@ -121,16 +126,34 @@
     };
   };
 
-  # Order sshd after UID sync and home-manager activation so SSH logins see final UID and shell setup
+  # Order sshd after UID sync, ephemeral key setup, and home-manager activation
+  # so SSH logins see final UID, shell setup, and per-instance key.
   systemd.services.sshd = {
     after = [
       "sync-user-uid.service"
+      "install-ssh-auth.service"
       "home-manager-visitor.service"
     ];
     wants = [
       "sync-user-uid.service"
+      "install-ssh-auth.service"
       "home-manager-visitor.service"
     ];
+  };
+
+  # Read the optional per-instance public key from a read-only 9p share and unmount immediately.
+  systemd.services."install-ssh-auth" = {
+    description = "Install per-instance ephemeral SSH public key";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "sshd.service" ];
+    after = [ "local-fs.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${lib.getExe pkgs.local.nixos-helper} sandbox-install-ssh-key --mount ${pkgs.util-linux}/bin/mount --umount ${pkgs.util-linux}/bin/umount";
+      StandardOutput = "journal+console";
+      StandardError = "journal+console";
+    };
   };
 
   # Ensure user state directories exist and owned by visitor before home-manager activation script runs

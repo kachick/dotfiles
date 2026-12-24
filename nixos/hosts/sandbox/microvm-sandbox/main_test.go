@@ -22,18 +22,42 @@ exec -a "microvm@sandbox" qemu-system-x86_64 -name sandbox -chardev 'stdio,id=st
 func TestSSHBaseArgs(t *testing.T) {
 	t.Parallel()
 
-	stateDir := "/run/user/1000/microvm-sandbox/dev-1"
-	got := strings.Join(sshBaseArgs(stateDir, 2221), " ")
-	for _, want := range []string{
-		"-o ControlMaster=auto",
-		"-o ControlPersist=10m",
-		"-o ControlPath=/run/user/1000/microvm-sandbox/dev-1/ssh.sock",
-		"-p 2221",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("sshBaseArgs() missing %q in %q", want, got)
+	t.Run("uses per-instance control socket without key file", func(t *testing.T) {
+		t.Parallel()
+		stateDir := t.TempDir()
+		got := strings.Join(sshBaseArgs(stateDir, 2221), " ")
+		for _, want := range []string{
+			"-o ControlMaster=auto",
+			"-o ControlPersist=10m",
+			"-o ControlPath=" + filepath.Join(stateDir, "ssh.sock"),
+			"-p 2221",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("sshBaseArgs() missing %q in %q", want, got)
+			}
 		}
-	}
+		if strings.Contains(got, "IdentitiesOnly=yes") {
+			t.Errorf("sshBaseArgs() should not set IdentitiesOnly without key file: %q", got)
+		}
+	})
+
+	t.Run("uses ephemeral key when present", func(t *testing.T) {
+		t.Parallel()
+		stateDir := t.TempDir()
+		keyPath := filepath.Join(stateDir, ephemeralKeyName)
+		if err := os.WriteFile(keyPath, []byte("dummy"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(sshBaseArgs(stateDir, 2221), " ")
+		for _, want := range []string{
+			"-i " + keyPath,
+			"-o IdentitiesOnly=yes",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("sshBaseArgs() missing %q in %q", want, got)
+			}
+		}
+	})
 }
 
 func TestValidateName(t *testing.T) {
@@ -296,6 +320,23 @@ func TestPatchRunnerContent(t *testing.T) {
 		})
 		if err == nil {
 			t.Fatal("expected error for comma in mount path")
+		}
+	})
+
+	t.Run("authDir adds read-only ssh-auth share", func(t *testing.T) {
+		t.Parallel()
+		got, err := patchRunnerContent(sampleMicrovmRun, patchOptions{
+			name:     "auth-1",
+			port:     2227,
+			stateDir: "/run/user/1000/microvm-sandbox/auth-1",
+			authDir:  "/run/user/1000/microvm-sandbox/auth-1/ssh-auth",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := "-fsdev 'local,id=fs_ssh_auth,path=/run/user/1000/microvm-sandbox/auth-1/ssh-auth,security_model=none,readonly=true' -device 'virtio-9p-pci,fsdev=fs_ssh_auth,mount_tag=ssh-auth'"
+		if !strings.Contains(got, want) {
+			t.Errorf("missing ssh-auth share %q in %s", want, got)
 		}
 	})
 

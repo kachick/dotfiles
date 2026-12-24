@@ -79,6 +79,24 @@ func defaultSandboxEnv() sandboxEnv {
 	}
 }
 
+func hasVirtioTag(globPattern, tagName string) (bool, error) {
+	tagFiles, err := filepath.Glob(globPattern)
+	if err != nil {
+		return false, fmt.Errorf("globbing virtio mount tags: %w", err)
+	}
+	for _, tagFile := range tagFiles {
+		data, err := os.ReadFile(tagFile)
+		if err != nil {
+			continue
+		}
+		cleaned := string(bytes.ReplaceAll(data, []byte{0}, nil))
+		if cleaned == tagName {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func runSandboxMountWorkspace(args []string, e sandboxEnv) error {
 	fs := flag.NewFlagSet("sandbox-mount-workspace", flag.ContinueOnError)
 	mountBin := fs.String("mount", "mount", "path to mount binary")
@@ -91,28 +109,80 @@ func runSandboxMountWorkspace(args []string, e sandboxEnv) error {
 		return fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	tagFiles, err := filepath.Glob(e.virtioGlob)
+	found, err := hasVirtioTag(e.virtioGlob, *tagName)
 	if err != nil {
-		return fmt.Errorf("globbing virtio mount tags: %w", err)
+		return err
 	}
-	for _, tagFile := range tagFiles {
-		data, err := os.ReadFile(tagFile)
-		if err != nil {
-			continue
-		}
-		cleaned := string(bytes.ReplaceAll(data, []byte{0}, nil))
-		if cleaned == *tagName {
-			if err := os.MkdirAll(*target, 0o755); err != nil {
-				return fmt.Errorf("creating mount target %s: %w", *target, err)
-			}
-			return e.runCmd(
-				*mountBin,
-				"-t", "9p",
-				"-o", "trans=virtio,version=9p2000.L,msize=104857600",
-				*tagName,
-				*target,
-			)
-		}
+	if !found {
+		return nil
+	}
+	if err := os.MkdirAll(*target, 0o755); err != nil {
+		return fmt.Errorf("creating mount target %s: %w", *target, err)
+	}
+	return e.runCmd(
+		*mountBin,
+		"-t", "9p",
+		"-o", "trans=virtio,version=9p2000.L,msize=104857600",
+		*tagName,
+		*target,
+	)
+}
+
+func runSandboxInstallSSHKey(args []string, e sandboxEnv) error {
+	fs := flag.NewFlagSet("sandbox-install-ssh-key", flag.ContinueOnError)
+	mountBin := fs.String("mount", "mount", "path to mount binary")
+	umountBin := fs.String("umount", "umount", "path to umount binary")
+	tagName := fs.String("tag", "ssh-auth", "virtio 9p mount tag")
+	dest := fs.String("dest", "/run/microvm-sandbox/authorized_keys", "destination authorized_keys file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	found, err := hasVirtioTag(e.virtioGlob, *tagName)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+
+	tmpDir, err := os.MkdirTemp("", "sandbox-ssh-auth-*")
+	if err != nil {
+		return fmt.Errorf("creating temporary mount dir: %w", err)
+	}
+	defer func() {
+		_ = os.RemoveAll(tmpDir)
+	}()
+
+	if err := e.runCmd(
+		*mountBin,
+		"-t", "9p",
+		"-o", "trans=virtio,version=9p2000.L,ro",
+		*tagName,
+		tmpDir,
+	); err != nil {
+		return fmt.Errorf("mounting %s: %w", *tagName, err)
+	}
+	defer func() {
+		_ = e.runCmd(*umountBin, tmpDir)
+	}()
+
+	data, err := os.ReadFile(filepath.Join(tmpDir, "authorized_keys"))
+	if err != nil {
+		return fmt.Errorf("reading authorized_keys from %s: %w", *tagName, err)
+	}
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(*dest), 0o755); err != nil {
+		return fmt.Errorf("creating dir for %s: %w", *dest, err)
+	}
+	if err := os.WriteFile(*dest, []byte(trimmed+"\n"), 0o644); err != nil {
+		return fmt.Errorf("writing %s: %w", *dest, err)
 	}
 	return nil
 }

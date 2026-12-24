@@ -7,7 +7,7 @@ import (
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: nixos-helper <assign-user-avatars|tailscale-resolved|sandbox-mount-workspace|sandbox-sync-user-uid|sandbox-host-dns> [args...]")
+		return fmt.Errorf("usage: nixos-helper <assign-user-avatars|tailscale-resolved|sandbox-mount-workspace|sandbox-install-ssh-key|sandbox-sync-user-uid|sandbox-host-dns> [args...]")
 	}
 
 	subcommand := args[0]
@@ -19,6 +19,8 @@ func run(args []string) error {
 		return runTailscaleResolved(rest, defaultTailscaleResolvedEnv())
 	case "sandbox-mount-workspace":
 		return runSandboxMountWorkspace(rest, defaultSandboxEnv())
+	case "sandbox-install-ssh-key":
+		return runSandboxInstallSSHKey(rest, defaultSandboxEnv())
 	case "sandbox-sync-user-uid":
 		return runSandboxSyncUserUID(rest, defaultSandboxEnv())
 	case "sandbox-host-dns":

@@ -45,6 +45,46 @@ func TestRunSandboxMountWorkspace(t *testing.T) {
 	}
 }
 
+func TestRunSandboxInstallSSHKey(t *testing.T) {
+	tmp := t.TempDir()
+	devDir := filepath.Join(tmp, "virtio1")
+	if err := os.MkdirAll(devDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devDir, "mount_tag"), []byte("ssh-auth\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := filepath.Join(tmp, "run", "microvm-sandbox", "authorized_keys")
+	const sampleKey = "ssh-mldsa44-ed25519 AAAATEST microvm-sandbox"
+	var calls [][]string
+	e := defaultSandboxEnv()
+	e.virtioGlob = filepath.Join(tmp, "*", "mount_tag")
+	e.runCmd = func(name string, args ...string) error {
+		calls = append(calls, append([]string{name}, args...))
+		if name == "/bin/mount" {
+			mntDir := args[len(args)-1]
+			return os.WriteFile(filepath.Join(mntDir, "authorized_keys"), []byte(sampleKey+"\n"), 0o644)
+		}
+		return nil
+	}
+
+	if err := runSandboxInstallSSHKey([]string{"--mount", "/bin/mount", "--umount", "/bin/umount", "--dest", dest}, e); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("reading dest authorized_keys: %v", err)
+	}
+	if string(got) != sampleKey+"\n" {
+		t.Fatalf("dest content = %q, want %q", string(got), sampleKey+"\n")
+	}
+	if len(calls) != 2 || calls[0][0] != "/bin/mount" || calls[1][0] != "/bin/umount" {
+		t.Fatalf("unexpected mount/umount calls: %v", calls)
+	}
+}
+
 func TestRunSandboxSyncUserUID(t *testing.T) {
 	tmp := t.TempDir()
 	homeDir := filepath.Join(tmp, "home", "visitor")
