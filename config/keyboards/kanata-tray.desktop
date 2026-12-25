@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Kanata Tray
-Type=Application
-Exec=kanata-tray
-OnlyShowIn=GNOME;
-NoDisplay=true

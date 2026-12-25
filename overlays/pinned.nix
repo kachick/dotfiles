@@ -1,5 +1,4 @@
 {
-  kanata-tray,
   ghadiag,
   home-manager,
 }:
@@ -12,10 +11,6 @@ in
   #
   # Limitation: Don't add unfree packages such as cloudflare-warp, vscode
   pinned = {
-    # Pinning kanata-tray from the flake input
-    # It seems kanata-tray flake provides 'kanata-tray' and 'default' (which is kanata-tray)
-    kanata-tray = kanata-tray.packages.${system}.default;
-
     ghadiag = ghadiag.packages.${system}.default;
 
     inherit (_prev)

@@ -55,11 +55,6 @@
       inputs.pre-commit.follows = "";
     };
 
-    kanata-tray = {
-      url = "github:kachick/kanata-tray/cgo-disabled";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     ghadiag = {
       url = "github:kachick/ghadiag";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -71,7 +66,6 @@
       self,
       nixpkgs,
       home-manager,
-      kanata-tray,
       ghadiag,
       ...
     }@inputs:
@@ -81,7 +75,6 @@
       overlays = import ./overlays {
         inherit
           nixpkgs
-          kanata-tray
           ghadiag
           home-manager
           ;

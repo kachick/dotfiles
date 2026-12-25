@@ -55,27 +55,6 @@
         "type": "github"
       }
     },
-    "kanata-tray": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1795260988,
-        "narHash": "sha256-K1DjzTolCDFqzhJmhf7HdyjMJrh1/1eraDML3I8wd2A=",
-        "owner": "kachick",
-        "repo": "kanata-tray",
-        "rev": "c0da9d65b346b7d4babd0a5d50a5c2cc0e3ac496",
-        "type": "github"
-      },
-      "original": {
-        "owner": "kachick",
-        "ref": "cgo-disabled",
-        "repo": "kanata-tray",
-        "type": "github"
-      }
-    },
     "lanzaboote": {
       "inputs": {
         "crane": "crane",
@@ -159,7 +138,6 @@
       "inputs": {
         "ghadiag": "ghadiag",
         "home-manager": "home-manager",
-        "kanata-tray": "kanata-tray",
         "lanzaboote": "lanzaboote",
         "microvm": "microvm",
         "nixos-wsl": "nixos-wsl",

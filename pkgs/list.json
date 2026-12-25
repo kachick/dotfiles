@@ -37,7 +37,6 @@
       "note": "Kept on upstream prev.ibus in overlays/overrides/ibusMinimal.nix"
     },
     "ibus-engine-selector": { "build": true, "test": true, "update": false },
-    "kanata-tray": { "build": true, "test": true, "update": false, "note": "Flake input, updated by Renovate" },
     "leaf-markdown-viewer": { "build": true, "test": true, "update": true },
     "lima": { "build": false, "test": false, "update": true },
     "lima-full": { "build": true, "test": true, "update": false },

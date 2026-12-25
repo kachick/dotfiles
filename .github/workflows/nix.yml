@@ -226,9 +226,6 @@ jobs:
           - name: ibusMinimal
             run: go run ./cmd/ci-build package ibusMinimal --skip-tests
 
-          - name: kanata-tray
-            run: go run ./cmd/ci-build package kanata-tray
-
           - name: leaf-markdown-viewer
             run: go run ./cmd/ci-build package leaf-markdown-viewer
 
