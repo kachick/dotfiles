@@ -1,0 +1,111 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestParsePorcelainV2Status(t *testing.T) {
+	t.Run("clean with ahead and behind", func(t *testing.T) {
+		raw := "# branch.head main\x00# branch.ab +2 -1\x00"
+		branch, changed, untracked, ahead, behind, err := parsePorcelainV2Status([]byte(raw))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if branch != "main" || changed != 0 || untracked != 0 || ahead != 2 || behind != 1 {
+			t.Fatalf("got branch=%q changed=%d untracked=%d ahead=%d behind=%d", branch, changed, untracked, ahead, behind)
+		}
+	})
+
+	t.Run("rename skips origPath token", func(t *testing.T) {
+		raw := strings.Join([]string{
+			"# branch.head feat",
+			"2 R. N... 100644 100644 100644 abc def R100 new.txt",
+			"? old-lookalike.txt",
+			"1 .M N... 100644 100644 100644 abc def mod.txt",
+			"? real-untracked.txt",
+		}, "\x00") + "\x00"
+		branch, changed, untracked, _, _, err := parsePorcelainV2Status([]byte(raw))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		// "? old-lookalike.txt" is the origPath of the rename entry and must not count as untracked.
+		if branch != "feat" || changed != 2 || untracked != 1 {
+			t.Fatalf("got branch=%q changed=%d untracked=%d, want feat/2/1", branch, changed, untracked)
+		}
+	})
+
+	t.Run("malformed ahead count fails", func(t *testing.T) {
+		raw := "# branch.head main\x00# branch.ab +oops -0\x00"
+		if _, _, _, _, _, err := parsePorcelainV2Status([]byte(raw)); err == nil {
+			t.Fatal("expected error for malformed ahead count")
+		}
+	})
+}
+
+func TestLoadReposConfigRejectsUnknownMembers(t *testing.T) {
+	dir := t.TempDir()
+	badPath := filepath.Join(dir, "bad.json")
+	writeTestFile(t, badPath, `{"repos": ["github.com/a/b"], "unknown": true}`)
+	if _, err := loadReposConfig(badPath); err == nil {
+		t.Fatal("expected error for unknown JSON member")
+	}
+
+	goodPath := filepath.Join(dir, "good.json")
+	writeTestFile(t, goodPath, `{"repos": ["github.com/a/b"]}`)
+	cfg, err := loadReposConfig(goodPath)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !slices.Equal(cfg.Repos, []string{"github.com/a/b"}) {
+		t.Fatalf("got %v, want [github.com/a/b]", cfg.Repos)
+	}
+}
+
+func TestResolveConfigRepoPath(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "github.com", "owner", "repo")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatalf("mkdir target: %v", err)
+	}
+
+	got, err := resolveConfigRepoPath("github.com/owner/repo", []string{root})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != target {
+		t.Fatalf("got %q, want %q", got, target)
+	}
+
+	for _, bad := range []string{"", ".", "..", "../escape", "github.com/../../etc", "a\x00b"} {
+		if _, err := resolveConfigRepoPath(bad, []string{root}); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+}
+
+func TestLimitedBufferCapsOutput(t *testing.T) {
+	buf := &limitedBuffer{limit: 5}
+	n, err := buf.Write([]byte("abcdefg"))
+	if err != nil || n != 7 {
+		t.Fatalf("got n=%d err=%v, want n=7 err=nil", n, err)
+	}
+	if !buf.truncated || buf.String() != "abcde" {
+		t.Fatalf("got truncated=%v content=%q, want true abcde", buf.truncated, buf.String())
+	}
+}
+
+func TestReposCompletion(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if err := runGitX([]string{"__complete", "repos", ""}, nil, &stdout, &stderr); err != nil {
+		t.Fatalf("completion failed: %v", err)
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "status\t") || !strings.Contains(out, "exec\t") {
+		t.Fatalf("expected status and exec completions, got:\n%s", out)
+	}
+}
