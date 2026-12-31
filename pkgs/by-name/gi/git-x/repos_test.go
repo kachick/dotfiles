@@ -145,16 +145,3 @@ func TestReposCompletion(t *testing.T) {
 		t.Fatalf("expected repos wt add completion, got:\n%s", stdout.String())
 	}
 }
-
-func TestValidateReposWorktreeName(t *testing.T) {
-	for _, good := range []string{"a1b2c3", "apply-workflows-2b1d707", "feat/rollout-123"} {
-		if err := validateReposWorktreeName(good); err != nil {
-			t.Fatalf("expected %q to be valid, got: %v", good, err)
-		}
-	}
-	for _, bad := range []string{"", "-", "-flag", ".", "..", ".hidden", "a..b", "a b", "a\x00b", "bad~name", "bad:name"} {
-		if err := validateReposWorktreeName(bad); err == nil {
-			t.Fatalf("expected %q to be rejected", bad)
-		}
-	}
-}

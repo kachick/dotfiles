@@ -380,7 +380,7 @@ func TestReposWTAddAndWorktreeTargeting(t *testing.T) {
 		t.Fatalf("unexpected --worktree --dirty exec results: %+v", execResults)
 	}
 
-	// Omitting --name generates a random 6-hex branch/worktree name.
+	// Omitting --name generates a random sandbox-<6-hex> branch/worktree name.
 	stdout.Reset()
 	stderr.Reset()
 	stdin = strings.NewReader(`{"repos": ["org/beta"]}`)
@@ -390,8 +390,8 @@ func TestReposWTAddAndWorktreeTargeting(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &wtResults); err != nil {
 		t.Fatalf("unmarshal random wt add JSON: %v", err)
 	}
-	if len(wtResults) != 1 || wtResults[0].Action != "created" || len(wtResults[0].Branch) != 6 {
-		t.Fatalf("expected 6-hex random worktree name, got %+v", wtResults)
+	if len(wtResults) != 1 || wtResults[0].Action != "created" || !strings.HasPrefix(wtResults[0].Branch, "sandbox-") || len(wtResults[0].Branch) != len("sandbox-")+6 {
+		t.Fatalf("expected sandbox-<6-hex> random worktree name, got %+v", wtResults)
 	}
 
 	// Targeting a nonexistent --worktree must fail closed.
@@ -400,5 +400,24 @@ func TestReposWTAddAndWorktreeTargeting(t *testing.T) {
 	stdin = strings.NewReader(`{"repos": ["org/alpha"]}`)
 	if err := runGitX([]string{"repos", "exec", "--config", "-", "--worktree", "does-not-exist", "--json", "--", "pwd"}, stdin, &stdout, &stderr); err == nil {
 		t.Fatal("expected error for missing --worktree")
+	}
+}
+
+func TestValidateReposWorktreeName(t *testing.T) {
+	for _, good := range []string{"sandbox-a1b2c3", "apply-workflows-2b1d707", "feat/rollout-123"} {
+		if err := validateReposWorktreeName(good); err != nil {
+			t.Fatalf("expected %q to be valid, got: %v", good, err)
+		}
+	}
+	for _, bad := range []string{"", "-", "-flag", ".", "..", ".hidden", "a..b", "a b", "a\x00b", "bad~name", "bad:name"} {
+		if err := validateReposWorktreeName(bad); err == nil {
+			t.Fatalf("expected %q to be rejected", bad)
+		}
+	}
+
+	t.Setenv("PATH", t.TempDir())
+	err := validateReposWorktreeName("sandbox-a1b2c3")
+	if err == nil || !strings.Contains(err.Error(), "check-ref-format") {
+		t.Fatalf("expected git execution error for missing git, got: %v", err)
 	}
 }

@@ -211,7 +211,7 @@ func newReposWTAddFlagSet(stderr io.Writer) (*flag.FlagSet, *reposWTAddOptions) 
 	fs := flag.NewFlagSet("git-x repos wt add", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	registerCommonReposFlags(fs, &opts.commonReposOptions)
-	fs.StringVar(&opts.name, "name", "", "worktree and branch name to create (defaults to a random 6-hex string)")
+	fs.StringVar(&opts.name, "name", "", "worktree and branch name to create (defaults to sandbox-<6-hex>)")
 	fs.BoolVar(&opts.trust, "trust", false, "run direnv allow if .envrc exists in created worktrees")
 	fs.BoolVar(&opts.failFast, "fail-fast", false, "stop starting remaining worktree creations after the first failure")
 	fs.Usage = func() {
@@ -1085,12 +1085,12 @@ func runReposSync(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	return nil
 }
 
-func randomSixHex() (string, error) {
+func randomSandboxName() (string, error) {
 	var b [3]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("generate random worktree name: %w", err)
 	}
-	return hex.EncodeToString(b[:]), nil
+	return "sandbox-" + hex.EncodeToString(b[:]), nil
 }
 
 func validateReposWorktreeName(name string) error {
@@ -1105,8 +1105,11 @@ func validateReposWorktreeName(name string) error {
 		return fmt.Errorf("invalid worktree name %q", name)
 	}
 	r := gitcmd.NewIsolated(os.TempDir(), io.Discard, io.Discard)
-	if !r.Ok("check-ref-format", "--branch", name) {
-		return fmt.Errorf("invalid git branch name %q", name)
+	if err := r.Command("check-ref-format", "--branch", name).Run(); err != nil {
+		if _, isExit := errors.AsType[*exec.ExitError](err); isExit {
+			return fmt.Errorf("invalid git branch name %q", name)
+		}
+		return fmt.Errorf("run git check-ref-format for %q: %w", name, err)
 	}
 	return nil
 }
@@ -1394,7 +1397,7 @@ func runReposWTAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) err
 	branchName := opts.name
 	if branchName == "" {
 		var err error
-		branchName, err = randomSixHex()
+		branchName, err = randomSandboxName()
 		if err != nil {
 			return err
 		}
