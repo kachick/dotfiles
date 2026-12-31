@@ -2,6 +2,7 @@
   "packages": {
     "antigravity-cli": { "build": true, "test": true, "update": true, "unfree": true },
     "antigravity-hub": { "build": true, "test": true, "update": true, "unfree": true },
+    "betterleaks": { "build": true, "test": true, "update": true },
     "cloudflare-warp": { "build": true, "test": true, "update": true, "unfree": true },
     "conoha-cli": { "build": true, "test": true, "update": true },
     "contrast": {

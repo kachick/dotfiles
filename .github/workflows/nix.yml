@@ -194,6 +194,9 @@ jobs:
         run: go run ./cmd/ci-build warmup packages
       - parallel:
           # BEGIN MANAGED PACKAGES
+          - name: betterleaks
+            run: go run ./cmd/ci-build package betterleaks
+
           - name: conoha-cli
             run: go run ./cmd/ci-build package conoha-cli
 

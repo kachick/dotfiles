@@ -33,6 +33,7 @@ jobs:
           # BEGIN MANAGED PACKAGES
           - antigravity-cli
           - antigravity-hub
+          - betterleaks
           - cloudflare-warp
           - conoha-cli
           - filen-cli-rs
