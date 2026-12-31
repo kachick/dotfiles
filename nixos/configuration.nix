@@ -102,6 +102,7 @@
       bottom
       pik
 
+      local.leaf-markdown-viewer
       local.mddog
       local.p
     ]

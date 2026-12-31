@@ -2,6 +2,8 @@ if [ "${1:-}" = "--" ]; then
 	shift
 fi
 path="$1"
+filename=$(basename -- "$path")
+extension="${filename##*.}"
 
 IFS='; ' read -r -a mime <<<"$(file --dereference --brief --mime -- "$path")"
 
@@ -10,7 +12,14 @@ text/html)
 	cha -- "$path"
 	;;
 text/*)
-	bat --color=always -- "$path"
+	case "$extension" in
+	md | markdown)
+		leaf --inline ansi -- "$path"
+		;;
+	*)
+		bat --color=always -- "$path"
+		;;
+	esac
 	;;
 inode/directory)
 	la --color=always -- "$path"

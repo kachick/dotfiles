@@ -239,6 +239,9 @@ jobs:
           - name: ibusMinimal
             run: go run ./cmd/ci-build package ibusMinimal --skip-tests
 
+          - name: leaf-markdown-viewer
+            run: go run ./cmd/ci-build package leaf-markdown-viewer
+
           - name: lima-full
             run: go run ./cmd/ci-build package lima-full
 

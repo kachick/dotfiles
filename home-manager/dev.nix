@@ -47,6 +47,7 @@ in
 
     packages =
       (with pkgs; [
+        local.leaf-markdown-viewer # leaf
         local.mddog # mdd
         _7zz # `7zz` - 7zip. Command is not 7zip.
 
