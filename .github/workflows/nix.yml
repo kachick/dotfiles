@@ -257,6 +257,9 @@ jobs:
           - name: mozc-config
             run: go run ./cmd/ci-build package mozc-config
 
+          - name: ndlocr-lite-cli
+            run: go run ./cmd/ci-build package ndlocr-lite-cli
+
           - name: nix-update
             run: go run ./cmd/ci-build package nix-update
 

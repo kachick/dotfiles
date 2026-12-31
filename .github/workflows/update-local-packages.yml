@@ -41,6 +41,7 @@ jobs:
           - leaf-markdown-viewer
           - lima
           - mddog
+          - ndlocr-lite-cli
           - rclone-ui
           - shuck
           - typescript_7
