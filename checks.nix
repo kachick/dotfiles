@@ -158,21 +158,17 @@ let
       minVersion = "0.3.1";
       target = "overlays/overrides/tpm2-totp.nix and overlays/patches/tpm2-totp-reassert-plymouth-message.patch";
     }
-    {
-      name = "yubikey-agent";
-      upstream = upstreamPkgs.yubikey-agent.version;
-      minVersion = "0.2.0";
-      target = "overlays/overrides/yubikey-agent.nix";
-    }
   ];
 
-  # nixpkgs keeps a removed-package throw alias for lanzaboote-tool, so check
-  # lanzaboote-uefi-stub (added in NixOS/nixpkgs#496059) or a non-throwing tool.
-  lanzabooteInNixpkgs =
-    upstreamPkgs ? lanzaboote-uefi-stub
-    || (
-      upstreamPkgs ? lanzaboote-tool && (builtins.tryEval upstreamPkgs.lanzaboote-tool.version).success
-    );
+  # NixOS/nixpkgs#496059 added lanzaboote-tool and lanzaboote-uefi-stub packages,
+  # but the NixOS module (boot.lanzaboote) still lives in the external flake input.
+  lanzabooteModuleInNixpkgs =
+    builtins.pathExists (nixpkgs.outPath + "/nixos/modules/system/boot/loader/lanzaboote.nix")
+    || builtins.pathExists (nixpkgs.outPath + "/nixos/modules/system/boot/lanzaboote.nix");
+
+  contrastPatchedInNixpkgs =
+    upstreamPkgs.contrast.version != "0.0.11"
+    || lib.hasInfix "SetSelection" (upstreamPkgs.contrast.postPatch or "");
 
   staleWorkaroundErrors =
     (lib.pipe staleWorkaroundRules [
@@ -182,7 +178,8 @@ let
         "Drop ${rule.target}: nixpkgs now provides ${rule.name} ${rule.upstream} (>= ${rule.minVersion})"
       ))
     ])
-    ++ (lib.optional lanzabooteInNixpkgs "Check flake.nix (inputs.lanzaboote): nixpkgs now provides lanzaboote packages (NixOS/nixpkgs#496059)");
+    ++ (lib.optional lanzabooteModuleInNixpkgs "Check flake.nix (inputs.lanzaboote): nixpkgs now provides a lanzaboote NixOS module")
+    ++ (lib.optional contrastPatchedInNixpkgs "Drop overlays/overrides/contrast.nix: nixpkgs contrast no longer needs the rustc 1.100 ashpd workaround (NixOS/nixpkgs#607572)");
 
   installerConfig = outputs.nixosConfigurations.installer.config;
   installerFileName = installerConfig.image.fileName;

@@ -187,6 +187,9 @@ jobs:
           - name: conoha-cli
             run: go run ./cmd/ci-build package conoha-cli
 
+          - name: contrast
+            run: go run ./cmd/ci-build package contrast --skip-tests
+
           - name: crowdsec
             run: go run ./cmd/ci-build package crowdsec --skip-tests
 
@@ -264,9 +267,6 @@ jobs:
 
           - name: yaneuraou-avx2
             run: go run ./cmd/ci-build package yaneuraou-avx2
-
-          - name: yubikey-agent
-            run: go run ./cmd/ci-build package yubikey-agent --skip-tests
 
           - name: zed-editor
             run: go run ./cmd/ci-build package zed-editor --skip-tests
