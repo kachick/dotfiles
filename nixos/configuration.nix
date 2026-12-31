@@ -69,6 +69,19 @@
     sounds.enable = lib.mkDefault false;
   };
 
+  # Skip local man pages and NixOS docs: building them is slow, lookups now
+  # mostly go through LLMs, and Linux man-pages maintenance stopped in 2026-12
+  # (https://lwn.net/ml/all/ay2sbs7hA4yy04_x@devuan/).
+  # Set man.enable = false explicitly too because man-db.nix checks
+  # documentation.man.enable instead of documentation.enable.
+  documentation = {
+    enable = false;
+    doc.enable = false;
+    info.enable = false;
+    man.enable = false;
+    nixos.enable = false;
+  };
+
   # Support modern terminal definitions (e.g. xterm-ghostty, kitty, foot) globally for SSH clients
   environment.enableAllTerminfo = true;
 

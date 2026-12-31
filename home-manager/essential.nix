@@ -41,10 +41,6 @@
     sessionVariables = {
       PAGER = "less";
 
-      # https://github.com/sharkdp/bat/blob/v0.24.0/README.md?plain=1#L201-L219
-      MANPAGER = "${lib.getExe pkgs.bashInteractive} -c '${lib.getExe' pkgs.util-linux "col"} -bx | ${lib.getExe pkgs.bat} -l man -p'";
-      MANROFFOPT = "-c";
-
       # NOTE: Original comments in zsh
       # - Mouse-wheel scrolling has been disabled by -X (disable screen clearing).
       # - Remove -X and -F (exit if the content fits on one screen) to enable it.
@@ -164,9 +160,11 @@
 
   home.file.".hushlogin".text = "This file disables daily login message. Not depend on this text.";
 
-  # Disabled by default from performance.
-  # Enabling if test `man -k`: https://github.com/NixOS/nixpkgs/pull/464253#issuecomment-3568042952
-  # programs.man.generateCaches = true;
+  # Skip man-db and generated man pages: building them is slow, lookups now
+  # mostly go through LLMs, and Linux man-pages maintenance stopped in 2026-12
+  # (https://lwn.net/ml/all/ay2sbs7hA4yy04_x@devuan/).
+  programs.man.enable = false;
+  manual.manpages.enable = false;
 
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/programs/starship.nix
   programs.starship = {
