@@ -50,7 +50,7 @@
     "loopboot-usb": { "build": true, "test": true, "update": false },
     "mddog": { "build": true, "test": true, "update": true },
     "mozc-config": { "build": true, "test": true, "update": false },
-    "ndlocr-lite-cli": { "build": true, "test": true, "update": true },
+    "ndlocr-lite": { "build": true, "test": true, "update": true },
     "nix-update": { "build": true, "test": true, "update": false, "note": "Follows nixpkgs flake input" },
     "passage": {
       "build": true,

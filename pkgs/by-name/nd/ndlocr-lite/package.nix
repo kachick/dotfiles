@@ -12,7 +12,7 @@
 # This package is a personal fork of https://github.com/NixOS/nixpkgs/pull/493753 because it is unmerged
 
 python3Packages.buildPythonApplication (finalAttrs: {
-  pname = "ndlocr-lite-cli";
+  pname = "ndlocr-lite";
   version = "2.0.0";
   pyproject = true;
 
