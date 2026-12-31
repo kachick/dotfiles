@@ -91,7 +91,6 @@ in
         gopls
         # https://github.com/helix-editor/helix/blob/24.03/languages.toml#L132-L133
         golangci-lint-langserver
-        typescript_7
         # https://github.com/helix-editor/helix/blob/24.03/languages.toml#L1478
         marksman
         mpls
@@ -114,6 +113,7 @@ in
         preview
         shuck
         conoha-cli
+        typescript_7
       ]);
 
     shellAliases = {
