@@ -36,11 +36,6 @@ in
     sessionVariables = {
       STACK_XDG = "https://github.com/commercialhaskell/stack/blob/72f0a1273dd1121740501a159988fc23df2fb362/doc/stack_root.md?plain=1#L7-L11";
 
-      # Workaround to detect tailscale kyes
-      # Setting this is not an ideal state. Because of this env ignores configs on $PWD
-      # Reconsider to use trufflehog if core maintainers no longer review https://github.com/gitleaks/gitleaks/pull/1808
-      BETTERLEAKS_CONFIG = "${../config/betterleaks/.betterleaks.toml}";
-
       # Workaround for rust-analyzer error: "ERROR can't load standard library, try installing `rust-src`"
       RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
     };

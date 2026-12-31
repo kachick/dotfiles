@@ -1,0 +1,8 @@
+# Value-based SHA-256 fingerprints generated with `betterleaks fingerprint`.
+# Skip 3 low-confidence generic-api-key false positives in past commits that betterleaks v2 flags.
+# 91400e81 pkgs/by-name/ni/nixos-helper/sandbox_test.go (dummy SSH sample key in test)
+ebf78d1c78c010bd3ded666d811d071383d8c759b9213c067d8b32ec530c3f6d
+# a2ac57fd windows/WindowsTerminal/settings.json (Windows Terminal keybinding id)
+24110cee001eaa27f475341ef9169ac10e7b0e3cebe7d213be2e7fd64485d0d4
+# 466f4b12 home/.config/iterm2/com.googlecode.iterm2.plist (iTerm2 plist key)
+02cf3ac1a92fa4859af8270ce07a4f15e23907ce8f8913508b525d8db4996a9c
