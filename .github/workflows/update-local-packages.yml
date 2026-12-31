@@ -122,18 +122,16 @@ jobs:
         env:
           PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
         run: git push origin "${PR_BRANCH}" --force
-      - name: Create PR
-        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.has_open_pr == 'false')
+      - name: Create or update PR
+        if: steps.count-commits.outputs.count > 0
         env:
           GITHUB_TOKEN: '${{ steps.publish-token.outputs.token }}'
+          PR_NUMBER: ${{ steps.fetch-active-prs.outputs.pr_number }}
+          PR_CURRENT_TITLE: ${{ steps.fetch-active-prs.outputs.pr_title }}
           PR_TITLE: ${{ steps.count-commits.outputs.title }}
           PR_BODY: |
             Updating ${{ matrix.package }} to the latest version.
-        run: |
-          gh pr create \
-            --base "${DEFAULT_BRANCH}" \
-            --title "${PR_TITLE}" \
-            --body "${PR_BODY}"
+        run: go run ./cmd/ci-build sync-pr --base "${DEFAULT_BRANCH}"
 
   update-container-base:
     name: 🆙 Update container base image
@@ -196,15 +194,13 @@ jobs:
           PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
         run: git push origin "${PR_BRANCH}" --force
 
-      - name: Create PR
-        if: (steps.count-commits.outputs.count > 0) && (steps.fetch-active-prs.outputs.has_open_pr == 'false')
+      - name: Create or update PR
+        if: steps.count-commits.outputs.count > 0
         env:
           GITHUB_TOKEN: '${{ steps.publish-token.outputs.token }}'
+          PR_NUMBER: ${{ steps.fetch-active-prs.outputs.pr_number }}
+          PR_CURRENT_TITLE: ${{ steps.fetch-active-prs.outputs.pr_title }}
           PR_TITLE: ${{ steps.count-commits.outputs.title }}
           PR_BODY: |
             Updating container base image digest and hash in `containers/base-image.json`.
-        run: |
-          gh pr create \
-            --base "${DEFAULT_BRANCH}" \
-            --title "${PR_TITLE}" \
-            --body "${PR_BODY}"
+        run: go run ./cmd/ci-build sync-pr --base "${DEFAULT_BRANCH}"

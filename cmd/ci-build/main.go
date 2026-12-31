@@ -46,6 +46,8 @@ func main() {
 		err = runResolvePRBranch(os.Args[2:])
 	case "count-commits":
 		err = runCountCommits(os.Args[2:])
+	case "sync-pr":
+		err = runSyncPR(os.Args[2:])
 	case "update-package":
 		err = runUpdatePackage(os.Args[2:])
 	case "update-container-base":

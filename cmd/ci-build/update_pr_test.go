@@ -12,12 +12,14 @@ import (
 func TestResolvePRBranch(t *testing.T) {
 	t.Run("reuses existing matching open PR branch", func(t *testing.T) {
 		outFile := filepath.Join(t.TempDir(), "gh_out")
+		var gotArgs []string
 		e := updatePREnv{
 			stdout: &bytes.Buffer{},
 			cmdOutput: func(name string, args ...string) ([]byte, error) {
+				gotArgs = append([]string{name}, args...)
 				return []byte(`[
-					{"headRefName": "bot-update-lima-other"},
-					{"headRefName": "bot-update-lima-a1b2c3"}
+					{"number": 100, "headRefName": "bot-update-lima-other", "title": "lima: 0.9 -> 1.0"},
+					{"number": 1911, "headRefName": "bot-update-lima-a1b2c3", "title": "lima: 1.0 -> 1.1"}
 				]`), nil
 			},
 			getenv: func(k string) string {
@@ -35,11 +37,15 @@ func TestResolvePRBranch(t *testing.T) {
 		if err := resolvePRBranch([]string{"--prefix", "bot-update-lima"}, e); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+		wantArgs := []string{"gh", "pr", "list", "--author", "@me", "--state", "open", "--limit", "100", "--json", "number,headRefName,title"}
+		if !reflect.DeepEqual(gotArgs, wantArgs) {
+			t.Fatalf("gh args = %v, want %v", gotArgs, wantArgs)
+		}
 		got, err := os.ReadFile(outFile)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "branch=bot-update-lima-a1b2c3\nhas_open_pr=true\n"
+		want := "branch=bot-update-lima-a1b2c3\nhas_open_pr=true\npr_number=1911\npr_title=lima: 1.0 -> 1.1\n"
 		if string(got) != want {
 			t.Fatalf("GITHUB_OUTPUT = %q, want %q", string(got), want)
 		}
@@ -68,9 +74,148 @@ func TestResolvePRBranch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "branch=bot-update-lima-deadbe\nhas_open_pr=false\n"
+		want := "branch=bot-update-lima-deadbe\nhas_open_pr=false\npr_number=\npr_title=\n"
 		if string(got) != want {
 			t.Fatalf("GITHUB_OUTPUT = %q, want %q", string(got), want)
+		}
+	})
+
+	t.Run("fails closed when matched open PR has invalid number", func(t *testing.T) {
+		e := updatePREnv{
+			stdout: &bytes.Buffer{},
+			cmdOutput: func(string, ...string) ([]byte, error) {
+				return []byte(`[{"headRefName": "bot-update-lima-a1b2c3", "title": "lima: 1.0 -> 1.1"}]`), nil
+			},
+			getenv: func(string) string { return "" },
+		}
+
+		if err := resolvePRBranch([]string{"--prefix", "bot-update-lima"}, e); err == nil {
+			t.Fatal("expected error for missing PR number, got nil")
+		}
+	})
+}
+
+func TestSyncPR(t *testing.T) {
+	t.Run("creates PR when no open PR exists", func(t *testing.T) {
+		var calls [][]string
+		e := updatePREnv{
+			stdout: &bytes.Buffer{},
+			runCmd: func(name string, args ...string) error {
+				calls = append(calls, append([]string{name}, args...))
+				return nil
+			},
+			getenv: func(k string) string {
+				switch k {
+				case "PR_TITLE":
+					return "antigravity-cli: 1.6.5 -> 1.6.6"
+				case "PR_BODY":
+					return "Updating antigravity-cli to the latest version.\n"
+				default:
+					return ""
+				}
+			},
+		}
+
+		if err := syncPR([]string{"--base", "main"}, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := [][]string{{
+			"gh", "pr", "create",
+			"--base", "main",
+			"--title", "antigravity-cli: 1.6.5 -> 1.6.6",
+			"--body", "Updating antigravity-cli to the latest version.\n",
+		}}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("updates existing PR title when version changes", func(t *testing.T) {
+		var calls [][]string
+		e := updatePREnv{
+			stdout: &bytes.Buffer{},
+			runCmd: func(name string, args ...string) error {
+				calls = append(calls, append([]string{name}, args...))
+				return nil
+			},
+			getenv: func(k string) string {
+				switch k {
+				case "PR_NUMBER":
+					return "1911"
+				case "PR_CURRENT_TITLE":
+					return "antigravity-cli: 1.6.5 -> 1.6.6"
+				case "PR_TITLE":
+					return "antigravity-cli: 1.6.5 -> 1.6.7"
+				default:
+					return ""
+				}
+			},
+		}
+
+		if err := syncPR([]string{"--base", "main"}, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := [][]string{{
+			"gh", "pr", "edit", "1911",
+			"--title", "antigravity-cli: 1.6.5 -> 1.6.7",
+		}}
+		if !reflect.DeepEqual(calls, want) {
+			t.Fatalf("calls = %v, want %v", calls, want)
+		}
+	})
+
+	t.Run("skips edit when existing PR title already matches", func(t *testing.T) {
+		var out bytes.Buffer
+		e := updatePREnv{
+			stdout: &out,
+			runCmd: func(name string, args ...string) error {
+				t.Fatalf("unexpected command execution: %s %v", name, args)
+				return nil
+			},
+			getenv: func(k string) string {
+				switch k {
+				case "PR_NUMBER":
+					return "1911"
+				case "PR_CURRENT_TITLE":
+					return "antigravity-cli: 1.6.5 -> 1.6.7"
+				case "PR_TITLE":
+					return "antigravity-cli: 1.6.5 -> 1.6.7"
+				default:
+					return ""
+				}
+			},
+		}
+
+		if err := syncPR([]string{"--base", "main"}, e); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(out.String(), "PR #1911 title is already up to date") {
+			t.Fatalf("unexpected stdout: %q", out.String())
+		}
+	})
+
+	t.Run("rejects invalid PR number", func(t *testing.T) {
+		for _, bad := range []string{"0", "-1", "abc", " 1911"} {
+			e := updatePREnv{
+				stdout: &bytes.Buffer{},
+				runCmd: func(name string, args ...string) error {
+					t.Fatalf("unexpected command execution for %q", bad)
+					return nil
+				},
+				getenv: func(k string) string {
+					switch k {
+					case "PR_NUMBER":
+						return bad
+					case "PR_TITLE":
+						return "antigravity-cli: 1.6.5 -> 1.6.7"
+					default:
+						return ""
+					}
+				},
+			}
+			if err := syncPR([]string{"--base", "main"}, e); err == nil {
+				t.Fatalf("expected error for PR number %q, got nil", bad)
+			}
 		}
 	})
 }
