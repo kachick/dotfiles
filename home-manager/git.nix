@@ -190,8 +190,7 @@ in
       hook = {
         commit-msg-no-leaks = {
           event = "commit-msg";
-          # betterleaks dir accepts file paths despite its name
-          command = "${lib.getExe pkgs.betterleaks} --verbose dir";
+          command = "${lib.getExe pkgs.local.betterleaks} fs";
         };
 
         commit-msg-no-typos = {

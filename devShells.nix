@@ -30,7 +30,6 @@
         desktop-file-utils # `desktop-file-validate` as a linter
         kanata # Enable on devshell for using the --check as a linter
 
-        betterleaks
         typos
         dprint
         yq-go
@@ -43,6 +42,7 @@
         typos-lsp # For zed-editor typos extension
       ])
       ++ [
+        pkgs.local.betterleaks
         pkgs.local.git-x.go
       ]
       ++ (with pkgs.pinned; [

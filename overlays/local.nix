@@ -13,6 +13,9 @@ final: _prev: {
         }
       );
       packageArgs = {
+        git-x = {
+          betterleaks = final.local.betterleaks;
+        };
         p = { inherit nixpkgs; };
       };
     in

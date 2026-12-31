@@ -159,7 +159,7 @@
   # Highlighting is a core requirement for me: https://github.com/kachick/times_kachick/issues/184#issuecomment-1396670990
   xdg.configFile."brush/config.toml".source = ../config/brush/config.toml;
   home.file.".brushrc".source = pkgs.replaceVars ../config/brush/brushrc.bash {
-    betterleaks = lib.getExe pkgs.betterleaks;
+    betterleaks = lib.getExe pkgs.local.betterleaks;
   };
 
   home.file.".hushlogin".text = "This file disables daily login message. Not depend on this text.";

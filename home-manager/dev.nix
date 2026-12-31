@@ -80,7 +80,6 @@ in
         gnumake
         shellcheck
 
-        betterleaks
         nushell
 
         # For editors
@@ -114,6 +113,7 @@ in
         shuck
         conoha-cli
         typescript_7
+        betterleaks
       ]);
 
     shellAliases = {

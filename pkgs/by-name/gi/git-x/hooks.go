@@ -9,6 +9,7 @@ import (
 	"log"
 	"os/exec"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/kachick/dotfiles/pkgs/by-name/gi/git-x/internal/githooks"
@@ -166,28 +167,17 @@ func initializeLinters(line string, remoteBranch string, email string) (map[stri
 
 	return map[string]githooks.Linter{
 		"prevent secrets in log and diff": {Tag: "betterleaks", Script: func() error {
-			// NOTE: betterleaks runs `git log -p` without `--no-textconv` and `--no-ext-diff`.
-			// Repositories with textconv enabled (for example, `*.gpg diff=gpg`) decrypt files during scans,
-			// causing false positive leaks on encrypted secrets.
-			// Upstream is addressing this in https://github.com/betterleaks/betterleaks/pull/401.
-			// For now, repositories with such setups can bypass this hook with:
-			//   git config set hook.pre-push-no-leaks.enabled false
-			cmd := exec.Command("betterleaks", "--verbose", "git", fmt.Sprintf("--log-opts=--fixed-strings --author=%s %s..%s --", email, remoteBranch, localRef))
+			cmd := exec.Command(
+				"betterleaks",
+				"git",
+				"--include=commit-messages",
+				"--author="+regexp.QuoteMeta(email),
+				fmt.Sprintf("--revision=%s..%s", remoteBranch, localRef),
+			)
 			out, err := cmd.CombinedOutput()
 			log.Println(strings.Join(cmd.Args, " "))
 			log.Println(string(out))
-			if err != nil {
-				return err
-			}
-
-			// TODO: betterleaks v1 does not scan commit messages with the "git" subcommand.
-			// Consider replacing this separate stdin scan with --include=commit-messages when upgrading to betterleaks v2.
-			msgOut, msgErr := runPipedCommands(
-				[]string{"git", "log", "--fixed-strings", "--author=" + email, "--format=%B", fmt.Sprintf("%s..%s", remoteBranch, localRef), "--"},
-				[]string{"betterleaks", "--verbose", "stdin"},
-			)
-			log.Println(string(msgOut))
-			return msgErr
+			return err
 		}},
 		"prevent typos in log and diff": {Tag: "typos-commits", Script: func() error {
 			out, err := checkCommitsTypos(remoteBranch, localRef, email)
@@ -282,20 +272,6 @@ func runCommandStdout(args []string) ([]byte, error) {
 		return stderr.Bytes(), err
 	}
 	return stdout.Bytes(), nil
-}
-
-// Why not external pipeline libraries:
-// Running the first command and passing its stdout buffer to the second command's stdin
-// handles two-stage git log checks with standard os/exec alone.
-func runPipedCommands(firstArgs []string, secondArgs []string) ([]byte, error) {
-	stdout, err := runCommandStdout(firstArgs)
-	if err != nil {
-		return stdout, err
-	}
-
-	second := exec.Command(secondArgs[0], secondArgs[1:]...)
-	second.Stdin = bytes.NewReader(stdout)
-	return second.CombinedOutput()
 }
 
 func getRemoteDefaultBranch() (string, error) {

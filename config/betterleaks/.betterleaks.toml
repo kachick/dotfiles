@@ -1,5 +1,14 @@
 title = "Custom Betterleaks configuration"
 
+# Skip 3 low-confidence generic-api-key false positives in past commits that betterleaks v2 flags.
+filter = '''
+finding["rule_id"] == "generic-api-key" && (
+  (attributes["git.sha"] == "91400e811fe34e70df65e623009678a84d7e4bf2" && attributes["path"] == "pkgs/by-name/ni/nixos-helper/sandbox_test.go") ||
+  (attributes["git.sha"] == "a2ac57fd771deaaa43ba42dab991a58504fd6bda" && attributes["path"] == "windows/WindowsTerminal/settings.json") ||
+  (attributes["git.sha"] == "466f4b12f44724474360147196c43e4591d9f468" && attributes["path"] == "home/.config/iterm2/com.googlecode.iterm2.plist")
+)
+'''
+
 # You have basically two options for your custom configuration:
 #
 # 1. define your own configuration, default rules do not apply
