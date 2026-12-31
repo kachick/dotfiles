@@ -46,8 +46,9 @@
     };
 
     # Why track lanzaboote as an external flake input?
-    # NixOS/nixpkgs#496059 (lanzaboote-tool/uefi-stub) has not reached nixos-unstable yet,
-    # and the NixOS module still lives upstream. checks.nix flags when nixpkgs catches up.
+    # NixOS/nixpkgs#496059 landed lanzaboote-tool and lanzaboote-uefi-stub,
+    # but the NixOS module (boot.lanzaboote) still lives upstream.
+    # checks.nix flags when nixpkgs adds the module.
     lanzaboote = {
       url = "github:nix-community/lanzaboote/v1.2.0";
       inputs.nixpkgs.follows = "nixpkgs";

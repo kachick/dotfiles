@@ -24,11 +24,11 @@ in
 
     # Expose overridden packages for dedicated CI builds and binary caching
     inherit (final)
+      contrast
       crowdsec
       ibus
       ibusMinimal
       passage
-      yubikey-agent
       ;
     # tpm2-totp is enabled with Plymouth in nixos/modules/tpm2-totp.nix
     tpm2-totp = final.tpm2-totp.override { withPlymouth = true; };

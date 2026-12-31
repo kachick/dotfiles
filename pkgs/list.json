@@ -4,6 +4,12 @@
     "antigravity-hub": { "build": true, "test": true, "update": true, "unfree": true },
     "cloudflare-warp": { "build": true, "test": true, "update": true, "unfree": true },
     "conoha-cli": { "build": true, "test": true, "update": true },
+    "contrast": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Temporary rustc 1.100 build fix in overlays/overrides/contrast.nix (NixOS/nixpkgs#607572)"
+    },
     "crowdsec": {
       "build": true,
       "test": false,
@@ -61,12 +67,6 @@
     "tree-diff": { "build": true, "test": true, "update": false },
     "unlock-ssh-keys": { "build": true, "test": true, "update": false },
     "yaneuraou-avx2": { "build": true, "test": true, "update": false },
-    "yubikey-agent": {
-      "build": true,
-      "test": false,
-      "update": false,
-      "note": "Overridden in overlays/overrides/yubikey-agent.nix"
-    },
     "zed-editor": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" }
   }
 }
