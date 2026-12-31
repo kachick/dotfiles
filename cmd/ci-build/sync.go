@@ -47,18 +47,18 @@ func runSyncWorkflows(args []string) error {
 		return fmt.Errorf("loading pkgs/list.json: %w", err)
 	}
 
-	// 1. Generate nix.yml (free) and unfree.yml (unfree) parallel steps
+	// 1. Generate unfree.yml parallel steps. nix.yml builds free packages via a
+	// single `ci-build packages` invocation so Nix enforces --max-jobs globally.
 	sortedNames := make([]string, 0, len(packagesFile.Packages))
 	for name := range packagesFile.Packages {
 		sortedNames = append(sortedNames, name)
 	}
 	sort.Strings(sortedNames)
 
-	var packageLinuxEntries []string
 	var unfreePackageEntries []string
 	for _, name := range sortedNames {
 		cfg := packagesFile.Packages[name]
-		if !cfg.Build {
+		if !cfg.Build || !cfg.Unfree {
 			continue
 		}
 		cmd := fmt.Sprintf("go run ./cmd/ci-build package %s", name)
@@ -66,13 +66,8 @@ func runSyncWorkflows(args []string) error {
 			cmd += " --skip-tests"
 		}
 		entry := fmt.Sprintf("          - name: %s\n            run: %s", name, cmd)
-		if cfg.Unfree {
-			unfreePackageEntries = append(unfreePackageEntries, entry)
-		} else {
-			packageLinuxEntries = append(packageLinuxEntries, entry)
-		}
+		unfreePackageEntries = append(unfreePackageEntries, entry)
 	}
-	packageLinuxBlock := strings.Join(packageLinuxEntries, "\n\n")
 	unfreePackageBlock := strings.Join(unfreePackageEntries, "\n\n")
 
 	// 2. Generate update-local-packages.yml matrix entries
@@ -90,7 +85,6 @@ func runSyncWorkflows(args []string) error {
 		relPath string
 		content string
 	}{
-		{relPath: ".github/workflows/nix.yml", content: packageLinuxBlock},
 		{relPath: ".github/workflows/unfree.yml", content: unfreePackageBlock},
 		{relPath: ".github/workflows/update-local-packages.yml", content: updateBlock},
 	}
