@@ -278,6 +278,9 @@ jobs:
           - name: tree-diff
             run: go run ./cmd/ci-build package tree-diff
 
+          - name: typescript_7
+            run: go run ./cmd/ci-build package typescript_7
+
           - name: unlock-ssh-keys
             run: go run ./cmd/ci-build package unlock-ssh-keys
 

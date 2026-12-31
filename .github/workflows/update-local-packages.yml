@@ -43,6 +43,7 @@ jobs:
           - mddog
           - rclone-ui
           - shuck
+          - typescript_7
           # END MANAGED PACKAGES
     runs-on: ubuntu-26.04
     timeout-minutes: 60

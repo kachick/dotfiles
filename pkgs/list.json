@@ -67,6 +67,7 @@
       "note": "Overridden in overlays/overrides/tpm2-totp.nix (withPlymouth = true)"
     },
     "tree-diff": { "build": true, "test": true, "update": false },
+    "typescript_7": { "build": true, "test": true, "update": true },
     "unlock-ssh-keys": { "build": true, "test": true, "update": false },
     "yaneuraou-avx2": { "build": true, "test": true, "update": false },
     "zed-editor": { "build": true, "test": false, "update": false, "note": "Follows nixpkgs flake input" }
