@@ -61,6 +61,8 @@
   "search": {
     "button": false
   },
+  // Open project search hits in a tab on double-click instead of using the Open File button (Alt+double-click selects words)
+  "double_click_in_multibuffer": "open",
   // https://github.com/zed-industries/zed/issues/7121#issuecomment-1918611074
   "collaboration_panel": {
     "button": false
