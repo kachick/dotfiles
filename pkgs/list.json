@@ -52,6 +52,18 @@
     "mozc-config": { "build": true, "test": true, "update": false },
     "ndlocr-lite": { "build": true, "test": true, "update": true },
     "nix-update": { "build": true, "test": true, "update": false, "note": "Follows nixpkgs flake input" },
+    "openssh_10_7": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Tracks OpenSSH 10.7p2 ahead of nixpkgs-unstable; falls back to nixpkgs automatically"
+    },
+    "opensshWithKerberos_10_7": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Tracks OpenSSH 10.7p2 with Kerberos ahead of nixpkgs-unstable; falls back to nixpkgs automatically"
+    },
     "passage": {
       "build": true,
       "test": false,

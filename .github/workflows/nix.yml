@@ -263,6 +263,12 @@ jobs:
           - name: nix-update
             run: go run ./cmd/ci-build package nix-update
 
+          - name: opensshWithKerberos_10_7
+            run: go run ./cmd/ci-build package opensshWithKerberos_10_7 --skip-tests
+
+          - name: openssh_10_7
+            run: go run ./cmd/ci-build package openssh_10_7 --skip-tests
+
           - name: passage
             run: go run ./cmd/ci-build package passage --skip-tests
 

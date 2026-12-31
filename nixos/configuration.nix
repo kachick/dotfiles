@@ -145,14 +145,25 @@
 
   # List services that you want to enable:
 
+  # Pin OpenSSH 10.7 ahead of nixpkgs-unstable for ssh-mldsa87-p384 support
+  # without overriding pkgs.openssh globally.
+  programs.ssh.package = pkgs.pinned.openssh_10_7;
+
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/modules/services/networking/ssh/sshd.nix
   # https://github.com/NixOS/nixpkgs/blob/nixos-26.11/nixos/doc/manual/configuration/ssh.section.md
   services.openssh = {
     enable = lib.mkDefault true;
+    package = pkgs.pinned.openssh_10_7;
     # Keep port 22 closed by default; hosts opt in via openFirewall or extraInputRules.
     openFirewall = lib.mkDefault false;
     # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
+    # Keep mldsa44-ed25519 alongside mldsa87-p384 during the rollout to avoid lockout;
+    # drop mldsa44-ed25519 once all hosts serve and pin mldsa87-p384 keys.
     hostKeys = [
+      {
+        path = "/etc/ssh/ssh_host_mldsa87_p384_key";
+        type = "mldsa87-p384";
+      }
       {
         path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
         type = "mldsa44-ed25519";
@@ -161,7 +172,7 @@
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "no";
-      PubkeyAcceptedAlgorithms = "ssh-mldsa44-ed25519";
+      PubkeyAcceptedAlgorithms = "ssh-mldsa87-p384,ssh-mldsa44-ed25519";
       # Remove classical and non-ML-KEM KEX from OpenSSH defaults instead of pinning
       # a single algorithm name, so future ML-KEM upgrades apply automatically while
       # `system.checks` below fails closed if a non-ML-KEM default ever appears.
@@ -187,7 +198,7 @@
       }
       ''
         set -euo pipefail
-        ssh-keygen -q -t mldsa44-ed25519 -N "" -f ./host_key
+        ssh-keygen -q -t mldsa87-p384 -N "" -f ./host_key
         {
           printf 'HostKey %s/host_key\n' "$PWD"
           grep -v '^HostKey ' ${config.environment.etc."ssh/sshd_config".source}

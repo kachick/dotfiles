@@ -48,7 +48,7 @@ buildGo127Module {
         pkgs.lib.makeBinPath [
           pkgs.fzf
           pkgs.gum
-          pkgs.openssh
+          pkgs.pinned.openssh_10_7
         ]
       }" \
       --set-default MICROVM_RUN "${declaredRunner}/bin/microvm-run"

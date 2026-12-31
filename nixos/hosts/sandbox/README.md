@@ -31,7 +31,7 @@ nix run .#microvm-sandbox -- down --all
 - Add `--mount <DIR>` (with optional `--read-only`) to expose a single directory at `/home/visitor/workspace`. `--plain` is kept as a no-op for compatibility.
 - Add `--allow-net` only when outbound network access is needed. It removes `restrict=on` and allows guest traffic to host `127.0.0.1`, LAN, and Tailscale (`100.64.0.0/10`), not just the internet. QEMU SLiRP has no destination CIDR filter, `sandbox-host-dns` needs host port `5354`, and guest `visitor` has passwordless `sudo-rs`, so guest firewall rules cannot enforce a security boundary.
 - `/nix/store` uses a volatile `tmpfs` overlay (`2G`) and resets on shutdown.
-- Background instances generate a per-instance `ssh-mldsa44-ed25519` keypair under `$XDG_RUNTIME_DIR/microvm-sandbox/<NAME>` (`0700`) and pass only the public key to the guest via a read-only 9p share (`ssh-auth`). `config/ssh/keys.nix` stays accepted as well.
+- Background instances generate a per-instance `ssh-mldsa87-p384` keypair under `$XDG_RUNTIME_DIR/microvm-sandbox/<NAME>` (`0700`) and pass only the public key to the guest via a read-only 9p share (`ssh-auth`). `config/ssh/keys.nix` stays accepted as well.
 
 ## Architecture (`default.nix`)
 

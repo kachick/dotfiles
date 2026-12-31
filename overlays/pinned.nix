@@ -5,6 +5,33 @@
 final: _prev:
 let
   system = final.stdenvNoCC.hostPlatform.system;
+
+  # Track OpenSSH 10.7 ahead of nixpkgs-unstable without overriding pkgs.openssh
+  # globally (which would rebuild git and other downstream packages). Falls back
+  # to upstream once nixpkgs catches up so Hydra binary cache is reused.
+  mkOpenssh107 =
+    basePkg:
+    let
+      version = "10.7p2";
+    in
+    if final.lib.versionOlder basePkg.version version then
+      basePkg.overrideAttrs (
+        finalAttrs: prevAttrs: {
+          inherit version;
+          src = final.fetchurl {
+            url = "mirror://openbsd/OpenSSH/portable/openssh-${finalAttrs.version}.tar.gz";
+            hash = "sha256-FvkQB64LlzC6+qLV8uzwheA+gV0sQoPDJbS/uyDRJGA=";
+          };
+          patches = builtins.filter (
+            p: !(builtins.isAttrs p && p ? name && p.name == "openssh-auth-passwd-include-stdlib.patch")
+          ) (prevAttrs.patches or [ ]);
+          configureFlags = map (f: if f == "--with-ldns" then "--with-experimental-ldns" else f) (
+            prevAttrs.configureFlags or [ ]
+          );
+        }
+      )
+    else
+      basePkg;
 in
 {
   # Pinned or external packages that we want to build and cache in CI.
@@ -53,6 +80,9 @@ in
         )
       else
         _prev.go_1_27;
+
+    openssh_10_7 = mkOpenssh107 _prev.openssh;
+    opensshWithKerberos_10_7 = mkOpenssh107 _prev.opensshWithKerberos;
 
     # Pinning home-manager from the flake input
     home-manager = home-manager.packages.${system}.home-manager;

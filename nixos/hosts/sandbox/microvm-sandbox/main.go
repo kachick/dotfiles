@@ -23,7 +23,7 @@ const (
 	portStart          = 2221
 	portEnd            = 2320
 	bootTimeoutSeconds = 30
-	ephemeralKeyName   = "id_mldsa44_ed25519"
+	ephemeralKeyName   = "id_mldsa87_p384"
 )
 
 var validNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
@@ -244,7 +244,7 @@ func generateEphemeralSSHKey(stateDir string) (string, error) {
 		return "", err
 	}
 	keyPath := filepath.Join(stateDir, ephemeralKeyName)
-	cmd := exec.Command(keygenBin, "-q", "-t", "mldsa44-ed25519", "-N", "", "-C", "microvm-sandbox", "-f", keyPath)
+	cmd := exec.Command(keygenBin, "-q", "-t", "mldsa87-p384", "-N", "", "-C", "microvm-sandbox", "-f", keyPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("generate ephemeral ssh key: %w: %s", err, strings.TrimSpace(string(out)))
 	}

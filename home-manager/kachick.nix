@@ -1,16 +1,26 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   email = "kachick1@gmail.com";
   signingKeys = import ../config/ssh/signing-keys.nix;
+  sshPackage =
+    if config.programs.ssh.package != null then
+      config.programs.ssh.package
+    else
+      pkgs.pinned.openssh_10_7;
 
   # Pick the active hardware P-384 signing key from the running SSH agent so multiple
   # hardware tokens work interchangeably without changing git config.
-  # Switch the filter to "ssh-mldsa44-ed25519" once GitHub accepts ML-DSA commit signatures.
+  # Switch the filter to "ssh-mldsa87-p384" once GitHub accepts ML-DSA commit signatures.
   gitSshSigningKey = pkgs.writeShellApplication {
     name = "git-ssh-signing-key";
     runtimeInputs = [
-      pkgs.openssh
+      sshPackage
       pkgs.gawk
     ];
     text = ''

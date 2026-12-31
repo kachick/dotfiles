@@ -453,7 +453,7 @@ func TestProbeSSHBanner(t *testing.T) {
 			if err != nil {
 				return
 			}
-			_, _ = conn.Write([]byte("SSH-2.0-OpenSSH_10.6\r\n"))
+			_, _ = conn.Write([]byte("SSH-2.0-OpenSSH_10.7\r\n"))
 			_ = conn.Close()
 		}()
 

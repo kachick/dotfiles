@@ -56,7 +56,7 @@ func TestRunSandboxInstallSSHKey(t *testing.T) {
 	}
 
 	dest := filepath.Join(tmp, "run", "microvm-sandbox", "authorized_keys")
-	const sampleKey = "ssh-mldsa44-ed25519 AAAATEST microvm-sandbox"
+	const sampleKey = "ssh-mldsa87-p384 AAAATEST microvm-sandbox"
 	var calls [][]string
 	e := defaultSandboxEnv()
 	e.virtioGlob = filepath.Join(tmp, "*", "mount_tag")

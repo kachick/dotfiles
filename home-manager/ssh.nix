@@ -51,6 +51,7 @@ in
   # https://github.com/nix-community/home-manager/blob/release-26.11/modules/services/ssh-agent.nix
   services.ssh-agent = {
     enable = lib.mkDefault true;
+    package = config.programs.ssh.package;
     defaultMaximumIdentityLifetime = 60 * 60 * 24 * 7;
   };
 
@@ -73,7 +74,7 @@ in
     enable = true;
     # Manage OpenSSH via programs.ssh.package so non-NixOS targets can switch to
     # opensshWithKerberos without colliding with home.packages.
-    package = lib.mkDefault pkgs.openssh;
+    package = lib.mkDefault pkgs.pinned.openssh_10_7;
 
     # See https://github.com/nix-community/home-manager/pull/7655 for background
     enableDefaultConfig = false;
@@ -92,7 +93,7 @@ in
 
       # Update ~/.ssh/known_hosts.local (remove old key, check fingerprint, append):
       #   ssh-keygen -f ~/.ssh/known_hosts.local -R <host>
-      #   ssh-keyscan -4 -t mldsa44-ed25519 <host> | tee /tmp/host.pub | ssh-keygen -lf -
+      #   ssh-keyscan -4 -t mldsa87-p384 <host> | tee /tmp/host.pub | ssh-keygen -lf -
       #   cat /tmp/host.pub >> ~/.ssh/known_hosts.local && rm --force /tmp/host.pub
     '';
 
@@ -161,10 +162,10 @@ in
               # Override per host in ~/.ssh/config.local for legacy devices.
               KexAlgorithms = "-curve25519-*,ecdh-sha2-*,diffie-hellman-*,sntrup*";
 
-              # OpenSSH 10.6 lists ssh-mldsa44-ed25519 last by default; prepend it so
-              # post-quantum hybrid auth is chosen whenever the server supports it.
-              HostKeyAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
-              PubkeyAcceptedAlgorithms = "^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+              # OpenSSH 10.7 prefers ssh-mldsa44-ed25519 ahead of ssh-mldsa87-p384 by default;
+              # prepend ssh-mldsa87-p384 so it is chosen first whenever the server supports it.
+              HostKeyAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384,ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+              PubkeyAcceptedAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384,ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
             }
             // lib.optionalAttrs config.services.ssh-agent.enable {
               # Offer only the login key over SSH so signing keys in ssh-agent are never exposed to remote hosts.

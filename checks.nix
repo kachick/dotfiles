@@ -153,6 +153,12 @@ let
       target = "pkgs/by-name/le/leaf-markdown-viewer";
     }
     {
+      name = "openssh";
+      upstream = upstreamPkgs.openssh.version;
+      minVersion = "10.7";
+      target = "overlays/pinned.nix (openssh_10_7 and opensshWithKerberos_10_7)";
+    }
+    {
       name = "tpm2-totp";
       upstream = upstreamPkgs.tpm2-totp.version;
       minVersion = "0.3.1";

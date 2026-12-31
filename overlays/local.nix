@@ -17,6 +17,9 @@ final: _prev: {
           betterleaks = final.local.betterleaks;
         };
         p = { inherit nixpkgs; };
+        unlock-ssh-keys = {
+          openssh = final.pinned.openssh_10_7;
+        };
       };
     in
     final.lib.pipe byNameDir [

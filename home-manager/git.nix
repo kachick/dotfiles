@@ -93,6 +93,11 @@ in
 
         # To avoid conflicting with markdown headers
         commentchar = ";";
+      }
+      // lib.optionalAttrs (config.programs.ssh.package != null) {
+        # Use the configured OpenSSH package instead of nixpkgs git's hardcoded pkgs.openssh
+        # so ssh_config options for newer algorithms work without rebuilding git.
+        sshCommand = lib.getExe config.programs.ssh.package;
       };
 
       # Affect in rebase -i

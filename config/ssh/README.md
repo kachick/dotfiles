@@ -6,15 +6,15 @@ Both client and NixOS `sshd` strip classical and `sntrup` KEX from OpenSSH defau
 
 ## Update `known_hosts.local`
 
-`StrictHostKeyChecking yes` stays fail-closed for all hosts, and NixOS hosts serve only `ssh-mldsa44-ed25519` host keys. Update `~/.ssh/known_hosts.local` after adding a host or rotating host keys:
+`StrictHostKeyChecking yes` stays fail-closed for all hosts, and NixOS hosts serve `ssh-mldsa87-p384` host keys (with `ssh-mldsa44-ed25519` kept temporarily during rollout). Update `~/.ssh/known_hosts.local` after adding a host or rotating host keys:
 
 ```bash
 # 1. Remove old host keys
 ssh-keygen -f ~/.ssh/known_hosts.local -R <host>
 
 # 2. Scan with IPv4 (-4 avoids IPv6 link-local hangs on *.local) and check the fingerprint
-#    Compare with `ssh-keygen -lf /etc/ssh/ssh_host_mldsa44_ed25519_key.pub` on the target host
-ssh-keyscan -4 -t mldsa44-ed25519 <host> | tee /tmp/host.pub | ssh-keygen -lf -
+#    Compare with `ssh-keygen -lf /etc/ssh/ssh_host_mldsa87_p384_key.pub` on the target host
+ssh-keyscan -4 -t mldsa87-p384 <host> | tee /tmp/host.pub | ssh-keygen -lf -
 
 # 3. Append the verified entry and remove the temporary file
 cat /tmp/host.pub >> ~/.ssh/known_hosts.local
@@ -50,9 +50,9 @@ unlock-ssh-keys --signing-only
 unlock-ssh-keys --login-only --passage-entry ssh/passphrase
 ```
 
-## User Key (`ssh-mldsa44-ed25519`)
+## User Key (`ssh-mldsa87-p384` / `ssh-mldsa44-ed25519`)
 
-NixOS `sshd` accepts only `ssh-mldsa44-ed25519` user keys registered in [keys.nix](./keys.nix).
+NixOS `sshd` accepts ML-DSA hybrid user keys (`ssh-mldsa87-p384`, plus `ssh-mldsa44-ed25519` during migration) registered in [keys.nix](./keys.nix).
 
 On desktops with `yubikey-agent`, initialize each YubiKey one at a time (with only one key plugged in):
 
@@ -77,7 +77,7 @@ ssh-add -l
 
 ## Git Signing Key (`ecdsa-sha2-nistp384`)
 
-Git commit signing uses `ecdsa-sha2-nistp384` until GitHub accepts `ssh-mldsa44-ed25519` commit signatures. `gpg.ssh.defaultKeyCommand` picks the first `ecdsa-sha2-nistp384` key from `ssh-add -L` so multiple YubiKeys work interchangeably without changing Git config.
+Git commit signing uses `ecdsa-sha2-nistp384` until GitHub accepts `ssh-mldsa87-p384` commit signatures. `gpg.ssh.defaultKeyCommand` picks the first `ecdsa-sha2-nistp384` key from `ssh-add -L` so multiple YubiKeys work interchangeably without changing Git config.
 
 GitHub Persistent Commit Signature Verification keeps past commits Verified even after rotating or deleting old signing keys:
 
