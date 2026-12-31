@@ -1,7 +1,10 @@
 name: ❄️ # https://github.com/NixOS/nixos-artwork/blob/35ebbbf01c3119005ed180726c388a01d4d1100c/logo/README.md#L5
 on:
   push:
-    branches: [main]
+    # Include bot-update-flake-lock-* so heavy lock updates push unpinned closures directly via the niks3-push environment
+    branches:
+      - main
+      - 'bot-update-flake-lock-*'
     paths:
       - '.github/workflows/nix.yml'
       - '.github/workflows/container.yml'
@@ -105,7 +108,9 @@ jobs:
 
   inspect:
     name: 🔍 Inspect
-    if: inputs.target == '' || inputs.target == 'all'
+    if: >-
+      (inputs.target == '' || inputs.target == 'all') &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
     # Only on Linux is enough to check the flake
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -127,7 +132,9 @@ jobs:
 
   devShell:
     name: 🐚
-    if: inputs.target == '' || inputs.target == 'all'
+    if: >-
+      (inputs.target == '' || inputs.target == 'all') &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -157,7 +164,10 @@ jobs:
   packages:
     name: 📦 Packages
     needs: [changes]
-    if: needs.changes.outputs.packages == 'true'
+    if: >-
+      needs.changes.outputs.packages == 'true' &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia
@@ -287,7 +297,9 @@ jobs:
       always() &&
       !failure() &&
       !cancelled() &&
-      needs.changes.outputs.home-manager == 'true'
+      needs.changes.outputs.home-manager == 'true' &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia
@@ -354,7 +366,9 @@ jobs:
       always() &&
       !failure() &&
       !cancelled() &&
-      needs.changes.outputs.nixos == 'true'
+      needs.changes.outputs.nixos == 'true' &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia

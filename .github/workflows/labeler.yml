@@ -69,3 +69,57 @@ jobs:
       packages: write # Required for pushing container images to GHCR
       pull-requests: write # Required for posting and minimizing PR comments
     uses: $/.github/workflows/container.yml
+
+  promote-niks3:
+    name: 📤 Push to niks3
+    # Label only starts the job; the niks3-push-manual environment enforces manual reviewer approval before any secret or OIDC token is issued.
+    if: >-
+      github.event.label.name == 'niks3-push' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    environment: niks3-push-manual
+    permissions:
+      contents: read
+      actions: read # Detect evicted cache entries upfront in hestia
+      id-token: write # Required for Tailscale and niks3 OIDC authentication
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      CI_BUILD_OUT_PATHS_DIR: /tmp/ci-build-out-paths
+    steps:
+      - uses: $/.github/actions/clean-disk
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Fetch merge parents so ci-build changes diffs HEAD^1..HEAD like nix.yml
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - name: Detect changed targets
+        id: changes
+        env:
+          EVENT_NAME: pull_request
+        run: go run ./cmd/ci-build changes | tee -a "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/setup-nix
+        with:
+          hestia-read-only: 'true'
+      - name: Substitute cached PR outputs
+        env:
+          PROMOTE_PACKAGES: ${{ steps.changes.outputs.packages }}
+          PROMOTE_HOME_MANAGER: ${{ steps.changes.outputs.home-manager }}
+          PROMOTE_NIXOS: ${{ steps.changes.outputs.nixos }}
+        run: >-
+          go run ./cmd/ci-build promote
+          --packages="${PROMOTE_PACKAGES:-false}"
+          --home-manager="${PROMOTE_HOME_MANAGER:-false}"
+          --nixos="${PROMOTE_NIXOS:-false}"
+      - if: always() && !cancelled() && steps.changes.outcome == 'success'
+        uses: $/.github/actions/push-niks3
+        with:
+          tailscale-oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          tailscale-audience: ${{ secrets.TAILSCALE_AUDIENCE }}
+          tailscale-tags: ${{ secrets.TAILSCALE_TAGS }}
+          niks3-server-url: ${{ secrets.NIKS3_SERVER_URL }}
+          from-dir: ${{ env.CI_BUILD_OUT_PATHS_DIR }}
+          allow-pull-request: 'true'

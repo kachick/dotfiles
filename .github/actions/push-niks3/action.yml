@@ -1,5 +1,5 @@
 name: 'Push to niks3'
-description: 'Logs disk space, connects to Tailscale, and pushes build closures to niks3 on main'
+description: 'Logs disk space, connects to Tailscale, and pushes build closures to niks3'
 inputs:
   tailscale-oauth-client-id:
     description: 'Tailscale OAuth client ID'
@@ -29,6 +29,10 @@ inputs:
     description: 'Flake attribute to evaluate and pin after pushing closures'
     required: false
     default: ''
+  allow-pull-request:
+    description: 'Allow pushing on internal pull_request events (requires approved environment)'
+    required: false
+    default: 'false'
 runs:
   using: 'composite'
   steps:
@@ -36,7 +40,13 @@ runs:
       shell: bash
       run: df -h
     - name: Connect Tailscale and push build closures to niks3
-      if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.tailscale-oauth-client-id != '' }}
+      if: >-
+        ${{
+          inputs.tailscale-oauth-client-id != '' && (
+            (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-'))) ||
+            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && inputs.allow-pull-request == 'true')
+          )
+        }}
       shell: bash
       env:
         TAILSCALE_OAUTH_CLIENT_ID: ${{ inputs.tailscale-oauth-client-id }}
@@ -45,8 +55,9 @@ runs:
         NIKS3_SERVER_URL: ${{ inputs.niks3-server-url }}
         FROM_DIR: ${{ inputs.from-dir }}
         STORE_PATH: ${{ inputs.store-path }}
-        PIN_NAME: ${{ inputs.pin-name }}
-        PIN_FLAKE_ATTR: ${{ inputs.pin-flake-attr }}
+        # Only main updates persistent niks3 GC pins; non-main pushes stay unpinned so niks3 GC collects unmerged builds.
+        PIN_NAME: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.pin-name || '' }}
+        PIN_FLAKE_ATTR: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.pin-flake-attr || '' }}
       run: >-
         go run ./cmd/ci-build push
         --from-dir "$FROM_DIR"

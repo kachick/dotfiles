@@ -105,6 +105,7 @@ func TestSubcommandsReturnFlagErrors(t *testing.T) {
 		{name: "nixos", fn: func() error { return runNixos([]string{"--unknown-flag"}) }},
 		{name: "push", fn: func() error { return runPush([]string{"--unknown-flag"}) }},
 		{name: "pin", fn: func() error { return runPin([]string{"--unknown-flag"}) }},
+		{name: "promote", fn: func() error { return runPromote([]string{"--unknown-flag"}) }},
 		{name: "warmup", fn: func() error { return runWarmup([]string{"--unknown-flag"}) }},
 		{name: "sync-workflows", fn: func() error { return runSyncWorkflows([]string{"--unknown-flag"}) }},
 		{name: "changes", fn: func() error { return runChanges([]string{"--unknown-flag"}, io.Discard) }},
