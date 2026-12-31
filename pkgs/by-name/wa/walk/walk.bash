@@ -19,4 +19,4 @@ fd --type f --hidden --follow --exclude .git -- . "$@" |
 		--with-shell 'bash -c' \
 		--preview 'preview -- {}' \
 		--preview-window 'right,60%,~3' \
-		--bind 'enter:become(case {} in *.md|*.markdown) exec leaf -- {} ;; *) exec "$EDITOR" -- {} ;; esac)'
+		--bind 'enter:become(case {} in *.md|*.markdown) exec mdd -- {} ;; *) exec "$EDITOR" -- {} ;; esac)'

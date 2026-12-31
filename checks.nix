@@ -147,12 +147,6 @@ let
       target = "config/helix/languages.toml (language-server.rumdl)";
     }
     {
-      name = "leaf-markdown-viewer";
-      upstream = upstreamPkgs.leaf-markdown-viewer.version;
-      minVersion = systemPackages.leaf-markdown-viewer.version;
-      target = "pkgs/by-name/le/leaf-markdown-viewer";
-    }
-    {
       name = "tpm2-totp";
       upstream = upstreamPkgs.tpm2-totp.version;
       minVersion = "0.3.1";

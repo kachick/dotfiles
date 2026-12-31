@@ -36,8 +36,8 @@ jobs:
           - conoha-cli
           - filen-cli-rs
           - gh-actions-lock
-          - leaf-markdown-viewer
           - lima
+          - mddog
           - rclone-ui
           - shuck
           # END MANAGED PACKAGES

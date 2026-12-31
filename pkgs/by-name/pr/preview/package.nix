@@ -10,13 +10,11 @@ pkgs.writeShellApplication rec {
   # - vim https://github.com/imsnif/kdl.vim
   runtimeInputs = with pkgs; [
     file # Detect file/mime type
-    coreutils # For `basename`
     chawan # html
     bat # code
     hexyl # binary
     less # Pager for hexyl. See https://github.com/sharkdp/hexyl/issues/40
     # libsixel
-    local.leaf-markdown-viewer
     local.la # directory
   ];
   # Especially provided for fzf: https://github.com/junegunn/fzf/issues/2855#issuecomment-1164015794
