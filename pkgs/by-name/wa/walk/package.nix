@@ -7,6 +7,7 @@ pkgs.writeShellApplication rec {
     fd
     local.preview
     local.leaf-markdown-viewer
+    local.mddog
   ];
   meta = {
     description = "Fuzzy finder for file path";

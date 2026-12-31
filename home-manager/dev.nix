@@ -48,6 +48,7 @@ in
     packages =
       (with pkgs; [
         local.leaf-markdown-viewer # leaf
+        local.mddog # mdd
         _7zz # `7zz` - 7zip. Command is not 7zip.
 
         jujutsu # `jj`
@@ -211,6 +212,7 @@ in
 
   xdg.configFile."rumdl/rumdl.toml".source = ../config/rumdl/rumdl.toml;
   xdg.configFile."fastfetch/config.jsonc".source = ../config/fastfetch/config.jsonc;
+  xdg.configFile."mddog/config.toml".source = ../config/mddog/config.toml;
 
   # Native Ruby extensions link via RPATH to /nix/store paths for libruby and C libraries.
   # User gem directories are outside Nix GC roots, so Ruby updates or dependency rebuilds plus GC break them with LoadError.

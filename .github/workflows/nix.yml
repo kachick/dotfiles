@@ -248,6 +248,9 @@ jobs:
           - name: loopboot-usb
             run: go run ./cmd/ci-build package loopboot-usb
 
+          - name: mddog
+            run: go run ./cmd/ci-build package mddog
+
           - name: mozc-config
             run: go run ./cmd/ci-build package mozc-config
 

@@ -38,6 +38,7 @@ jobs:
           - gh-actions-lock
           - leaf-markdown-viewer
           - lima
+          - mddog
           - rclone-ui
           - shuck
           # END MANAGED PACKAGES
