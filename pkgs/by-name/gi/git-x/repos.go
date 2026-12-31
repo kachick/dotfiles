@@ -24,6 +24,7 @@ import (
 const (
 	defaultReposTimeout    = 60 * time.Second
 	maxCapturedOutputBytes = 1 << 20 // 1 MiB per stream per repository
+	maxReposConfigBytes    = 1 << 20 // 1 MiB config file or stdin limit
 )
 
 type reposConfig struct {
@@ -34,7 +35,7 @@ type reposSubcommand struct {
 	name        string
 	description string
 	newFlags    func(stderr io.Writer) *flag.FlagSet
-	run         func(args []string, stdout, stderr io.Writer) error
+	run         func(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 }
 
 func allReposSubcommands() []reposSubcommand {
@@ -47,6 +48,15 @@ func allReposSubcommands() []reposSubcommand {
 				return fs
 			},
 			run: runReposStatus,
+		},
+		{
+			name:        "sync",
+			description: "Clone missing repositories and fast-forward default branches in parallel",
+			newFlags: func(stderr io.Writer) *flag.FlagSet {
+				fs, _ := newReposSyncFlagSet(stderr)
+				return fs
+			},
+			run: runReposSync,
 		},
 		{
 			name:        "exec",
@@ -78,14 +88,14 @@ func reposCommandSpecs() []cliCommandSpec {
 
 func printReposUsage(w io.Writer) {
 	fmt.Fprintf(w, "Usage: git x repos <subcommand> [options]\n\n")
-	fmt.Fprintf(w, "Inspect and run commands across clean-bare repositories in parallel.\n\n")
+	fmt.Fprintf(w, "Inspect, sync, and run commands across clean-bare repositories in parallel.\n\n")
 	fmt.Fprintf(w, "Subcommands:\n")
 	for _, sub := range allReposSubcommands() {
 		fmt.Fprintf(w, "  %-12s%s\n", sub.name, sub.description)
 	}
 }
 
-func runRepos(args []string, stdout, stderr io.Writer) error {
+func runRepos(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		printReposUsage(stderr)
 		return flag.ErrHelp
@@ -105,7 +115,7 @@ func runRepos(args []string, stdout, stderr io.Writer) error {
 
 	for _, sub := range allReposSubcommands() {
 		if sub.name == subcmd {
-			return sub.run(rest, stdout, stderr)
+			return sub.run(rest, stdin, stdout, stderr)
 		}
 	}
 
@@ -126,7 +136,7 @@ type commonReposOptions struct {
 }
 
 func registerCommonReposFlags(fs *flag.FlagSet, opts *commonReposOptions) {
-	fs.StringVar(&opts.configPath, "config", "", "path to optional JSON file listing target repositories")
+	fs.StringVar(&opts.configPath, "config", "", "path to optional JSON file listing target repositories (use - for stdin)")
 	fs.StringVar(&opts.match, "match", "", "filter repositories containing this substring")
 	fs.IntVar(&opts.jobs, "jobs", defaultReposJobs(), "maximum number of repositories to process in parallel")
 	fs.DurationVar(&opts.timeout, "timeout", defaultReposTimeout, "per-repository command timeout")
@@ -162,9 +172,31 @@ func newReposStatusFlagSet(stderr io.Writer) (*flag.FlagSet, *reposStatusOptions
 	return fs, opts
 }
 
+type reposSyncOptions struct {
+	commonReposOptions
+	trust    bool
+	failFast bool
+}
+
+func newReposSyncFlagSet(stderr io.Writer) (*flag.FlagSet, *reposSyncOptions) {
+	opts := &reposSyncOptions{}
+	fs := flag.NewFlagSet("git-x repos sync", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	registerCommonReposFlags(fs, &opts.commonReposOptions)
+	fs.BoolVar(&opts.trust, "trust", false, "run direnv allow if .envrc exists when cloning a repository")
+	fs.BoolVar(&opts.failFast, "fail-fast", false, "stop starting remaining syncs after the first failure")
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "Usage: git x repos sync [options]\n\n")
+		fmt.Fprintf(stderr, "Clone missing repositories from --config and fast-forward default branches in parallel.\n\n")
+		fs.PrintDefaults()
+	}
+	return fs, opts
+}
+
 type reposExecOptions struct {
 	commonReposOptions
-	failFast bool
+	dirtyOnly bool
+	failFast  bool
 }
 
 func newReposExecFlagSet(stderr io.Writer) (*flag.FlagSet, *reposExecOptions) {
@@ -172,6 +204,7 @@ func newReposExecFlagSet(stderr io.Writer) (*flag.FlagSet, *reposExecOptions) {
 	fs := flag.NewFlagSet("git-x repos exec", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	registerCommonReposFlags(fs, &opts.commonReposOptions)
+	fs.BoolVar(&opts.dirtyOnly, "dirty", false, "run only in dirty repositories")
 	fs.BoolVar(&opts.failFast, "fail-fast", false, "stop starting remaining commands after the first failure")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: git x repos exec [options] -- <command> [args...]\n\n")
@@ -182,14 +215,40 @@ func newReposExecFlagSet(stderr io.Writer) (*flag.FlagSet, *reposExecOptions) {
 }
 
 type discoveredRepo struct {
-	name string
-	dir  string
+	name     string
+	dir      string
+	cloneURL string
 }
 
-func loadReposConfig(path string) (reposConfig, error) {
-	data, err := os.ReadFile(path)
+func readBoundedConfig(r io.Reader, source string) ([]byte, error) {
+	if r == nil {
+		return nil, fmt.Errorf("read config %s: nil reader", source)
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxReposConfigBytes+1))
 	if err != nil {
-		return reposConfig{}, fmt.Errorf("read config %s: %w", path, err)
+		return nil, fmt.Errorf("read config %s: %w", source, err)
+	}
+	if len(data) > maxReposConfigBytes {
+		return nil, fmt.Errorf("config %s exceeds %d byte limit", source, maxReposConfigBytes)
+	}
+	return data, nil
+}
+
+func loadReposConfig(path string, stdin io.Reader) (reposConfig, error) {
+	var data []byte
+	var err error
+	if path == "-" {
+		data, err = readBoundedConfig(stdin, "stdin")
+	} else {
+		f, openErr := os.Open(path)
+		if openErr != nil {
+			return reposConfig{}, fmt.Errorf("read config %s: %w", path, openErr)
+		}
+		defer f.Close()
+		data, err = readBoundedConfig(f, path)
+	}
+	if err != nil {
+		return reposConfig{}, err
 	}
 	var cfg reposConfig
 	if err := json.Unmarshal(data, &cfg, json.RejectUnknownMembers(true)); err != nil {
@@ -198,31 +257,80 @@ func loadReposConfig(path string) (reposConfig, error) {
 	return cfg, nil
 }
 
-func resolveConfigRepoPath(entry string, roots []string) (string, error) {
+type resolvedConfigEntry struct {
+	dir      string
+	cloneURL string
+}
+
+func resolveConfigRepoEntry(entry string, roots []string, allowMissing bool) (resolvedConfigEntry, error) {
 	if entry == "" || strings.ContainsRune(entry, '\x00') {
-		return "", fmt.Errorf("invalid repository entry %q", entry)
+		return resolvedConfigEntry{}, fmt.Errorf("invalid repository entry %q", entry)
 	}
 	cleanEntry := filepath.Clean(entry)
 	if filepath.IsAbs(cleanEntry) {
 		if !isDir(cleanEntry) {
-			return "", fmt.Errorf("configured repository directory not found: %s", cleanEntry)
+			return resolvedConfigEntry{}, fmt.Errorf("configured repository directory not found: %s", cleanEntry)
 		}
-		return cleanEntry, nil
+		return resolvedConfigEntry{dir: cleanEntry}, nil
 	}
 	if cleanEntry == "." || cleanEntry == ".." || strings.HasPrefix(cleanEntry, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("repository entry %q escapes root directory", entry)
+		return resolvedConfigEntry{}, fmt.Errorf("repository entry %q escapes root directory", entry)
 	}
-	for _, root := range roots {
-		cleanRoot := filepath.Clean(root)
-		candidate := filepath.Join(cleanRoot, cleanEntry)
-		if !isSameOrInside(cleanRoot, candidate) {
-			return "", fmt.Errorf("repository entry %q escapes root directory %s", entry, cleanRoot)
-		}
-		if isDir(candidate) {
-			return candidate, nil
+
+	// First match relative paths directly under repo roots (e.g. github.com/owner/repo or nested GitLab groups).
+	if !strings.Contains(entry, "://") && !strings.Contains(entry, ":") {
+		for _, root := range roots {
+			cleanRoot := filepath.Clean(root)
+			candidate := filepath.Join(cleanRoot, cleanEntry)
+			if !isSameOrInside(cleanRoot, candidate) {
+				return resolvedConfigEntry{}, fmt.Errorf("repository entry %q escapes root directory %s", entry, cleanRoot)
+			}
+			if isDir(candidate) {
+				return resolvedConfigEntry{dir: candidate}, nil
+			}
 		}
 	}
-	return "", fmt.Errorf("configured repository not found under repo roots: %s", entry)
+
+	// Fall back to repository specs (owner/repo, host/owner/repo, or URLs) so gh output works directly.
+	host, owner, repo, cloneURL, specErr := resolveRepoSpec(entry, "")
+	if specErr == nil {
+		rel := filepath.Join(host, owner, repo)
+		for _, root := range roots {
+			cleanRoot := filepath.Clean(root)
+			candidate := filepath.Join(cleanRoot, rel)
+			if !isSameOrInside(cleanRoot, candidate) {
+				return resolvedConfigEntry{}, fmt.Errorf("repository entry %q escapes root directory %s", entry, cleanRoot)
+			}
+			if isDir(candidate) {
+				return resolvedConfigEntry{dir: candidate, cloneURL: cloneURL}, nil
+			}
+		}
+		if allowMissing {
+			if len(roots) == 0 {
+				return resolvedConfigEntry{}, errors.New("no repository root directories resolved")
+			}
+			cleanRoot := filepath.Clean(roots[0])
+			candidate := filepath.Join(cleanRoot, rel)
+			if !isSameOrInside(cleanRoot, candidate) {
+				return resolvedConfigEntry{}, fmt.Errorf("repository entry %q escapes root directory %s", entry, cleanRoot)
+			}
+			return resolvedConfigEntry{dir: candidate, cloneURL: cloneURL}, nil
+		}
+		return resolvedConfigEntry{}, fmt.Errorf("configured repository not found under repo roots: %s", entry)
+	}
+
+	if allowMissing {
+		return resolvedConfigEntry{}, fmt.Errorf("cannot resolve repository %q: %w", entry, specErr)
+	}
+	return resolvedConfigEntry{}, fmt.Errorf("configured repository not found under repo roots: %s", entry)
+}
+
+func resolveConfigRepoPath(entry string, roots []string) (string, error) {
+	resolved, err := resolveConfigRepoEntry(entry, roots, false)
+	if err != nil {
+		return "", err
+	}
+	return resolved.dir, nil
 }
 
 func sortRootsLongestFirst(roots []string) []string {
@@ -236,57 +344,67 @@ func sortRootsLongestFirst(roots []string) []string {
 	return sorted
 }
 
-func discoverTargetRepos(opts commonReposOptions) ([]discoveredRepo, error) {
+func discoverTargetRepos(opts commonReposOptions, stdin io.Reader, allowMissing bool) ([]discoveredRepo, error) {
 	roots, err := resolveRepoRoots()
 	if err != nil {
 		return nil, err
 	}
 	sortedRoots := sortRootsLongestFirst(roots)
 
-	var repoDirs []string
+	var entries []resolvedConfigEntry
 	if opts.configPath != "" {
-		cfg, err := loadReposConfig(opts.configPath)
+		cfg, err := loadReposConfig(opts.configPath, stdin)
 		if err != nil {
 			return nil, err
 		}
-		repoDirs = make([]string, 0, len(cfg.Repos))
-		for _, entry := range cfg.Repos {
-			resolved, err := resolveConfigRepoPath(entry, roots)
+		entries = make([]resolvedConfigEntry, 0, len(cfg.Repos))
+		for _, raw := range cfg.Repos {
+			resolved, err := resolveConfigRepoEntry(raw, roots, allowMissing)
 			if err != nil {
 				return nil, err
 			}
-			repoDirs = append(repoDirs, resolved)
+			entries = append(entries, resolved)
 		}
-		slices.Sort(repoDirs)
-		repoDirs = slices.Compact(repoDirs)
+		slices.SortFunc(entries, func(a, b resolvedConfigEntry) int {
+			return strings.Compare(a.dir, b.dir)
+		})
+		entries = slices.CompactFunc(entries, func(a, b resolvedConfigEntry) bool {
+			return a.dir == b.dir
+		})
 	} else {
-		repoDirs, err = listReposInRoots(roots)
+		repoDirs, err := listReposInRoots(roots)
 		if err != nil {
 			return nil, err
 		}
+		entries = make([]resolvedConfigEntry, 0, len(repoDirs))
+		for _, dir := range repoDirs {
+			entries = append(entries, resolvedConfigEntry{dir: dir})
+		}
 	}
 
-	targets := make([]discoveredRepo, 0, len(repoDirs))
-	for _, dir := range repoDirs {
-		name := relativeToRoots(dir, sortedRoots)
+	targets := make([]discoveredRepo, 0, len(entries))
+	for _, entry := range entries {
+		name := relativeToRoots(entry.dir, sortedRoots)
 		if opts.match != "" && !strings.Contains(name, opts.match) {
 			continue
 		}
 		targets = append(targets, discoveredRepo{
-			name: name,
-			dir:  dir,
+			name:     name,
+			dir:      entry.dir,
+			cloneURL: entry.cloneURL,
 		})
 	}
 	return targets, nil
 }
 
 type targetWorktree struct {
-	path   string
-	branch string
-	bare   bool
+	commonDir string
+	path      string
+	branch    string
+	bare      bool
 }
 
-func resolveTargetWorktree(repoDir string) (targetWorktree, error) {
+func resolveTargetWorktree(repoDir string, requireDefault bool) (targetWorktree, error) {
 	// Probe repoDir in isolation so caller GIT_DIR/GIT_WORK_TREE never redirects discovery.
 	r := gitcmd.NewIsolated(repoDir, io.Discard, io.Discard)
 	commonDir, err := r.Output("rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -308,7 +426,7 @@ func resolveTargetWorktree(repoDir string) (targetWorktree, error) {
 	}
 	if len(wts) == 0 {
 		if isBare {
-			return targetWorktree{bare: true}, nil
+			return targetWorktree{commonDir: commonDir, bare: true}, nil
 		}
 		return targetWorktree{}, errors.New("no active worktree found")
 	}
@@ -318,19 +436,26 @@ func resolveTargetWorktree(repoDir string) (targetWorktree, error) {
 		for _, wt := range wts {
 			if wt.Branch == defaultBranch {
 				return targetWorktree{
-					path:   wt.Path,
-					branch: wt.Branch,
+					commonDir: commonDir,
+					path:      wt.Path,
+					branch:    wt.Branch,
 				}, nil
 			}
 		}
+		if requireDefault {
+			return targetWorktree{}, fmt.Errorf("default branch %q has no active worktree", defaultBranch)
+		}
+	} else if requireDefault {
+		return targetWorktree{}, errors.New("cannot detect default branch")
 	}
 
 	slices.SortFunc(wts, func(a, b gitcmd.Worktree) int {
 		return strings.Compare(a.Path, b.Path)
 	})
 	return targetWorktree{
-		path:   wts[0].Path,
-		branch: wts[0].Branch,
+		commonDir: commonDir,
+		path:      wts[0].Path,
+		branch:    wts[0].Branch,
 	}, nil
 }
 
@@ -410,8 +535,52 @@ func parsePorcelainV2Status(raw []byte) (branch string, changed, untracked, ahea
 	return branch, changed, untracked, ahead, behind, nil
 }
 
+type worktreeStatus struct {
+	branch    string
+	changed   int
+	untracked int
+	ahead     int
+	behind    int
+}
+
+func inspectWorktreeStatus(ctx context.Context, timeout time.Duration, worktreePath string) (worktreeStatus, error) {
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v2", "--branch", "-z")
+	cmd.Dir = worktreePath
+	cmd.Env = append(gitcmd.IsolatedEnv(os.Environ()), "GIT_OPTIONAL_LOCKS=0")
+
+	stdout := &limitedBuffer{limit: maxCapturedOutputBytes}
+	stderr := &limitedBuffer{limit: maxCapturedOutputBytes}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			msg = fmt.Sprintf("timed out after %s", timeout)
+		} else if msg == "" {
+			msg = err.Error()
+		}
+		return worktreeStatus{}, errors.New(msg)
+	}
+	if stdout.truncated {
+		return worktreeStatus{}, errors.New("git status output exceeded 1 MiB limit")
+	}
+
+	branch, changed, untracked, ahead, behind, err := parsePorcelainV2Status(stdout.buf.Bytes())
+	if err != nil {
+		return worktreeStatus{}, err
+	}
+	return worktreeStatus{
+		branch:    branch,
+		changed:   changed,
+		untracked: untracked,
+		ahead:     ahead,
+		behind:    behind,
+	}, nil
+}
+
 func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo discoveredRepo) repoStatusResult {
-	target, err := resolveTargetWorktree(repo.dir)
+	target, err := resolveTargetWorktree(repo.dir, false)
 	if err != nil {
 		return repoStatusResult{
 			Repo:  repo.name,
@@ -429,41 +598,7 @@ func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo d
 	ctx, cancel := context.WithTimeout(parentCtx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v2", "--branch", "-z")
-	cmd.Dir = target.path
-	cmd.Env = append(gitcmd.IsolatedEnv(os.Environ()), "GIT_OPTIONAL_LOCKS=0")
-
-	stdout := &limitedBuffer{limit: maxCapturedOutputBytes}
-	stderr := &limitedBuffer{limit: maxCapturedOutputBytes}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			msg = fmt.Sprintf("timed out after %s", timeout)
-		} else if msg == "" {
-			msg = err.Error()
-		}
-		return repoStatusResult{
-			Repo:     repo.name,
-			Worktree: target.path,
-			Branch:   target.branch,
-			State:    "error",
-			Error:    msg,
-		}
-	}
-	if stdout.truncated {
-		return repoStatusResult{
-			Repo:     repo.name,
-			Worktree: target.path,
-			Branch:   target.branch,
-			State:    "error",
-			Error:    "git status output exceeded 1 MiB limit",
-		}
-	}
-
-	branch, changed, untracked, ahead, behind, err := parsePorcelainV2Status(stdout.buf.Bytes())
+	st, err := inspectWorktreeStatus(ctx, timeout, target.path)
 	if err != nil {
 		return repoStatusResult{
 			Repo:     repo.name,
@@ -473,12 +608,13 @@ func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo d
 			Error:    err.Error(),
 		}
 	}
+	branch := st.branch
 	if branch == "" {
 		branch = target.branch
 	}
 
 	state := "clean"
-	if changed > 0 || untracked > 0 {
+	if st.changed > 0 || st.untracked > 0 {
 		state = "dirty"
 	}
 	return repoStatusResult{
@@ -486,10 +622,10 @@ func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo d
 		Worktree:  target.path,
 		Branch:    branch,
 		State:     state,
-		Changed:   changed,
-		Untracked: untracked,
-		Ahead:     ahead,
-		Behind:    behind,
+		Changed:   st.changed,
+		Untracked: st.untracked,
+		Ahead:     st.ahead,
+		Behind:    st.behind,
 	}
 }
 
@@ -518,7 +654,7 @@ func runParallelRepos[T any](ctx context.Context, repos []discoveredRepo, jobs i
 	return results
 }
 
-func runReposStatus(args []string, stdout, stderr io.Writer) error {
+func runReposStatus(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs, opts := newReposStatusFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -531,7 +667,7 @@ func runReposStatus(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	repos, err := discoverTargetRepos(opts.commonReposOptions)
+	repos, err := discoverTargetRepos(opts.commonReposOptions, stdin, false)
 	if err != nil {
 		return err
 	}
@@ -608,6 +744,279 @@ func orDash(s string) string {
 	return s
 }
 
+func runGitIsolatedContext(ctx context.Context, timeout time.Duration, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Env = gitcmd.IsolatedEnv(os.Environ())
+
+	stdout := &limitedBuffer{limit: maxCapturedOutputBytes}
+	stderr := &limitedBuffer{limit: maxCapturedOutputBytes}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = strings.TrimSpace(stdout.String())
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			msg = fmt.Sprintf("timed out after %s", timeout)
+		} else if msg == "" {
+			msg = err.Error()
+		}
+		return "", errors.New(msg)
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+type repoSyncResult struct {
+	Repo     string `json:"repo"`
+	Worktree string `json:"worktree,omitzero"`
+	Branch   string `json:"branch,omitzero"`
+	Action   string `json:"action"`
+	Before   string `json:"before,omitzero"`
+	After    string `json:"after,omitzero"`
+	Error    string `json:"error,omitzero"`
+}
+
+func syncOneRepo(parentCtx context.Context, timeout time.Duration, trust bool, repo discoveredRepo) repoSyncResult {
+	if err := parentCtx.Err(); err != nil {
+		return repoSyncResult{
+			Repo:   repo.name,
+			Action: "skipped",
+			Error:  err.Error(),
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(parentCtx, timeout)
+	defer cancel()
+
+	gitDir := filepath.Join(repo.dir, ".git")
+	if _, statErr := os.Stat(gitDir); os.IsNotExist(statErr) {
+		if repo.cloneURL == "" {
+			return repoSyncResult{
+				Repo:   repo.name,
+				Action: "error",
+				Error:  "repository not found locally and has no clone URL",
+			}
+		}
+		if err := os.MkdirAll(repo.dir, 0o755); err != nil {
+			return repoSyncResult{
+				Repo:   repo.name,
+				Action: "error",
+				Error:  fmt.Sprintf("create repository directory %s: %v", repo.dir, err),
+			}
+		}
+		if _, err := runGitIsolatedContext(ctx, timeout, "", "clone", "--bare", "--", repo.cloneURL, gitDir); err != nil {
+			_ = os.Remove(repo.dir)
+			return repoSyncResult{
+				Repo:   repo.name,
+				Action: "error",
+				Error:  err.Error(),
+			}
+		}
+
+		var initOut bytes.Buffer
+		initErr := &limitedBuffer{limit: maxCapturedOutputBytes}
+		if err := initCleanBare(repo.dir, trust, &initOut, initErr); err != nil {
+			msg := strings.TrimSpace(initErr.String())
+			if msg == "" {
+				msg = err.Error()
+			}
+			return repoSyncResult{
+				Repo:   repo.name,
+				Action: "error",
+				Error:  msg,
+			}
+		}
+
+		wtPath := strings.TrimSpace(initOut.String())
+		branch, _ := runGitIsolatedContext(ctx, timeout, wtPath, "symbolic-ref", "--short", "HEAD")
+		after, _ := runGitIsolatedContext(ctx, timeout, wtPath, "rev-parse", "HEAD")
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: wtPath,
+			Branch:   branch,
+			Action:   "cloned",
+			After:    after,
+		}
+	} else if statErr != nil {
+		return repoSyncResult{
+			Repo:   repo.name,
+			Action: "error",
+			Error:  statErr.Error(),
+		}
+	}
+
+	target, err := resolveTargetWorktree(repo.dir, true)
+	if err != nil {
+		return repoSyncResult{
+			Repo:   repo.name,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+	if target.bare {
+		return repoSyncResult{
+			Repo:   repo.name,
+			Action: "error",
+			Error:  "bare repository has no active default branch worktree",
+		}
+	}
+
+	st, err := inspectWorktreeStatus(ctx, timeout, target.path)
+	if err != nil {
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: target.path,
+			Branch:   target.branch,
+			Action:   "error",
+			Error:    err.Error(),
+		}
+	}
+	if st.changed > 0 || st.untracked > 0 {
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: target.path,
+			Branch:   target.branch,
+			Action:   "error",
+			Error:    "default branch worktree is dirty",
+		}
+	}
+
+	before, _ := runGitIsolatedContext(ctx, timeout, target.path, "rev-parse", "HEAD")
+	commonRunner := gitcmd.NewIsolated(target.commonDir, io.Discard, io.Discard)
+	remote, err := detectUpstreamRemote(commonRunner)
+	if err != nil {
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: target.path,
+			Branch:   target.branch,
+			Action:   "error",
+			Before:   before,
+			Error:    err.Error(),
+		}
+	}
+
+	if _, err := runGitIsolatedContext(ctx, timeout, target.commonDir, "remote", "update", remote, "--prune"); err != nil {
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: target.path,
+			Branch:   target.branch,
+			Action:   "error",
+			Before:   before,
+			Error:    err.Error(),
+		}
+	}
+	if _, err := runGitIsolatedContext(ctx, timeout, target.path, "pull", "--ff-only", "--prune", "--", remote, target.branch); err != nil {
+		return repoSyncResult{
+			Repo:     repo.name,
+			Worktree: target.path,
+			Branch:   target.branch,
+			Action:   "error",
+			Before:   before,
+			Error:    err.Error(),
+		}
+	}
+
+	after, _ := runGitIsolatedContext(ctx, timeout, target.path, "rev-parse", "HEAD")
+	action := "up-to-date"
+	if before != after {
+		action = "updated"
+	}
+	return repoSyncResult{
+		Repo:     repo.name,
+		Worktree: target.path,
+		Branch:   target.branch,
+		Action:   action,
+		Before:   before,
+		After:    after,
+	}
+}
+
+func formatRepoSyncLine(res repoSyncResult) string {
+	switch res.Action {
+	case "error", "skipped":
+		return fmt.Sprintf("%-40s  %-16s  %s: %s", res.Repo, orDash(res.Branch), res.Action, res.Error)
+	case "updated":
+		return fmt.Sprintf("%-40s  %-16s  updated (%s..%s)", res.Repo, orDash(res.Branch), shortSHA(res.Before), shortSHA(res.After))
+	case "cloned":
+		if res.After != "" {
+			return fmt.Sprintf("%-40s  %-16s  cloned (%s)", res.Repo, orDash(res.Branch), shortSHA(res.After))
+		}
+		return fmt.Sprintf("%-40s  %-16s  cloned", res.Repo, orDash(res.Branch))
+	default:
+		return fmt.Sprintf("%-40s  %-16s  %s", res.Repo, orDash(res.Branch), res.Action)
+	}
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return orDash(sha)
+}
+
+func runReposSync(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs, opts := newReposSyncFlagSet(stderr)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if len(fs.Args()) != 0 {
+		fs.Usage()
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if err := validateCommonReposOptions(opts.commonReposOptions); err != nil {
+		return err
+	}
+
+	repos, err := discoverTargetRepos(opts.commonReposOptions, stdin, true)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	results := runParallelRepos(ctx, repos, opts.jobs, func(runCtx context.Context, repo discoveredRepo) repoSyncResult {
+		res := syncOneRepo(runCtx, opts.timeout, opts.trust, repo)
+		if opts.failFast && res.Action == "error" {
+			cancel()
+		}
+		return res
+	})
+
+	errorCount := 0
+	for _, res := range results {
+		if res.Action == "error" {
+			errorCount++
+		}
+	}
+
+	if opts.jsonOut {
+		data, err := json.Marshal(results)
+		if err != nil {
+			return fmt.Errorf("marshal sync JSON: %w", err)
+		}
+		if _, err := fmt.Fprintf(stdout, "%s\n", data); err != nil {
+			return err
+		}
+	} else {
+		for _, res := range results {
+			if _, err := fmt.Fprintln(stdout, formatRepoSyncLine(res)); err != nil {
+				return err
+			}
+		}
+	}
+
+	if errorCount > 0 {
+		return fmt.Errorf("%d repository sync(s) failed", errorCount)
+	}
+	return nil
+}
+
 type repoExecResult struct {
 	Repo      string `json:"repo"`
 	Worktree  string `json:"worktree,omitzero"`
@@ -620,7 +1029,7 @@ type repoExecResult struct {
 	Error     string `json:"error,omitzero"`
 }
 
-func runOneRepoExec(parentCtx context.Context, timeout time.Duration, repo discoveredRepo, argv []string) repoExecResult {
+func runOneRepoExec(parentCtx context.Context, opts reposExecOptions, repo discoveredRepo, argv []string) repoExecResult {
 	if err := parentCtx.Err(); err != nil {
 		return repoExecResult{
 			Repo:     repo.name,
@@ -630,7 +1039,7 @@ func runOneRepoExec(parentCtx context.Context, timeout time.Duration, repo disco
 		}
 	}
 
-	target, err := resolveTargetWorktree(repo.dir)
+	target, err := resolveTargetWorktree(repo.dir, true)
 	if err != nil {
 		return repoExecResult{
 			Repo:     repo.name,
@@ -647,8 +1056,31 @@ func runOneRepoExec(parentCtx context.Context, timeout time.Duration, repo disco
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(parentCtx, timeout)
+	ctx, cancel := context.WithTimeout(parentCtx, opts.timeout)
 	defer cancel()
+
+	if opts.dirtyOnly {
+		st, err := inspectWorktreeStatus(ctx, opts.timeout, target.path)
+		if err != nil {
+			return repoExecResult{
+				Repo:     repo.name,
+				Worktree: target.path,
+				Branch:   target.branch,
+				ExitCode: -1,
+				Error:    err.Error(),
+			}
+		}
+		if st.changed == 0 && st.untracked == 0 {
+			return repoExecResult{
+				Repo:     repo.name,
+				Worktree: target.path,
+				Branch:   target.branch,
+				Skipped:  true,
+				ExitCode: 0,
+				Error:    "repository is clean",
+			}
+		}
+	}
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = target.path
@@ -668,7 +1100,7 @@ func runOneRepoExec(parentCtx context.Context, timeout time.Duration, repo disco
 			exitCode = exitErr.ExitCode()
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			errMsg = fmt.Sprintf("timed out after %s", timeout)
+			errMsg = fmt.Sprintf("timed out after %s", opts.timeout)
 		} else {
 			errMsg = err.Error()
 		}
@@ -686,7 +1118,7 @@ func runOneRepoExec(parentCtx context.Context, timeout time.Duration, repo disco
 	}
 }
 
-func runReposExec(args []string, stdout, stderr io.Writer) error {
+func runReposExec(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs, opts := newReposExecFlagSet(stderr)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -700,7 +1132,7 @@ func runReposExec(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	repos, err := discoverTargetRepos(opts.commonReposOptions)
+	repos, err := discoverTargetRepos(opts.commonReposOptions, stdin, false)
 	if err != nil {
 		return err
 	}
@@ -709,7 +1141,7 @@ func runReposExec(args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 
 	results := runParallelRepos(ctx, repos, opts.jobs, func(runCtx context.Context, repo discoveredRepo) repoExecResult {
-		res := runOneRepoExec(runCtx, opts.timeout, repo, argv)
+		res := runOneRepoExec(runCtx, *opts, repo, argv)
 		if opts.failFast && !res.Skipped && res.ExitCode != 0 {
 			cancel()
 		}

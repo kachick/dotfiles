@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -168,5 +169,130 @@ func TestReposExecConfigTimeoutAndFailFast(t *testing.T) {
 	}
 	if len(execResults) != 3 || execResults[0].ExitCode != 7 || !execResults[1].Skipped {
 		t.Fatalf("expected first fail and second skipped, got %+v", execResults)
+	}
+}
+
+func TestReposExecDirtyAndFailClosedDefaultBranch(t *testing.T) {
+	isolateEnv(t)
+	root := t.TempDir()
+	t.Setenv("GIT_X_ROOT", root)
+
+	_, cleanWT := createCleanBareTestRepo(t, root, "github.com", "org", "a-clean", true)
+	_, dirtyWT := createCleanBareTestRepo(t, root, "github.com", "org", "b-dirty", true)
+	writeTestFile(t, filepath.Join(dirtyWT, "change.txt"), "dirty\n")
+
+	// Repo with only a feature branch worktree (no default branch worktree).
+	featRepoDir, featMainWT := createCleanBareTestRepo(t, root, "github.com", "org", "c-feature-only", true)
+	featGitDir := filepath.Join(featRepoDir, ".git")
+	runTestGit(t, featGitDir, "worktree", "add", "-b", "feat/topic", filepath.Join(featRepoDir, "feat-topic"), "main")
+	runTestGit(t, featGitDir, "worktree", "remove", featMainWT)
+
+	var stdout, stderr bytes.Buffer
+	stdin := strings.NewReader(`{"repos": ["org/a-clean", "org/b-dirty"]}`)
+	if err := runGitX([]string{"repos", "exec", "--config", "-", "--dirty", "--json", "--", "pwd"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("repos exec --dirty failed: %v\nstderr: %s", err, stderr.String())
+	}
+	var execResults []repoExecResult
+	if err := json.Unmarshal(stdout.Bytes(), &execResults); err != nil {
+		t.Fatalf("unmarshal exec JSON: %v", err)
+	}
+	if len(execResults) != 2 {
+		t.Fatalf("got %d results, want 2", len(execResults))
+	}
+	if !execResults[0].Skipped || execResults[0].Worktree != cleanWT || execResults[0].ExitCode != 0 {
+		t.Fatalf("expected clean repo to be skipped, got %+v", execResults[0])
+	}
+	if execResults[1].Skipped || strings.TrimSpace(execResults[1].Stdout) != dirtyWT {
+		t.Fatalf("expected dirty repo to execute pwd, got %+v", execResults[1])
+	}
+
+	// Exec must fail closed instead of falling back to an unrelated feature branch worktree.
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/c-feature-only"]}`)
+	err := runGitX([]string{"repos", "exec", "--config", "-", "--json", "--", "pwd"}, stdin, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error when default branch worktree is missing")
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &execResults); err != nil {
+		t.Fatalf("unmarshal fail-closed JSON: %v", err)
+	}
+	if len(execResults) != 1 || !strings.Contains(execResults[0].Error, `default branch "main" has no active worktree`) {
+		t.Fatalf("expected default branch missing error, got %+v", execResults)
+	}
+}
+
+func TestReposSyncClonesRefreshesAndProtectsDirty(t *testing.T) {
+	isolateEnv(t)
+	root := t.TempDir()
+	t.Setenv("GIT_X_ROOT", root)
+
+	remoteA := setupInitSeedRepo(t, "main", false)
+	remoteB := setupInitSeedRepo(t, "main", false)
+
+	cfgPath := filepath.Join(t.TempDir(), "gitconfig")
+	cfgContent := fmt.Sprintf(`[url %q]
+	insteadOf = https://github.com/org/alpha.git
+[url %q]
+	insteadOf = https://github.com/org/beta.git
+`, remoteA, remoteB)
+	writeTestFile(t, cfgPath, cfgContent)
+	t.Setenv("GIT_CONFIG_GLOBAL", cfgPath)
+
+	// 1. Sync clones both missing repositories in parallel from stdin config using owner/repo specs.
+	var stdout, stderr bytes.Buffer
+	stdin := strings.NewReader(`{"repos": ["org/alpha", "org/beta"]}`)
+	if err := runGitX([]string{"repos", "sync", "--config", "-", "--jobs", "2", "--json"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("initial repos sync failed: %v\nstderr: %s", err, stderr.String())
+	}
+	var results []repoSyncResult
+	if err := json.Unmarshal(stdout.Bytes(), &results); err != nil {
+		t.Fatalf("unmarshal sync JSON: %v", err)
+	}
+	if len(results) != 2 || results[0].Action != "cloned" || results[1].Action != "cloned" {
+		t.Fatalf("expected both repos cloned, got %+v", results)
+	}
+
+	// 2. Commit a new change directly in remoteA and dirty beta's local worktree.
+	writeTestFile(t, filepath.Join(remoteA, "new.txt"), "upstream update\n")
+	runTestGit(t, remoteA, "add", "new.txt")
+	runTestGit(t, remoteA, "commit", "-m", "upstream commit")
+	newHead := strings.TrimSpace(runGit(t, remoteA, "rev-parse", "HEAD"))
+
+	writeTestFile(t, filepath.Join(results[1].Worktree, "local.txt"), "uncommitted\n")
+
+	// 3. Re-running sync fast-forwards alpha and fails closed on dirty beta.
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/alpha", "org/beta"]}`)
+	err := runGitX([]string{"repos", "sync", "--config", "-", "--jobs", "2", "--json"}, stdin, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected sync error for dirty beta worktree")
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &results); err != nil {
+		t.Fatalf("unmarshal second sync JSON: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("got %d results, want 2", len(results))
+	}
+	if results[0].Action != "updated" || results[0].After != newHead || results[0].Before == results[0].After {
+		t.Fatalf("expected alpha updated to %s, got %+v", newHead, results[0])
+	}
+	if results[1].Action != "error" || !strings.Contains(results[1].Error, "dirty") {
+		t.Fatalf("expected dirty error for beta, got %+v", results[1])
+	}
+
+	// 4. Clean sync on up-to-date alpha reports up-to-date.
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/alpha"]}`)
+	if err := runGitX([]string{"repos", "sync", "--config", "-", "--json"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("third repos sync failed: %v\nstderr: %s", err, stderr.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &results); err != nil {
+		t.Fatalf("unmarshal third sync JSON: %v", err)
+	}
+	if len(results) != 1 || results[0].Action != "up-to-date" || results[0].After != newHead {
+		t.Fatalf("expected alpha up-to-date at %s, got %+v", newHead, results[0])
 	}
 }

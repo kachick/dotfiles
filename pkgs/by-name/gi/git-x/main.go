@@ -55,11 +55,11 @@ func allGitXSubcommands() []gitXSubcommand {
 		},
 		{
 			name:            "repos",
-			description:     "Inspect status and run commands across clean-bare repositories in parallel",
+			description:     "Inspect status, sync, and run commands across clean-bare repositories in parallel",
 			supportsHelpCmd: true,
 			subcommands:     reposCommandSpecs,
-			run: func(args []string, _ io.Reader, stdout, stderr io.Writer) error {
-				return runRepos(args, stdout, stderr)
+			run: func(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+				return runRepos(args, stdin, stdout, stderr)
 			},
 		},
 		{

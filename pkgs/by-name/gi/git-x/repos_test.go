@@ -51,18 +51,30 @@ func TestLoadReposConfigRejectsUnknownMembers(t *testing.T) {
 	dir := t.TempDir()
 	badPath := filepath.Join(dir, "bad.json")
 	writeTestFile(t, badPath, `{"repos": ["github.com/a/b"], "unknown": true}`)
-	if _, err := loadReposConfig(badPath); err == nil {
+	if _, err := loadReposConfig(badPath, nil); err == nil {
 		t.Fatal("expected error for unknown JSON member")
 	}
 
 	goodPath := filepath.Join(dir, "good.json")
 	writeTestFile(t, goodPath, `{"repos": ["github.com/a/b"]}`)
-	cfg, err := loadReposConfig(goodPath)
+	cfg, err := loadReposConfig(goodPath, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !slices.Equal(cfg.Repos, []string{"github.com/a/b"}) {
 		t.Fatalf("got %v, want [github.com/a/b]", cfg.Repos)
+	}
+
+	stdinCfg, err := loadReposConfig("-", strings.NewReader(`{"repos": ["owner/repo"]}`))
+	if err != nil {
+		t.Fatalf("unexpected stdin error: %v", err)
+	}
+	if !slices.Equal(stdinCfg.Repos, []string{"owner/repo"}) {
+		t.Fatalf("got %v, want [owner/repo]", stdinCfg.Repos)
+	}
+
+	if _, err := loadReposConfig("-", strings.NewReader(strings.Repeat(" ", maxReposConfigBytes+1))); err == nil {
+		t.Fatal("expected error for oversized stdin config")
 	}
 }
 
@@ -73,12 +85,27 @@ func TestResolveConfigRepoPath(t *testing.T) {
 		t.Fatalf("mkdir target: %v", err)
 	}
 
-	got, err := resolveConfigRepoPath("github.com/owner/repo", []string{root})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	for _, entry := range []string{"github.com/owner/repo", "owner/repo", "https://github.com/owner/repo"} {
+		got, err := resolveConfigRepoPath(entry, []string{root})
+		if err != nil {
+			t.Fatalf("resolve %q: unexpected error: %v", entry, err)
+		}
+		if got != target {
+			t.Fatalf("resolve %q: got %q, want %q", entry, got, target)
+		}
 	}
-	if got != target {
-		t.Fatalf("got %q, want %q", got, target)
+
+	missing, err := resolveConfigRepoEntry("owner/new-repo", []string{root}, true)
+	if err != nil {
+		t.Fatalf("resolve missing with allowMissing: %v", err)
+	}
+	wantMissingDir := filepath.Join(root, "github.com", "owner", "new-repo")
+	if missing.dir != wantMissingDir || missing.cloneURL != "https://github.com/owner/new-repo.git" {
+		t.Fatalf("unexpected missing resolution: %+v", missing)
+	}
+
+	if _, err := resolveConfigRepoEntry("owner/new-repo", []string{root}, false); err == nil {
+		t.Fatal("expected error for missing repo when allowMissing is false")
 	}
 
 	for _, bad := range []string{"", ".", "..", "../escape", "github.com/../../etc", "a\x00b"} {
@@ -105,7 +132,7 @@ func TestReposCompletion(t *testing.T) {
 		t.Fatalf("completion failed: %v", err)
 	}
 	out := stdout.String()
-	if !strings.Contains(out, "status\t") || !strings.Contains(out, "exec\t") {
-		t.Fatalf("expected status and exec completions, got:\n%s", out)
+	if !strings.Contains(out, "status\t") || !strings.Contains(out, "sync\t") || !strings.Contains(out, "exec\t") {
+		t.Fatalf("expected status, sync, and exec completions, got:\n%s", out)
 	}
 }
