@@ -132,7 +132,29 @@ func TestReposCompletion(t *testing.T) {
 		t.Fatalf("completion failed: %v", err)
 	}
 	out := stdout.String()
-	if !strings.Contains(out, "status\t") || !strings.Contains(out, "sync\t") || !strings.Contains(out, "exec\t") {
-		t.Fatalf("expected status, sync, and exec completions, got:\n%s", out)
+	if !strings.Contains(out, "status\t") || !strings.Contains(out, "sync\t") || !strings.Contains(out, "wt\t") || !strings.Contains(out, "exec\t") {
+		t.Fatalf("expected status, sync, wt, and exec completions, got:\n%s", out)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := runGitX([]string{"__complete", "repos", "wt", ""}, nil, &stdout, &stderr); err != nil {
+		t.Fatalf("wt completion failed: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "add\t") {
+		t.Fatalf("expected repos wt add completion, got:\n%s", stdout.String())
+	}
+}
+
+func TestValidateReposWorktreeName(t *testing.T) {
+	for _, good := range []string{"a1b2c3", "apply-workflows-2b1d707", "feat/rollout-123"} {
+		if err := validateReposWorktreeName(good); err != nil {
+			t.Fatalf("expected %q to be valid, got: %v", good, err)
+		}
+	}
+	for _, bad := range []string{"", "-", "-flag", ".", "..", ".hidden", "a..b", "a b", "a\x00b", "bad~name", "bad:name"} {
+		if err := validateReposWorktreeName(bad); err == nil {
+			t.Fatalf("expected %q to be rejected", bad)
+		}
 	}
 }

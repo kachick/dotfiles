@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"flag"
@@ -35,6 +37,7 @@ type reposSubcommand struct {
 	name        string
 	description string
 	newFlags    func(stderr io.Writer) *flag.FlagSet
+	subcommands func() []cliCommandSpec
 	run         func(args []string, stdin io.Reader, stdout, stderr io.Writer) error
 }
 
@@ -59,6 +62,12 @@ func allReposSubcommands() []reposSubcommand {
 			run: runReposSync,
 		},
 		{
+			name:        "wt",
+			description: "Create named worktrees across repositories in parallel",
+			subcommands: reposWTCommandSpecs,
+			run:         runReposWT,
+		},
+		{
 			name:        "exec",
 			description: "Run a command across repositories in parallel",
 			newFlags: func(stderr io.Writer) *flag.FlagSet {
@@ -70,6 +79,17 @@ func allReposSubcommands() []reposSubcommand {
 	}
 }
 
+func reposWTCommandSpecs() []cliCommandSpec {
+	fs, _ := newReposWTAddFlagSet(io.Discard)
+	return []cliCommandSpec{
+		{
+			name:        "add",
+			description: "Create a worktree from each repository's remote default branch in parallel",
+			flags:       extractFlagsFromFlagSet(fs, nil),
+		},
+	}
+}
+
 func reposCommandSpecs() []cliCommandSpec {
 	var specs []cliCommandSpec
 	for _, sub := range allReposSubcommands() {
@@ -77,10 +97,15 @@ func reposCommandSpecs() []cliCommandSpec {
 		if sub.newFlags != nil {
 			flags = extractFlagsFromFlagSet(sub.newFlags(io.Discard), nil)
 		}
+		var subSpecs []cliCommandSpec
+		if sub.subcommands != nil {
+			subSpecs = sub.subcommands()
+		}
 		specs = append(specs, cliCommandSpec{
 			name:        sub.name,
 			description: sub.description,
 			flags:       flags,
+			subcommands: subSpecs,
 		})
 	}
 	return specs
@@ -155,6 +180,7 @@ func validateCommonReposOptions(opts commonReposOptions) error {
 
 type reposStatusOptions struct {
 	commonReposOptions
+	worktree  string
 	dirtyOnly bool
 }
 
@@ -163,10 +189,34 @@ func newReposStatusFlagSet(stderr io.Writer) (*flag.FlagSet, *reposStatusOptions
 	fs := flag.NewFlagSet("git-x repos status", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	registerCommonReposFlags(fs, &opts.commonReposOptions)
+	fs.StringVar(&opts.worktree, "worktree", "", "target worktree branch or directory name (defaults to default branch)")
 	fs.BoolVar(&opts.dirtyOnly, "dirty", false, "show only dirty or errored repositories")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: git x repos status [options]\n\n")
-		fmt.Fprintf(stderr, "Check status of repositories in parallel using each default branch worktree.\n\n")
+		fmt.Fprintf(stderr, "Check status of repositories in parallel using each default branch or named worktree.\n\n")
+		fs.PrintDefaults()
+	}
+	return fs, opts
+}
+
+type reposWTAddOptions struct {
+	commonReposOptions
+	name     string
+	trust    bool
+	failFast bool
+}
+
+func newReposWTAddFlagSet(stderr io.Writer) (*flag.FlagSet, *reposWTAddOptions) {
+	opts := &reposWTAddOptions{}
+	fs := flag.NewFlagSet("git-x repos wt add", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	registerCommonReposFlags(fs, &opts.commonReposOptions)
+	fs.StringVar(&opts.name, "name", "", "worktree and branch name to create (defaults to a random 6-hex string)")
+	fs.BoolVar(&opts.trust, "trust", false, "run direnv allow if .envrc exists in created worktrees")
+	fs.BoolVar(&opts.failFast, "fail-fast", false, "stop starting remaining worktree creations after the first failure")
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "Usage: git x repos wt add [options]\n\n")
+		fmt.Fprintf(stderr, "Fetch remotes and create a flat worktree from each repository's remote default branch in parallel.\n\n")
 		fs.PrintDefaults()
 	}
 	return fs, opts
@@ -195,6 +245,7 @@ func newReposSyncFlagSet(stderr io.Writer) (*flag.FlagSet, *reposSyncOptions) {
 
 type reposExecOptions struct {
 	commonReposOptions
+	worktree  string
 	dirtyOnly bool
 	failFast  bool
 }
@@ -204,11 +255,12 @@ func newReposExecFlagSet(stderr io.Writer) (*flag.FlagSet, *reposExecOptions) {
 	fs := flag.NewFlagSet("git-x repos exec", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	registerCommonReposFlags(fs, &opts.commonReposOptions)
+	fs.StringVar(&opts.worktree, "worktree", "", "target worktree branch or directory name (defaults to default branch)")
 	fs.BoolVar(&opts.dirtyOnly, "dirty", false, "run only in dirty repositories")
 	fs.BoolVar(&opts.failFast, "fail-fast", false, "stop starting remaining commands after the first failure")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: git x repos exec [options] -- <command> [args...]\n\n")
-		fmt.Fprintf(stderr, "Run a command directly (without a shell) in each repository's default branch worktree.\n\n")
+		fmt.Fprintf(stderr, "Run a command directly (without a shell) in each repository's default branch or named worktree.\n\n")
 		fs.PrintDefaults()
 	}
 	return fs, opts
@@ -404,7 +456,7 @@ type targetWorktree struct {
 	bare      bool
 }
 
-func resolveTargetWorktree(repoDir string, requireDefault bool) (targetWorktree, error) {
+func resolveTargetWorktree(repoDir, worktreeName string, requireDefault bool) (targetWorktree, error) {
 	// Probe repoDir in isolation so caller GIT_DIR/GIT_WORK_TREE never redirects discovery.
 	r := gitcmd.NewIsolated(repoDir, io.Discard, io.Discard)
 	commonDir, err := r.Output("rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -424,6 +476,22 @@ func resolveTargetWorktree(repoDir string, requireDefault bool) (targetWorktree,
 	if err != nil {
 		return targetWorktree{}, err
 	}
+
+	if worktreeName != "" {
+		sanitized := strings.ReplaceAll(worktreeName, "/", "-")
+		for _, wt := range wts {
+			label := wtWorktreeLabel(repoDir, wt.Path)
+			if wt.Branch == worktreeName || label == worktreeName || label == sanitized {
+				return targetWorktree{
+					commonDir: commonDir,
+					path:      wt.Path,
+					branch:    wt.Branch,
+				}, nil
+			}
+		}
+		return targetWorktree{}, fmt.Errorf("worktree %q not found", worktreeName)
+	}
+
 	if len(wts) == 0 {
 		if isBare {
 			return targetWorktree{commonDir: commonDir, bare: true}, nil
@@ -579,8 +647,8 @@ func inspectWorktreeStatus(ctx context.Context, timeout time.Duration, worktreeP
 	}, nil
 }
 
-func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo discoveredRepo) repoStatusResult {
-	target, err := resolveTargetWorktree(repo.dir, false)
+func checkOneRepoStatus(parentCtx context.Context, opts reposStatusOptions, repo discoveredRepo) repoStatusResult {
+	target, err := resolveTargetWorktree(repo.dir, opts.worktree, false)
 	if err != nil {
 		return repoStatusResult{
 			Repo:  repo.name,
@@ -595,10 +663,10 @@ func checkOneRepoStatus(parentCtx context.Context, timeout time.Duration, repo d
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(parentCtx, timeout)
+	ctx, cancel := context.WithTimeout(parentCtx, opts.timeout)
 	defer cancel()
 
-	st, err := inspectWorktreeStatus(ctx, timeout, target.path)
+	st, err := inspectWorktreeStatus(ctx, opts.timeout, target.path)
 	if err != nil {
 		return repoStatusResult{
 			Repo:     repo.name,
@@ -673,7 +741,7 @@ func runReposStatus(args []string, stdin io.Reader, stdout, stderr io.Writer) er
 	}
 
 	results := runParallelRepos(context.Background(), repos, opts.jobs, func(ctx context.Context, repo discoveredRepo) repoStatusResult {
-		return checkOneRepoStatus(ctx, opts.timeout, repo)
+		return checkOneRepoStatus(ctx, *opts, repo)
 	})
 
 	filtered := make([]repoStatusResult, 0, len(results))
@@ -850,7 +918,7 @@ func syncOneRepo(parentCtx context.Context, timeout time.Duration, trust bool, r
 		}
 	}
 
-	target, err := resolveTargetWorktree(repo.dir, true)
+	target, err := resolveTargetWorktree(repo.dir, "", true)
 	if err != nil {
 		return repoSyncResult{
 			Repo:   repo.name,
@@ -1017,6 +1085,369 @@ func runReposSync(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	return nil
 }
 
+func randomSixHex() (string, error) {
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("generate random worktree name: %w", err)
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func validateReposWorktreeName(name string) error {
+	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\r\n\x00\\") {
+		return fmt.Errorf("invalid worktree name %q", name)
+	}
+	if name == "." || name == ".." || strings.Contains(name, "..") {
+		return fmt.Errorf("invalid worktree name %q", name)
+	}
+	dirName := strings.ReplaceAll(name, "/", "-")
+	if dirName == "" || dirName == "." || dirName == ".." || strings.HasPrefix(dirName, ".") {
+		return fmt.Errorf("invalid worktree name %q", name)
+	}
+	r := gitcmd.NewIsolated(os.TempDir(), io.Discard, io.Discard)
+	if !r.Ok("check-ref-format", "--branch", name) {
+		return fmt.Errorf("invalid git branch name %q", name)
+	}
+	return nil
+}
+
+func printReposWTUsage(w io.Writer) {
+	fmt.Fprintf(w, "Usage: git x repos wt <subcommand> [options]\n\n")
+	fmt.Fprintf(w, "Create named worktrees across repositories in parallel.\n\n")
+	fmt.Fprintf(w, "Subcommands:\n")
+	fmt.Fprintf(w, "  %-12s%s\n", "add", "Create a worktree from each repository's remote default branch in parallel")
+}
+
+func runReposWT(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) == 0 {
+		printReposWTUsage(stderr)
+		return flag.ErrHelp
+	}
+	subcmd := args[0]
+	rest := args[1:]
+	switch subcmd {
+	case "-h", "--help":
+		printReposWTUsage(stderr)
+		return flag.ErrHelp
+	case "help":
+		printReposWTUsage(stdout)
+		return nil
+	case "add":
+		return runReposWTAdd(rest, stdin, stdout, stderr)
+	default:
+		printReposWTUsage(stderr)
+		return fmt.Errorf("unknown repos wt subcommand: %s", subcmd)
+	}
+}
+
+type repoWTAddResult struct {
+	Repo     string `json:"repo"`
+	Worktree string `json:"worktree,omitzero"`
+	Branch   string `json:"branch,omitzero"`
+	Action   string `json:"action"`
+	Head     string `json:"head,omitzero"`
+	Error    string `json:"error,omitzero"`
+}
+
+func wtAddOneRepo(parentCtx context.Context, timeout time.Duration, branchName string, trust bool, repo discoveredRepo) repoWTAddResult {
+	if err := parentCtx.Err(); err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "skipped",
+			Error:  err.Error(),
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(parentCtx, timeout)
+	defer cancel()
+
+	gitDir := filepath.Join(repo.dir, ".git")
+	if _, statErr := os.Stat(gitDir); os.IsNotExist(statErr) {
+		if repo.cloneURL == "" {
+			return repoWTAddResult{
+				Repo:   repo.name,
+				Branch: branchName,
+				Action: "error",
+				Error:  "repository not found locally and has no clone URL",
+			}
+		}
+		if err := os.MkdirAll(repo.dir, 0o755); err != nil {
+			return repoWTAddResult{
+				Repo:   repo.name,
+				Branch: branchName,
+				Action: "error",
+				Error:  fmt.Sprintf("create repository directory %s: %v", repo.dir, err),
+			}
+		}
+		if _, err := runGitIsolatedContext(ctx, timeout, "", "clone", "--bare", "--", repo.cloneURL, gitDir); err != nil {
+			_ = os.Remove(repo.dir)
+			return repoWTAddResult{
+				Repo:   repo.name,
+				Branch: branchName,
+				Action: "error",
+				Error:  err.Error(),
+			}
+		}
+		if _, err := runGitIsolatedContext(ctx, timeout, repo.dir, "config", "set", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+			return repoWTAddResult{
+				Repo:   repo.name,
+				Branch: branchName,
+				Action: "error",
+				Error:  err.Error(),
+			}
+		}
+		if _, err := runGitIsolatedContext(ctx, timeout, repo.dir, "fetch", "--quiet", "origin"); err != nil {
+			return repoWTAddResult{
+				Repo:   repo.name,
+				Branch: branchName,
+				Action: "error",
+				Error:  err.Error(),
+			}
+		}
+		_, _ = runGitIsolatedContext(ctx, timeout, repo.dir, "remote", "set-head", "origin", "--auto")
+	} else if statErr != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  statErr.Error(),
+		}
+	}
+
+	probe := gitcmd.NewIsolated(repo.dir, io.Discard, io.Discard)
+	commonDir, err := probe.Output("rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  "not inside a git repository",
+		}
+	}
+	commonDir = filepath.Clean(commonDir)
+	commonRunner := gitcmd.NewIsolated(commonDir, io.Discard, io.Discard)
+
+	isBareStr, err := commonRunner.Output("rev-parse", "--is-bare-repository")
+	if err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+	isBare := isBareStr == "true"
+
+	remote, err := detectUpstreamRemote(commonRunner)
+	if err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+
+	if _, err := runGitIsolatedContext(ctx, timeout, commonDir, "remote", "update", remote, "--prune"); err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+
+	wts, err := gitcmd.ListWorktrees(commonRunner)
+	if err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+	for _, wt := range wts {
+		if wt.Branch == branchName {
+			return repoWTAddResult{
+				Repo:     repo.name,
+				Worktree: wt.Path,
+				Branch:   wt.Branch,
+				Action:   "existing",
+				Head:     wt.Head,
+			}
+		}
+	}
+
+	if commonRunner.Ok("show-ref", "--verify", "--quiet", "refs/heads/"+branchName) {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  fmt.Sprintf("branch %q already exists without an active worktree", branchName),
+		}
+	}
+
+	defaultBranch, err := gitcmd.DetectDefaultBranch(commonRunner, commonDir, isBare)
+	if err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+
+	remoteRef := "refs/remotes/" + remote + "/" + defaultBranch
+	if !commonRunner.Ok("show-ref", "--verify", "--quiet", remoteRef) {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  fmt.Sprintf("remote default branch %s/%s not found", remote, defaultBranch),
+		}
+	}
+
+	dirName := strings.ReplaceAll(branchName, "/", "-")
+	targetDir := filepath.Join(repo.dir, dirName)
+	if !isSameOrInside(repo.dir, targetDir) {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  fmt.Sprintf("worktree path %s escapes repository directory", targetDir),
+		}
+	}
+	if _, err := os.Stat(targetDir); err == nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  fmt.Sprintf("target worktree path already exists: %s", targetDir),
+		}
+	} else if !os.IsNotExist(err) {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+
+	if _, err := runGitIsolatedContext(ctx, timeout, commonDir, "worktree", "add", "-b", branchName, "--", targetDir, remote+"/"+defaultBranch); err != nil {
+		return repoWTAddResult{
+			Repo:   repo.name,
+			Branch: branchName,
+			Action: "error",
+			Error:  err.Error(),
+		}
+	}
+
+	if trust {
+		var direnvErr bytes.Buffer
+		if err := allowDirenvIfTrusted(targetDir, true, &direnvErr); err != nil {
+			return repoWTAddResult{
+				Repo:     repo.name,
+				Worktree: targetDir,
+				Branch:   branchName,
+				Action:   "error",
+				Error:    err.Error(),
+			}
+		}
+	}
+
+	head, _ := runGitIsolatedContext(ctx, timeout, targetDir, "rev-parse", "HEAD")
+	return repoWTAddResult{
+		Repo:     repo.name,
+		Worktree: targetDir,
+		Branch:   branchName,
+		Action:   "created",
+		Head:     head,
+	}
+}
+
+func formatRepoWTAddLine(res repoWTAddResult) string {
+	switch res.Action {
+	case "error", "skipped":
+		return fmt.Sprintf("%-40s  %-24s  %s: %s", res.Repo, orDash(res.Branch), res.Action, res.Error)
+	default:
+		if res.Head != "" {
+			return fmt.Sprintf("%-40s  %-24s  %s (%s)", res.Repo, orDash(res.Branch), res.Action, shortSHA(res.Head))
+		}
+		return fmt.Sprintf("%-40s  %-24s  %s", res.Repo, orDash(res.Branch), res.Action)
+	}
+}
+
+func runReposWTAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	fs, opts := newReposWTAddFlagSet(stderr)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if len(fs.Args()) != 0 {
+		fs.Usage()
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	if err := validateCommonReposOptions(opts.commonReposOptions); err != nil {
+		return err
+	}
+
+	branchName := opts.name
+	if branchName == "" {
+		var err error
+		branchName, err = randomSixHex()
+		if err != nil {
+			return err
+		}
+	}
+	if err := validateReposWorktreeName(branchName); err != nil {
+		return err
+	}
+
+	repos, err := discoverTargetRepos(opts.commonReposOptions, stdin, true)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	results := runParallelRepos(ctx, repos, opts.jobs, func(runCtx context.Context, repo discoveredRepo) repoWTAddResult {
+		res := wtAddOneRepo(runCtx, opts.timeout, branchName, opts.trust, repo)
+		if opts.failFast && res.Action == "error" {
+			cancel()
+		}
+		return res
+	})
+
+	errorCount := 0
+	for _, res := range results {
+		if res.Action == "error" {
+			errorCount++
+		}
+	}
+
+	if opts.jsonOut {
+		data, err := json.Marshal(results)
+		if err != nil {
+			return fmt.Errorf("marshal wt add JSON: %w", err)
+		}
+		if _, err := fmt.Fprintf(stdout, "%s\n", data); err != nil {
+			return err
+		}
+	} else {
+		for _, res := range results {
+			if _, err := fmt.Fprintln(stdout, formatRepoWTAddLine(res)); err != nil {
+				return err
+			}
+		}
+	}
+
+	if errorCount > 0 {
+		return fmt.Errorf("%d repository worktree creation(s) failed", errorCount)
+	}
+	return nil
+}
+
 type repoExecResult struct {
 	Repo      string `json:"repo"`
 	Worktree  string `json:"worktree,omitzero"`
@@ -1039,7 +1470,7 @@ func runOneRepoExec(parentCtx context.Context, opts reposExecOptions, repo disco
 		}
 	}
 
-	target, err := resolveTargetWorktree(repo.dir, true)
+	target, err := resolveTargetWorktree(repo.dir, opts.worktree, true)
 	if err != nil {
 		return repoExecResult{
 			Repo:     repo.name,
@@ -1192,6 +1623,8 @@ func runReposExec(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 				if !strings.HasSuffix(res.Stderr, "\n") {
 					_, _ = fmt.Fprintln(stderr)
 				}
+			} else if !res.Skipped && res.ExitCode != 0 && res.Error != "" {
+				_, _ = fmt.Fprintln(stderr, res.Error)
 			}
 			if res.Truncated {
 				_, _ = fmt.Fprintf(stderr, "warning: output truncated at %d bytes for %s\n", maxCapturedOutputBytes, res.Repo)

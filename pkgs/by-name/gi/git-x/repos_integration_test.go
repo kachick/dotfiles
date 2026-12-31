@@ -296,3 +296,109 @@ func TestReposSyncClonesRefreshesAndProtectsDirty(t *testing.T) {
 		t.Fatalf("expected alpha up-to-date at %s, got %+v", newHead, results[0])
 	}
 }
+
+func TestReposWTAddAndWorktreeTargeting(t *testing.T) {
+	isolateEnv(t)
+	root := t.TempDir()
+	t.Setenv("GIT_X_ROOT", root)
+
+	remoteA := setupInitSeedRepo(t, "main", false)
+	remoteB := setupInitSeedRepo(t, "main", false)
+
+	cfgPath := filepath.Join(t.TempDir(), "gitconfig")
+	cfgContent := fmt.Sprintf(`[url %q]
+	insteadOf = https://github.com/org/alpha.git
+[url %q]
+	insteadOf = https://github.com/org/beta.git
+`, remoteA, remoteB)
+	writeTestFile(t, cfgPath, cfgContent)
+	t.Setenv("GIT_CONFIG_GLOBAL", cfgPath)
+
+	// Pre-clone alpha and leave its main worktree dirty to verify wt add does not touch main.
+	var stdout, stderr bytes.Buffer
+	if err := runGitX([]string{"repos", "sync", "--config", "-", "--json"}, strings.NewReader(`{"repos": ["org/alpha"]}`), &stdout, &stderr); err != nil {
+		t.Fatalf("pre-sync alpha failed: %v\nstderr: %s", err, stderr.String())
+	}
+	alphaMainWT := filepath.Join(root, "github.com", "org", "alpha", "main")
+	writeTestFile(t, filepath.Join(alphaMainWT, "wip.txt"), "dirty main\n")
+
+	// Push an upstream commit to remoteA after pre-sync.
+	writeTestFile(t, filepath.Join(remoteA, "fresh.txt"), "fresh\n")
+	runTestGit(t, remoteA, "add", "fresh.txt")
+	runTestGit(t, remoteA, "commit", "-m", "fresh upstream commit")
+	freshHead := strings.TrimSpace(runGit(t, remoteA, "rev-parse", "HEAD"))
+
+	// Create named worktree across existing dirty-main alpha and missing beta.
+	stdout.Reset()
+	stderr.Reset()
+	stdin := strings.NewReader(`{"repos": ["org/alpha", "org/beta"]}`)
+	if err := runGitX([]string{"repos", "wt", "add", "--config", "-", "--name", "apply-workflows-abc1234", "--jobs", "2", "--json"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("repos wt add failed: %v\nstderr: %s", err, stderr.String())
+	}
+	var wtResults []repoWTAddResult
+	if err := json.Unmarshal(stdout.Bytes(), &wtResults); err != nil {
+		t.Fatalf("unmarshal wt add JSON: %v", err)
+	}
+	if len(wtResults) != 2 {
+		t.Fatalf("got %d wt results, want 2", len(wtResults))
+	}
+	if wtResults[0].Action != "created" || wtResults[0].Head != freshHead || wtResults[0].Branch != "apply-workflows-abc1234" {
+		t.Fatalf("unexpected alpha wt add result: %+v", wtResults[0])
+	}
+	if wtResults[1].Action != "created" || wtResults[1].Branch != "apply-workflows-abc1234" {
+		t.Fatalf("unexpected beta wt add result: %+v", wtResults[1])
+	}
+
+	// Re-running wt add with the same name is idempotent (existing).
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/alpha"]}`)
+	if err := runGitX([]string{"repos", "wt", "add", "--config", "-", "--name", "apply-workflows-abc1234", "--json"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("repeat repos wt add failed: %v\nstderr: %s", err, stderr.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &wtResults); err != nil {
+		t.Fatalf("unmarshal repeat wt add JSON: %v", err)
+	}
+	if len(wtResults) != 1 || wtResults[0].Action != "existing" {
+		t.Fatalf("expected existing on repeat wt add, got %+v", wtResults)
+	}
+
+	// Dirty only alpha's named worktree and verify status/exec --worktree --dirty target strictly that worktree.
+	writeTestFile(t, filepath.Join(wtResults[0].Worktree, "edit.txt"), "rollout edit\n")
+
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/alpha", "org/beta"]}`)
+	if err := runGitX([]string{"repos", "exec", "--config", "-", "--worktree", "apply-workflows-abc1234", "--dirty", "--json", "--", "pwd"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("repos exec --worktree --dirty failed: %v\nstderr: %s", err, stderr.String())
+	}
+	var execResults []repoExecResult
+	if err := json.Unmarshal(stdout.Bytes(), &execResults); err != nil {
+		t.Fatalf("unmarshal exec JSON: %v", err)
+	}
+	if len(execResults) != 2 || execResults[0].Skipped || strings.TrimSpace(execResults[0].Stdout) != wtResults[0].Worktree || !execResults[1].Skipped {
+		t.Fatalf("unexpected --worktree --dirty exec results: %+v", execResults)
+	}
+
+	// Omitting --name generates a random 6-hex branch/worktree name.
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/beta"]}`)
+	if err := runGitX([]string{"repos", "wt", "add", "--config", "-", "--json"}, stdin, &stdout, &stderr); err != nil {
+		t.Fatalf("random-name repos wt add failed: %v\nstderr: %s", err, stderr.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &wtResults); err != nil {
+		t.Fatalf("unmarshal random wt add JSON: %v", err)
+	}
+	if len(wtResults) != 1 || wtResults[0].Action != "created" || len(wtResults[0].Branch) != 6 {
+		t.Fatalf("expected 6-hex random worktree name, got %+v", wtResults)
+	}
+
+	// Targeting a nonexistent --worktree must fail closed.
+	stdout.Reset()
+	stderr.Reset()
+	stdin = strings.NewReader(`{"repos": ["org/alpha"]}`)
+	if err := runGitX([]string{"repos", "exec", "--config", "-", "--worktree", "does-not-exist", "--json", "--", "pwd"}, stdin, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for missing --worktree")
+	}
+}
