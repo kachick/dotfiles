@@ -164,12 +164,12 @@ in
 
               # OpenSSH 10.7 prefers ssh-mldsa44-ed25519 ahead of ssh-mldsa87-p384 by default;
               # prepend ssh-mldsa87-p384 so it is chosen first whenever the server supports it.
-              HostKeyAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384,ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
-              PubkeyAcceptedAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384,ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519";
+              HostKeyAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384";
+              PubkeyAcceptedAlgorithms = "^ssh-mldsa87-p384-cert,ssh-mldsa87-p384";
             }
             // lib.optionalAttrs config.services.ssh-agent.enable {
               # Offer only the login key over SSH so signing keys in ssh-agent are never exposed to remote hosts.
-              IdentityFile = "~/.ssh/id_mldsa44_ed25519";
+              IdentityFile = "~/.ssh/id_mldsa87_p384";
               IdentitiesOnly = true;
             }
           );

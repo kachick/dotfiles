@@ -6,7 +6,7 @@ Both client and NixOS `sshd` strip classical and `sntrup` KEX from OpenSSH defau
 
 ## Update `known_hosts.local`
 
-`StrictHostKeyChecking yes` stays fail-closed for all hosts, and NixOS hosts serve `ssh-mldsa87-p384` host keys (with `ssh-mldsa44-ed25519` kept temporarily during rollout). Update `~/.ssh/known_hosts.local` after adding a host or rotating host keys:
+`StrictHostKeyChecking yes` stays fail-closed for all hosts, and NixOS hosts serve only `ssh-mldsa87-p384` host keys. Update `~/.ssh/known_hosts.local` after adding a host or rotating host keys:
 
 ```bash
 # 1. Remove old host keys
@@ -29,11 +29,11 @@ ssh -o StrictHostKeyChecking=ask <host>
 
 ## Key Roles & Unlocking
 
-On NixOS desktops, `services.yubikey-agent` replaces `SSH_AUTH_SOCK` and serves both SSH login and Git commit signing keys from a connected YubiKey (`yubikey-agent` v0.2.0+). Non-desktop environments (such as WSL or containers) keep Home Manager's `services.ssh-agent` with `IdentityFile ~/.ssh/id_mldsa44_ed25519` and `IdentitiesOnly yes`.
+On NixOS desktops, `services.yubikey-agent` replaces `SSH_AUTH_SOCK` and serves both SSH login and Git commit signing keys from a connected YubiKey (`yubikey-agent` v0.2.0+). Non-desktop environments (such as WSL or containers) keep Home Manager's `services.ssh-agent` with `IdentityFile ~/.ssh/id_mldsa87_p384` and `IdentitiesOnly yes`.
 
 | Role                     | Desktop (`yubikey-agent`)                                  | Non-desktop (`services.ssh-agent`)                                                                     |
 | ------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| SSH login                | `ssh-mldsa44-ed25519` from YubiKey retired PIV slots       | Local `~/.ssh/id_mldsa44_ed25519` loaded via `unlock-ssh-keys` (`passage` entry `ssh/passphrase`)      |
+| SSH login                | `ssh-mldsa87-p384` from YubiKey retired PIV slots          | Local `~/.ssh/id_mldsa87_p384` loaded via `unlock-ssh-keys` (`passage` entry `ssh/passphrase`)         |
 | Git commit signing       | `ecdsa-sha2-nistp384` auto-selected by `defaultKeyCommand` | Local `~/.ssh/id_ecdsa_p384_signing` loaded via `unlock-ssh-keys` (shares `ssh/passphrase` by default) |
 | Secret store (`passage`) | FIDO2 HMAC stub + post-quantum `age`                       | FIDO2 HMAC stub + post-quantum `age` (does not use `ssh-agent`)                                        |
 
@@ -50,9 +50,9 @@ unlock-ssh-keys --signing-only
 unlock-ssh-keys --login-only --passage-entry ssh/passphrase
 ```
 
-## User Key (`ssh-mldsa87-p384` / `ssh-mldsa44-ed25519`)
+## User Key (`ssh-mldsa87-p384`)
 
-NixOS `sshd` accepts ML-DSA hybrid user keys (`ssh-mldsa87-p384`, plus `ssh-mldsa44-ed25519` during migration) registered in [keys.nix](./keys.nix).
+NixOS `sshd` accepts only `ssh-mldsa87-p384` user keys registered in [keys.nix](./keys.nix).
 
 On desktops with `yubikey-agent`, initialize each YubiKey one at a time (with only one key plugged in):
 
@@ -68,10 +68,10 @@ For software keys on non-desktop hosts:
 
 ```bash
 # Generate a per-machine ML-DSA hybrid key (matches IdentityFile in home-manager/ssh.nix)
-ssh-keygen -t mldsa44-ed25519
+ssh-keygen -t mldsa87-p384
 
 # Check local and agent keys when debugging Permission denied
-ssh-keygen -lf ~/.ssh/id_mldsa44_ed25519.pub
+ssh-keygen -lf ~/.ssh/id_mldsa87_p384.pub
 ssh-add -l
 ```
 

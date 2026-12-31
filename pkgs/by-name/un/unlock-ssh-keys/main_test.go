@@ -11,15 +11,15 @@ import (
 )
 
 func TestMatchesPassphrasePrompt(t *testing.T) {
-	keyPath := "/home/user/.ssh/id_mldsa44_ed25519"
+	keyPath := "/home/user/.ssh/id_mldsa87_p384"
 
 	valid := []string{
-		"Enter passphrase for key '/home/user/.ssh/id_mldsa44_ed25519':",
-		"Enter passphrase for key '/home/user/.ssh/id_mldsa44_ed25519': ",
-		"Enter passphrase for /home/user/.ssh/id_mldsa44_ed25519:",
-		"Enter passphrase for /home/user/.ssh/id_mldsa44_ed25519: ",
-		`Enter passphrase for "/home/user/.ssh/id_mldsa44_ed25519":`,
-		`Enter passphrase for "/home/user/.ssh/id_mldsa44_ed25519": `,
+		"Enter passphrase for key '/home/user/.ssh/id_mldsa87_p384':",
+		"Enter passphrase for key '/home/user/.ssh/id_mldsa87_p384': ",
+		"Enter passphrase for /home/user/.ssh/id_mldsa87_p384:",
+		"Enter passphrase for /home/user/.ssh/id_mldsa87_p384: ",
+		`Enter passphrase for "/home/user/.ssh/id_mldsa87_p384":`,
+		`Enter passphrase for "/home/user/.ssh/id_mldsa87_p384": `,
 	}
 	for _, prompt := range valid {
 		if !matchesPassphrasePrompt(prompt, keyPath) {
@@ -120,7 +120,7 @@ func TestFlagValidationAndErrors(t *testing.T) {
 }
 
 func TestAskpassSocketServesOnceAndRejectsWrongPrompt(t *testing.T) {
-	keyPath := "/home/user/.ssh/id_mldsa44_ed25519"
+	keyPath := "/home/user/.ssh/id_mldsa87_p384"
 	sockPath, cleanup, err := servePassphraseOnce([]byte("correct-horse"), t.TempDir())
 	if err != nil {
 		t.Fatalf("servePassphraseOnce: %v", err)
@@ -159,7 +159,7 @@ func TestAskpassSocketServesOnceAndRejectsWrongPrompt(t *testing.T) {
 
 func TestRunCachesSharedPassageEntryAcrossKeys(t *testing.T) {
 	tmpDir := t.TempDir()
-	loginKey := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	loginKey := filepath.Join(tmpDir, "id_mldsa87_p384")
 	signingKey := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
 	for _, p := range []string{loginKey, signingKey} {
 		if err := os.WriteFile(p, []byte("stub"), 0o600); err != nil {
@@ -190,7 +190,7 @@ func TestRunCachesSharedPassageEntryAcrossKeys(t *testing.T) {
 
 func TestRunSupportsSeparateSigningPassageEntry(t *testing.T) {
 	tmpDir := t.TempDir()
-	loginKey := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	loginKey := filepath.Join(tmpDir, "id_mldsa87_p384")
 	signingKey := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
 	for _, p := range []string{loginKey, signingKey} {
 		if err := os.WriteFile(p, []byte("stub"), 0o600); err != nil {

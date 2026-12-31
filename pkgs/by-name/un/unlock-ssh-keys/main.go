@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultPassageEntry      = "ssh/passphrase"
-	defaultLoginKeyRelPath   = ".ssh/id_mldsa44_ed25519"
+	defaultLoginKeyRelPath   = ".ssh/id_mldsa87_p384"
 	defaultSigningKeyRelPath = ".ssh/id_ecdsa_p384_signing"
 
 	envAskpassSock = "UNLOCK_SSH_KEYS_ASKPASS_SOCK"

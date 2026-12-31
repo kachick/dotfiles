@@ -156,23 +156,17 @@
     package = pkgs.pinned.openssh_10_7;
     # Keep port 22 closed by default; hosts opt in via openFirewall or extraInputRules.
     openFirewall = lib.mkDefault false;
-    # Serve and accept only ML-DSA hybrid keys to avoid standalone 256-bit ECC auth.
-    # Keep mldsa44-ed25519 alongside mldsa87-p384 during the rollout to avoid lockout;
-    # drop mldsa44-ed25519 once all hosts serve and pin mldsa87-p384 keys.
+    # Serve and accept only ssh-mldsa87-p384 hybrid keys to avoid standalone 256-bit ECC auth.
     hostKeys = [
       {
         path = "/etc/ssh/ssh_host_mldsa87_p384_key";
         type = "mldsa87-p384";
       }
-      {
-        path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
-        type = "mldsa44-ed25519";
-      }
     ];
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "no";
-      PubkeyAcceptedAlgorithms = "ssh-mldsa87-p384,ssh-mldsa44-ed25519";
+      PubkeyAcceptedAlgorithms = "ssh-mldsa87-p384";
       # Remove classical and non-ML-KEM KEX from OpenSSH defaults instead of pinning
       # a single algorithm name, so future ML-KEM upgrades apply automatically while
       # `system.checks` below fails closed if a non-ML-KEM default ever appears.

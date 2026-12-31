@@ -28,11 +28,11 @@ func TestUnlockKeysWithRealSSHAgent(t *testing.T) {
 	agentSock := startTestSSHAgent(t)
 
 	passphrase := "battery-staple-test-passphrase"
-	loginKeyPath := filepath.Join(tmpDir, "id_mldsa44_ed25519")
+	loginKeyPath := filepath.Join(tmpDir, "id_mldsa87_p384")
 	signingKeyPath := filepath.Join(tmpDir, "id_ecdsa_p384_signing")
 
 	for _, args := range [][]string{
-		{"-t", "mldsa44-ed25519", "-N", passphrase, "-f", loginKeyPath, "-q"},
+		{"-t", "mldsa87-p384", "-N", passphrase, "-f", loginKeyPath, "-q"},
 		{"-t", "ecdsa", "-b", "384", "-N", passphrase, "-f", signingKeyPath, "-q"},
 	} {
 		keygenCmd := exec.Command("ssh-keygen", args...)
