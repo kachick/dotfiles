@@ -21,7 +21,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "Usage: ci-build <package|nixos|push|pin|sync-workflows|warmup|changes> [options] [args]")
+		fmt.Fprintln(os.Stderr, "Usage: ci-build <package|nixos|push|pin|promote|sync-workflows|warmup|changes> [options] [args]")
 		os.Exit(1)
 	}
 
@@ -36,6 +36,8 @@ func main() {
 		err = runPush(os.Args[2:])
 	case "pin":
 		err = runPin(os.Args[2:])
+	case "promote":
+		err = runPromote(os.Args[2:])
 	case "sync-workflows":
 		err = runSyncWorkflows(os.Args[2:])
 	case "sync-flake-lock":
@@ -67,7 +69,7 @@ func main() {
 	case "changes":
 		err = runChanges(os.Args[2:], os.Stdout)
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown subcommand: %s\nUsage: ci-build <package|nixos|push|pin|sync-workflows|warmup|changes> [options] [args]\n", subcommand)
+		fmt.Fprintf(os.Stderr, "Unknown subcommand: %s\nUsage: ci-build <package|nixos|push|pin|promote|sync-workflows|warmup|changes> [options] [args]\n", subcommand)
 		os.Exit(1)
 	}
 	if err != nil {
