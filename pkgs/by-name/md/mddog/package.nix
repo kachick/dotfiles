@@ -38,6 +38,13 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoHash = "sha256-BlO/W3mp7vNbKEbB7dq/ePfn5vS40UQxMMtowEYw6X0=";
 
+  # Ctrl-Shift-c arrives as kitty mod 5 (Ctrl+Shift), which upstream folds
+  # into Ctrl-c (Quit). Map it to Copy while keeping plain Ctrl-c as Quit.
+  postPatch = ''
+    substituteInPlace src/term/mod.rs \
+      --replace-fail "(8, 'c') => Some(Key::Copy)," "(5, 'c' | 'C') | (8, 'c') => Some(Key::Copy),"
+  '';
+
   nativeBuildInputs = lib.optionals stdenv.hostPlatform.isLinux [ makeWrapper ];
 
   # Upstream Linux builds need fontconfig to find text, emoji, and math fonts at runtime.

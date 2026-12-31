@@ -1,0 +1,2 @@
+# Copy selected text on mouse release to match terminal copy-on-select behavior.
+copy_on_select = true
