@@ -1,13 +1,14 @@
 name: 🤖👌🤖
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/merge-bot-pr.yml'
   schedule:
     # 46 is not strict; it comes from: `gh api repos/:owner/:repo --jq '.id % 60'`
     - cron: '46 */6 * * *'
       timezone: 'Asia/Tokyo'
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/merge-bot-pr.yml'
 
 permissions:
   contents: read
@@ -15,11 +16,17 @@ permissions:
   checks: read # Required by reusable-automerge.yml plan step
   statuses: read # Required by reusable-automerge.yml plan step
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   automerge:
     uses: kachick/workflows/.github/workflows/reusable-automerge.yml@main # zizmor: ignore[unpinned-uses]
     with:
       app-id: ${{ vars.SAMU_APP_ID }}
+      environment: bot
       llm-veto: true
     secrets:
       APP_PRIVATE_KEY: ${{ secrets.SAMU_APP_PRIVATE_KEY }}

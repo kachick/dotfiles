@@ -20,6 +20,7 @@ jobs:
     uses: kachick/workflows/.github/workflows/reusable-bump-flake-lock.yml@main # zizmor: ignore[unpinned-uses]
     with:
       app-id: ${{ vars.SAMU_APP_ID }}
+      environment: bot
       flake-inputs: ${{ github.event_name == 'schedule' && github.event.schedule == '17 9 * * 1-6' && 'nixpkgs' || '' }} # Keep in sync with schedule cron above
       fail-on-go-sum-change: true
       post-commit-lock-file: nix run .#dedup-flake-inputs && nix develop --command nix run "${WORKFLOWS_FLAKE_REF}#sync-go-version" -- . cmd/winit-reg && nix run .#sync-firefox-langpack -- --commit

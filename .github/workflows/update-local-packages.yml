@@ -23,6 +23,7 @@ env:
 jobs:
   create-pr:
     name: 🆙 Create PR
+    environment: bot
     permissions:
       contents: write # Required for pushing branches and creating PRs
     strategy:
@@ -136,6 +137,7 @@ jobs:
 
   update-container-base:
     name: 🆙 Update container base image
+    environment: bot
     permissions:
       contents: write # Required for pushing branches and creating PRs
     runs-on: ubuntu-26.04
