@@ -18,32 +18,6 @@
       disableGoTelemetry = config.lib.dag.entryAfter [ "writeBoundary" ] ''
         run ${lib.getExe pkgs.pinned.go_1_27} telemetry off
       '';
-
-      # GH-1228: Disable podman-desktop Telemetry.
-      # podman-desktop does not provide CLI configurable features likely ENV
-      # ref: https://github.com/podman-desktop/podman-desktop/blob/db85f0197406b42dc8a0bd8ef5661e8c19c30e80/.devcontainer/.parent/Containerfile#L36-L38
-      disablePodmanDesktopTelemetry =
-        let
-          configPath = "${config.xdg.dataHome}/containers/podman-desktop/configuration/settings.json";
-        in
-        config.lib.dag.entryAfter [ "writeBoundary" ] ''
-          if [[ -z "''${DRY_RUN:-}" ]]; then
-            if [[ -s '${configPath}' ]]; then
-              tmpFile="$(mktemp '${configPath}.XXXXXX')"
-              if ${lib.getExe pkgs.jq} '. "telemetry.check" = true | . "telemetry.enabled" = false' '${configPath}' > "$tmpFile"; then
-                mv "$tmpFile" '${configPath}'
-              else
-                rm --force "$tmpFile"
-                exit 1
-              fi
-            else
-              printf '%s\n' '{"telemetry.enabled": false, "telemetry.check": true}' > '${configPath}'
-            fi
-          fi
-        '';
     };
   };
-
-  # Preparation for home.activation
-  xdg.dataFile."containers/podman-desktop/configuration/.keep".text = "";
 }

@@ -281,6 +281,9 @@
 
         # Disable 9p-slow compinit in sandbox for instant shell startup
         programs.zsh.enableCompletion = lib.mkForce false;
+
+        # Skip local translation server in the offline-by-default ephemeral sandbox
+        dotfiles.llama-cpp.enable = false;
       })
     ];
   };

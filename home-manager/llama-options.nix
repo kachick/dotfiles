@@ -8,6 +8,12 @@
   # can safely set these options via home-manager.sharedModules even for users
   # who do not import dev.nix / plamo.nix.
   options.dotfiles.llama-cpp = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable the local PLaMo translation CLI and background llama-plamo service.";
+    };
+
     package = lib.mkPackageOption pkgs "llama-cpp" { };
 
     plamoDevice = lib.mkOption {

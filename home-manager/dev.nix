@@ -57,10 +57,6 @@ in
 
         pastel
 
-        # How to get the installed font names
-        # fontconfig by nix: `fc-list : family style`
-        fontconfig # `fc-list`, `fc-cache`
-
         fastfetch # active replacement of neofetch
 
         # For healthy Nix life
