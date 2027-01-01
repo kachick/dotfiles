@@ -3,6 +3,7 @@
   buildGo127Module,
   buildNpmPackage,
   fetchFromGitHub,
+  fetchpatch,
   nodejs_24,
   pkg-config,
   wrapGAppsHook4,
@@ -27,6 +28,17 @@ buildGo127Module (finalAttrs: {
     tag = "v${finalAttrs.version}";
     hash = "sha256-ljsr98e5b6FfSJMDpPEtjstf88JhNwEpZ18tf+PopqM=";
   };
+
+  # Backport upstream fix for GNOME Shell SIGABRT (mutter !priv->frame_in_progress)
+  # when opening the launcher. Drop when updating to v4.0.1+.
+  # https://github.com/rclone/rclone-ui/issues/290
+  patches = [
+    (fetchpatch {
+      name = "rclone-ui-gnome-launcher-after-first-frame.patch";
+      url = "https://github.com/rclone/rclone-ui/commit/dba3bb2792d386571286feae7431820156fd7121.patch";
+      hash = "sha256-28ve1o4FvnYKpWs4xZODT51SAz06JUkivoNCADBEO6I=";
+    })
+  ];
 
   vendorHash = "sha256-iAPdftn32i+o9wdoIViFZboaRt130VwqRhZvsZeArDM=";
 
