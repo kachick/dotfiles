@@ -15,6 +15,11 @@
       # See https://github.com/NixOS/nix/pull/8047 for background
       always-allow-substitutes = true;
 
+      # Flush store path files before SQLite DB registration so sudden power loss
+      # does not leave registered 0-byte files in /nix/store.
+      # Prefer fsync-store-paths over sync-before-registering to avoid global sync() stalls.
+      fsync-store-paths = true;
+
       extra-substituters = [
         "https://cache.kachick.dev"
         "https://kachick.cachix.org"
