@@ -81,8 +81,8 @@ in
       };
 
       commit = {
-        # https://stackoverflow.com/questions/10161198/is-there-a-way-to-autosign-commits-in-git-with-a-gpg-key
-        gpgsign = true;
+        # Keep signing opt-in by default; sign a single command with: git -c commit.gpgsign=true <subcmd>
+        gpgsign = false;
       };
 
       core = {
