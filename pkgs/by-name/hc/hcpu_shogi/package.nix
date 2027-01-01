@@ -64,6 +64,9 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   passthru.tests = {
+    # Wait for readyok and bestmove before sending quit.
+    # hcpu_shogi prints bestmove on a detached thread and exits via std::quick_exit(0) on quit,
+    # so piping quit right after go races with bestmove output under heavy CI load.
     move =
       runCommand "${finalAttrs.pname}-test-move"
         {
@@ -72,16 +75,46 @@ stdenv.mkDerivation (finalAttrs: {
           ];
         }
         ''
-          hcpu_shogi <<EOF > "$out"
-          usi
-          setoption name DNN_Model value ${finalAttrs.finalPackage}/share/hcpu_shogi/model_${version}.onnx
-          isready
-          position startpos
-          go movetime 1000
-          quit
-          EOF
+          coproc engine {
+            hcpu_shogi
+          }
 
-          [[ "$(< "$out")" == *"bestmove"* ]]
+          printf '%s\n' \
+            'usi' \
+            "setoption name DNN_Model value ${finalAttrs.finalPackage}/share/hcpu_shogi/model_${version}.onnx" \
+            'isready' \
+            >&"''${engine[1]}"
+
+          found_readyok=0
+          while IFS= read -r -t 60 line <&"''${engine[0]}"; do
+            printf '%s\n' "$line"
+            if [[ "$line" == "readyok" ]]; then
+              found_readyok=1
+              break
+            fi
+          done
+          [[ "$found_readyok" -eq 1 ]]
+
+          printf '%s\n' \
+            'position startpos' \
+            'go movetime 1000' \
+            >&"''${engine[1]}"
+
+          found_bestmove=0
+          while IFS= read -r -t 60 line <&"''${engine[0]}"; do
+            printf '%s\n' "$line"
+            if [[ "$line" == bestmove* ]]; then
+              found_bestmove=1
+              break
+            fi
+          done
+
+          printf 'quit\n' >&"''${engine[1]}"
+          exec {engine[1]}>&-
+          wait "$engine_PID"
+
+          [[ "$found_bestmove" -eq 1 ]]
+          touch "$out"
         '';
   };
 
