@@ -207,6 +207,7 @@ in
 
   xdg.configFile."rumdl/rumdl.toml".source = ../config/rumdl/rumdl.toml;
   xdg.configFile."fastfetch/config.jsonc".source = ../config/fastfetch/config.jsonc;
+  xdg.configFile."leaf/config.toml".source = ../config/leaf/config.toml;
   xdg.configFile."mddog/config.toml".source = ../config/mddog/config.toml;
 
   # Native Ruby extensions link via RPATH to /nix/store paths for libruby and C libraries.

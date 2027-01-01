@@ -14,7 +14,8 @@ text/html)
 text/*)
 	case "$extension" in
 	md | markdown)
-		leaf --inline ansi -- "$path"
+		# Inline ANSI omits background colors, so keep a dark theme for dark fzf previews.
+		leaf --theme ocean --inline ansi -- "$path"
 		;;
 	*)
 		bat --color=always -- "$path"

@@ -1,2 +1,5 @@
+# Pin GitHub light instead of following dark terminal themes.
+theme = "github-light"
+
 # Copy selected text on mouse release to match terminal copy-on-select behavior.
 copy_on_select = true
