@@ -20,13 +20,13 @@
     "modulePath": "github.com/kachick/dotfiles"
   },
   "plugins": [
-    "npm:@dprint/json@0.26.0",
-    "npm:@dprint/markdown@0.29.1",
-    "npm:@dprint/toml@0.10.0",
+    "npm:@dprint/json@0.28.3",
+    "npm:@dprint/markdown@0.31.1",
+    "npm:@dprint/toml@0.11.3",
     "npm:dprint-plugin-yaml@0.6.0",
-    "npm:@dprint/kdl@0.5.0",
-    "npm:@dprint/nix@0.2.0",
+    "npm:@dprint/kdl@0.6.1",
+    "npm:@dprint/nix@0.4.0",
     "npm:@jakebailey/dprint-plugin-gofumpt@0.0.20",
-    "npm:@dprint/shuck@0.2.8"
+    "npm:@dprint/shuck@0.4.1"
   ]
 }
