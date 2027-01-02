@@ -43,7 +43,7 @@ runs:
       if: >-
         ${{
           inputs.tailscale-oauth-client-id != '' && (
-            (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-'))) ||
+            (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-'))) ||
             (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && inputs.allow-pull-request == 'true')
           )
         }}

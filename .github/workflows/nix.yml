@@ -1,10 +1,10 @@
 name: ❄️ # https://github.com/NixOS/nixos-artwork/blob/35ebbbf01c3119005ed180726c388a01d4d1100c/logo/README.md#L5
 on:
   push:
-    # Include bot-update-flake-lock-* so heavy lock updates push unpinned closures directly via the niks3-push environment
+    # Include bot-update-* so self-hosted bot updates push unpinned closures directly via the niks3-push environment
     branches:
       - main
-      - 'bot-update-flake-lock-*'
+      - 'bot-update-*'
     paths:
       - '.github/workflows/nix.yml'
       - '.github/workflows/container.yml'
@@ -110,7 +110,7 @@ jobs:
     name: 🔍 Inspect
     if: >-
       (inputs.target == '' || inputs.target == 'all') &&
-      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
     # Only on Linux is enough to check the flake
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -134,7 +134,7 @@ jobs:
     name: 🐚
     if: >-
       (inputs.target == '' || inputs.target == 'all') &&
-      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -166,8 +166,8 @@ jobs:
     needs: [changes]
     if: >-
       needs.changes.outputs.packages == 'true' &&
-      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
-    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia
@@ -319,8 +319,8 @@ jobs:
       !failure() &&
       !cancelled() &&
       needs.changes.outputs.home-manager == 'true' &&
-      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
-    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia
@@ -388,8 +388,8 @@ jobs:
       !failure() &&
       !cancelled() &&
       needs.changes.outputs.nixos == 'true' &&
-      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-flake-lock-'))
-    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-flake-lock-')) && 'niks3-push' || '' }}
+      !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/bot-update-')) && 'niks3-push' || '' }}
     permissions:
       contents: read
       actions: read # Detect evicted cache entries upfront in hestia
