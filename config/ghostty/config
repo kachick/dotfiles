@@ -43,6 +43,8 @@ app-notifications = clipboard-copy
 split-divider-color = #9DA5B4
 
 # e=down, o=right by default. However I can't remember and guess them.
+# Waiting for default split ratio support (e.g. 60/40); resize_split only takes pixels.
+# https://github.com/ghostty-org/ghostty/discussions/11629
 keybind = ctrl+shift+-=new_split:down
 keybind = ctrl+shift+|=new_split:right
 keybind = ctrl+shift+s=new_split:auto
