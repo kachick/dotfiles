@@ -13,9 +13,10 @@ let
         "com.system76.CosmicFiles.desktop"
         "org.gnome.Nautilus.desktop"
       ];
+      # Prefer GNOME Text Editor until COSMIC Edit IME wobble is fixed.
       plainTextEditor = [
-        "com.system76.CosmicEdit.desktop"
         "org.gnome.TextEditor.desktop"
+        "com.system76.CosmicEdit.desktop"
         "dev.zed.Zed.desktop"
         "code.desktop"
         "Helix.desktop"
