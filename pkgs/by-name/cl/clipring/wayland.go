@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -376,7 +377,7 @@ func (c *waylandClient) popFD() int {
 	return fd
 }
 
-func (c *waylandClient) SetClipboard(mime string, data []byte) error {
+func (c *waylandClient) SetClipboard(mime string, data []byte, paste bool) error {
 	srcID := c.allocID()
 	cloned := bytes.Clone(data)
 
@@ -389,8 +390,9 @@ func (c *waylandClient) SetClipboard(mime string, data []byte) error {
 		return err
 	}
 
+	isImage := strings.EqualFold(mime, mimeImagePNG)
 	var offers []string
-	if strings.EqualFold(mime, mimeImagePNG) {
+	if isImage {
 		offers = []string{mimeImagePNG}
 	} else {
 		offers = []string{mimeTextUTF8, "text/plain", "UTF8_STRING"}
@@ -400,7 +402,31 @@ func (c *waylandClient) SetClipboard(mime string, data []byte) error {
 			return err
 		}
 	}
-	return c.sendMsg(c.deviceID, opDCDSetSelection, encodeUint32(srcID), nil)
+	if err := c.sendMsg(c.deviceID, opDCDSetSelection, encodeUint32(srcID), nil); err != nil {
+		return err
+	}
+	if paste {
+		go triggerWaylandPaste(isImage)
+	}
+	return nil
+}
+
+// triggerWaylandPaste sends a paste chord via wtype when available on Wayland
+// compositors like COSMIC. Missing wtype is ignored so copying still succeeds.
+func triggerWaylandPaste(isImage bool) {
+	wtypeBin, err := exec.LookPath("wtype")
+	if err != nil {
+		return
+	}
+	// Wait briefly for the Ghostty popup window to close and return focus.
+	time.Sleep(150 * time.Millisecond)
+	var args []string
+	if isImage {
+		args = []string{"-M", "ctrl", "-k", "v", "-m", "ctrl"}
+	} else {
+		args = []string{"-M", "shift", "-k", "Insert", "-m", "shift"}
+	}
+	_ = exec.Command(wtypeBin, args...).Run()
 }
 
 func (c *waylandClient) sendMsg(objID uint32, opcode uint16, args []byte, fds []int) error {

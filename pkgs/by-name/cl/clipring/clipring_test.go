@@ -207,9 +207,9 @@ func TestDaemonBridgeRoundTrip(t *testing.T) {
 		t.Fatalf("backend = %q, want bridge:gnome-shell", statusResp.Backend)
 	}
 
-	// Selecting an entry sends a set_clipboard command back over the bridge.
+	// Selecting an entry with Paste=true forwards paste=true over the bridge.
 	bridgeReader := bufio.NewReader(bridgeConn)
-	if _, err := callDaemon(sockPath, ipcRequest{Op: "select", ID: entries[0].ID}); err != nil {
+	if _, err := callDaemon(sockPath, ipcRequest{Op: "select", ID: entries[0].ID, Paste: true}); err != nil {
 		t.Fatalf("select: %v", err)
 	}
 
@@ -223,7 +223,7 @@ func TestDaemonBridgeRoundTrip(t *testing.T) {
 		t.Fatalf("decoding bridgeCommand: %v", err)
 	}
 	gotBytes, _ := base64.StdEncoding.DecodeString(cmd.DataB64)
-	if cmd.Op != "set_clipboard" || string(gotBytes) != "hello bridge" {
+	if cmd.Op != "set_clipboard" || !cmd.Paste || string(gotBytes) != "hello bridge" {
 		t.Fatalf("bridge command = %+v (data=%q)", cmd, string(gotBytes))
 	}
 
@@ -387,7 +387,7 @@ func TestWaylandDataControlClient(t *testing.T) {
 		t.Fatal("timed out waiting for wayland clipboard offer")
 	}
 
-	if err := client.SetClipboard(mimeTextUTF8, []byte("restore-to-cosmic")); err != nil {
+	if err := client.SetClipboard(mimeTextUTF8, []byte("restore-to-cosmic"), false); err != nil {
 		t.Fatalf("SetClipboard: %v", err)
 	}
 
@@ -457,6 +457,50 @@ func TestPickerFormattingAndParsing(t *testing.T) {
 	choice := parseFzfPickerOutput("ctrl-p\n0123456789abcdef\t[PIN]      hello world\n")
 	if choice.Key != "ctrl-p" || choice.ID != "0123456789abcdef" {
 		t.Fatalf("parsed choice = %+v", choice)
+	}
+
+	for line := range strings.SplitSeq(pickerHeader, "\n") {
+		if len(line) > 45 {
+			t.Fatalf("pickerHeader line too wide (%d chars): %q", len(line), line)
+		}
+	}
+}
+
+func TestPreviewClearsKittyGraphicsOnTextEntry(t *testing.T) {
+	t.Setenv("TERM", "xterm-ghostty")
+
+	tmp := t.TempDir()
+	sockPath := filepath.Join(tmp, "daemon.sock")
+	st, err := newStore(10, filepath.Join(tmp, "pinned.json"))
+	if err != nil {
+		t.Fatalf("newStore: %v", err)
+	}
+	e, ok := st.add(mimeTextUTF8, []byte("plain text"))
+	if !ok {
+		t.Fatal("failed to add text entry")
+	}
+
+	d := newDaemon(st, sockPath, nil)
+	ctx := t.Context()
+	go func() {
+		_ = d.listenAndServe(ctx)
+	}()
+	waitForSocket(t, sockPath)
+
+	var out bytes.Buffer
+	if err := runPreview(sockPath, e.ID, &out); err != nil {
+		t.Fatalf("runPreview: %v", err)
+	}
+	if !strings.HasPrefix(out.String(), "\x1b_Ga=d,d=A,q=2\x1b\\") {
+		t.Fatalf("expected text preview to clear previous Kitty graphics, got %q", out.String())
+	}
+
+	var helpOut bytes.Buffer
+	if err := runHelp(&helpOut); err != nil {
+		t.Fatalf("runHelp: %v", err)
+	}
+	if !strings.HasPrefix(helpOut.String(), "\x1b_Ga=d,d=A,q=2\x1b\\") {
+		t.Fatalf("expected help output to clear previous Kitty graphics, got %q", helpOut.String())
 	}
 }
 

@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -8,6 +9,16 @@ const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 const INITIAL_RECONNECT_MS = 500;
 const MAX_RECONNECT_MS = 5000;
+
+const POPUP_WM_CLASS = 'dev.kachick.clipring';
+const PASTE_FOCUS_TIMEOUT_MS = 800;
+const PASTE_SETTLE_DELAY_MS = 25;
+
+// Linux evdev keycodes (linux/input-event-codes.h)
+const KEY_LEFTCTRL = 29;
+const KEY_LEFTSHIFT = 42;
+const KEY_V = 47;
+const KEY_INSERT = 110;
 
 const SENSITIVE_MIMES = new Set([
     'x-kde-passwordmanagerhint',
@@ -47,6 +58,10 @@ export default class ClipringBridgeExtension extends Extension {
         this._enabled = true;
         this._reconnectDelayMs = INITIAL_RECONNECT_MS;
         this._reconnectTimerId = 0;
+        this._pasteTimerId = 0;
+        this._pasteTimeoutId = 0;
+        this._focusChangedId = 0;
+        this._virtualKeyboard = null;
         this._cancellable = new Gio.Cancellable();
         this._conn = null;
         this._outStream = null;
@@ -71,6 +86,8 @@ export default class ClipringBridgeExtension extends Extension {
     disable() {
         this._enabled = false;
 
+        this._cancelPendingPaste();
+
         if (this._ownerChangedId && this._selection) {
             this._selection.disconnect(this._ownerChangedId);
             this._ownerChangedId = 0;
@@ -84,8 +101,100 @@ export default class ClipringBridgeExtension extends Extension {
             this._cancellable = null;
         }
         this._closeConnection();
+        this._virtualKeyboard = null;
         this._selection = null;
         this._stClipboard = null;
+    }
+
+    _getVirtualKeyboard() {
+        if (!this._virtualKeyboard) {
+            this._virtualKeyboard = Clutter.get_default_backend()
+                .get_default_seat()
+                .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        }
+        return this._virtualKeyboard;
+    }
+
+    _cancelPendingPaste() {
+        if (this._focusChangedId) {
+            global.display.disconnect(this._focusChangedId);
+            this._focusChangedId = 0;
+        }
+        if (this._pasteTimeoutId) {
+            GLib.source_remove(this._pasteTimeoutId);
+            this._pasteTimeoutId = 0;
+        }
+        if (this._pasteTimerId) {
+            GLib.source_remove(this._pasteTimerId);
+            this._pasteTimerId = 0;
+        }
+    }
+
+    _isPopupFocused() {
+        const win = global.display.focus_window;
+        if (!win)
+            return false;
+        const wmClass = (win.get_wm_class() || '').toLowerCase();
+        const wmInst = (win.get_wm_class_instance() || '').toLowerCase();
+        return wmClass === POPUP_WM_CLASS || wmInst === POPUP_WM_CLASS;
+    }
+
+    _schedulePaste(isImage) {
+        this._cancelPendingPaste();
+
+        const triggerSoon = () => {
+            this._cancelPendingPaste();
+            if (!this._enabled)
+                return;
+            this._pasteTimerId = GLib.timeout_add(
+                GLib.PRIORITY_DEFAULT,
+                PASTE_SETTLE_DELAY_MS,
+                () => {
+                    this._pasteTimerId = 0;
+                    if (this._enabled && !this._isPopupFocused())
+                        this._emitPasteKeys(isImage);
+                    return GLib.SOURCE_REMOVE;
+                },
+            );
+        };
+
+        if (!this._isPopupFocused()) {
+            triggerSoon();
+            return;
+        }
+
+        // Wait until the Ghostty picker closes and focus returns to the target window.
+        this._focusChangedId = global.display.connect('notify::focus-window', () => {
+            if (!this._isPopupFocused())
+                triggerSoon();
+        });
+        this._pasteTimeoutId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            PASTE_FOCUS_TIMEOUT_MS,
+            () => {
+                this._pasteTimeoutId = 0;
+                this._cancelPendingPaste();
+                return GLib.SOURCE_REMOVE;
+            },
+        );
+    }
+
+    _emitPasteKeys(isImage) {
+        try {
+            const vk = this._getVirtualKeyboard();
+            const eventTime = Clutter.get_current_event_time() * 1000;
+            // Text uses Shift+Insert (works in both GUI apps and terminals when PRIMARY is set).
+            // Images use Ctrl+V because browsers and chat apps ignore Shift+Insert for PNGs.
+            const modKey = isImage ? KEY_LEFTCTRL : KEY_LEFTSHIFT;
+            const mainKey = isImage ? KEY_V : KEY_INSERT;
+
+            vk.notify_key(eventTime, modKey, Clutter.KeyState.PRESSED);
+            vk.notify_key(eventTime, mainKey, Clutter.KeyState.PRESSED);
+            vk.notify_key(eventTime, mainKey, Clutter.KeyState.RELEASED);
+            vk.notify_key(eventTime, modKey, Clutter.KeyState.RELEASED);
+        } catch (e) {
+            console.error(`[clipring] Failed to send paste keys: ${e.message}`);
+        }
     }
 
     _socketPath() {
@@ -201,7 +310,8 @@ export default class ClipringBridgeExtension extends Extension {
             if (!raw || raw.length === 0)
                 return;
 
-            if (cmd.mime.toLowerCase() === 'image/png') {
+            const isImage = cmd.mime.toLowerCase() === 'image/png';
+            if (isImage) {
                 this._stClipboard.set_content(
                     St.ClipboardType.CLIPBOARD,
                     'image/png',
@@ -210,7 +320,12 @@ export default class ClipringBridgeExtension extends Extension {
             } else {
                 const text = this._decoder.decode(raw);
                 this._stClipboard.set_text(St.ClipboardType.CLIPBOARD, text);
+                // Also update PRIMARY so Shift+Insert pastes into terminal emulators.
+                this._stClipboard.set_text(St.ClipboardType.PRIMARY, text);
             }
+
+            if (cmd.paste)
+                this._schedulePaste(isImage);
         } catch (e) {
             console.error(`[clipring] Failed to apply daemon command: ${e.message}`);
         }

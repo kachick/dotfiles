@@ -8,13 +8,16 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	pickerExpectKeys   = "ctrl-p,ctrl-d,ctrl-x"
+	pickerExpectKeys   = "ctrl-y,ctrl-p,ctrl-d,ctrl-x"
 	kittyChunkBase64Sz = 4096
+	pickerPopupClass   = "dev.kachick.clipring"
+	pickerHeader       = "Enter: paste  Ctrl-Y: copy\nCtrl-P: pin  Ctrl-D: del  Ctrl-/: help"
 )
 
 type pickerChoice struct {
@@ -63,6 +66,12 @@ func shellQuote(s string) string {
 }
 
 func runPicker(socketPath, selfExe string, stderr io.Writer) error {
+	defer func() {
+		if supportsKittyGraphics() {
+			clearKittyGraphics(os.Stderr)
+		}
+	}()
+
 	for {
 		resp, err := callDaemon(socketPath, ipcRequest{Op: "list"})
 		if err != nil {
@@ -80,6 +89,7 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 		}
 
 		previewCmd := fmt.Sprintf("%s _preview --socket %s {1}", shellQuote(selfExe), shellQuote(socketPath))
+		helpCmd := fmt.Sprintf("%s _help", shellQuote(selfExe))
 		args := []string{
 			"--height=100%",
 			"--layout=reverse",
@@ -87,7 +97,9 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 			"--delimiter=\t",
 			"--with-nth=2..",
 			"--expect=" + pickerExpectKeys,
-			"--header=Enter: copy | Ctrl-P: pin/unpin | Ctrl-D: delete | Ctrl-X: clear unpinned | Esc: quit",
+			"--header=" + pickerHeader,
+			"--bind=ctrl-/:preview:" + helpCmd,
+			"--bind=f1:preview:" + helpCmd,
 			"--preview=" + previewCmd,
 			"--preview-window=right:50%:wrap",
 		}
@@ -112,7 +124,13 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 			if choice.ID == "" {
 				return nil
 			}
-			_, err := callDaemon(socketPath, ipcRequest{Op: "select", ID: choice.ID})
+			_, err := callDaemon(socketPath, ipcRequest{Op: "select", ID: choice.ID, Paste: true})
+			return err
+		case "ctrl-y":
+			if choice.ID == "" {
+				return nil
+			}
+			_, err := callDaemon(socketPath, ipcRequest{Op: "select", ID: choice.ID, Paste: false})
 			return err
 		case "ctrl-p":
 			if choice.ID != "" {
@@ -136,7 +154,30 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 	}
 }
 
+func runHelp(stdout io.Writer) error {
+	if supportsKittyGraphics() {
+		clearKittyGraphics(stdout)
+	}
+	fmt.Fprint(stdout, `Clipring Shortcuts
+------------------
+
+  Enter      Copy and paste into the previous window
+  Ctrl-Y     Copy to clipboard without pasting
+  Ctrl-P     Pin or unpin the highlighted entry
+  Ctrl-D     Delete the highlighted entry
+  Ctrl-X     Clear all unpinned entries
+  Ctrl-/     Show this help (F1 also works)
+  Esc        Close picker
+
+Move selection (Up/Down) to return to the item preview.
+`)
+	return nil
+}
+
 func runPreview(socketPath, id string, stdout io.Writer) error {
+	if supportsKittyGraphics() {
+		clearKittyGraphics(stdout)
+	}
 	if strings.TrimSpace(id) == "" {
 		return nil
 	}
@@ -184,8 +225,21 @@ func supportsKittyGraphics() bool {
 	return os.Getenv("GHOSTTY_RESOURCES_DIR") != ""
 }
 
+// clearKittyGraphics removes previously placed Kitty graphics images so an image
+// preview does not linger on screen when moving to a text entry.
+func clearKittyGraphics(w io.Writer) {
+	_, _ = io.WriteString(w, "\x1b_Ga=d,d=A,q=2\x1b\\")
+}
+
 // writeKittyPNG emits a Kitty graphics protocol inline PNG using direct base64 chunks.
 func writeKittyPNG(w io.Writer, pngData []byte) {
+	dimParams := ""
+	cols, _ := strconv.Atoi(os.Getenv("FZF_PREVIEW_COLUMNS"))
+	lines, _ := strconv.Atoi(os.Getenv("FZF_PREVIEW_LINES"))
+	if cols > 2 && lines > 6 {
+		dimParams = fmt.Sprintf(",c=%d,r=%d", cols-2, lines-5)
+	}
+
 	encoded := base64.StdEncoding.EncodeToString(pngData)
 	for offset := 0; offset < len(encoded); offset += kittyChunkBase64Sz {
 		end := min(offset+kittyChunkBase64Sz, len(encoded))
@@ -195,7 +249,7 @@ func writeKittyPNG(w io.Writer, pngData []byte) {
 			more = 1
 		}
 		if offset == 0 {
-			fmt.Fprintf(w, "\x1b_Ga=T,f=100,q=2,m=%d;%s\x1b\\", more, chunk)
+			fmt.Fprintf(w, "\x1b_Ga=T,f=100,q=2%s,m=%d;%s\x1b\\", dimParams, more, chunk)
 		} else {
 			fmt.Fprintf(w, "\x1b_Gm=%d;%s\x1b\\", more, chunk)
 		}
@@ -209,7 +263,7 @@ func runPopup(socketPath, selfExe string) error {
 		return fmt.Errorf("finding ghostty in PATH: %w", err)
 	}
 	args := []string{
-		"--class=dev.kachick.clipring",
+		"--class=" + pickerPopupClass,
 		"--title=clipring",
 		"--window-width=110",
 		"--window-height=30",

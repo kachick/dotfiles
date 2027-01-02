@@ -21,7 +21,7 @@ func usage(w io.Writer) {
   clipring popup [--socket PATH]
   clipring list [--socket PATH]
   clipring get [--socket PATH] ID
-  clipring select [--socket PATH] ID
+  clipring select [--socket PATH] [--paste] ID
   clipring pin [--socket PATH] ID
   clipring unpin [--socket PATH] ID
   clipring delete [--socket PATH] ID
@@ -58,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	case "get":
 		return cmdGet(args[1:], stdout, stderr)
 	case "select":
-		return cmdIDOp("select", args[1:], stderr)
+		return cmdSelect(args[1:], stderr)
 	case "pin":
 		return cmdIDOp("pin", args[1:], stderr)
 	case "unpin":
@@ -71,6 +71,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return cmdStatus(args[1:], stdout, stderr)
 	case "_preview":
 		return cmdPreview(args[1:], stdout, stderr)
+	case "_help":
+		return runHelp(stdout)
 	default:
 		return fmt.Errorf("unknown command %q (run 'clipring --help')", args[0])
 	}
@@ -262,6 +264,28 @@ func cmdGet(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	_, err = stdout.Write(raw)
+	return err
+}
+
+func cmdSelect(args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet("clipring select", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	socketFlag := fs.String("socket", "", "Unix socket path")
+	paste := fs.Bool("paste", false, "Paste into the previously focused window after copying")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("clipring select requires an entry ID")
+	}
+	socketPath, err := resolveSocketPath(*socketFlag)
+	if err != nil {
+		return err
+	}
+	_, err = callDaemon(socketPath, ipcRequest{Op: "select", ID: fs.Arg(0), Paste: *paste})
 	return err
 }
 

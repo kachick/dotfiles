@@ -27,6 +27,7 @@ type ipcRequest struct {
 	Op            string   `json:"op"`
 	ID            string   `json:"id,omitzero"`
 	IncludePinned bool     `json:"include_pinned,omitzero"`
+	Paste         bool     `json:"paste,omitzero"`
 	Backend       string   `json:"backend,omitzero"`
 	Mime          string   `json:"mime,omitzero"`
 	Mimes         []string `json:"mimes,omitzero"`
@@ -49,6 +50,7 @@ type bridgeCommand struct {
 	Op      string `json:"op"`
 	Mime    string `json:"mime"`
 	DataB64 string `json:"data_b64"`
+	Paste   bool   `json:"paste,omitzero"`
 }
 
 func defaultSocketPath() (string, error) {
@@ -59,7 +61,7 @@ func defaultSocketPath() (string, error) {
 }
 
 type clipboardSetter interface {
-	SetClipboard(mime string, data []byte) error
+	SetClipboard(mime string, data []byte, paste bool) error
 	Name() string
 }
 
@@ -73,11 +75,12 @@ func (b *bridgeClient) Name() string {
 	return b.name
 }
 
-func (b *bridgeClient) SetClipboard(mime string, data []byte) error {
+func (b *bridgeClient) SetClipboard(mime string, data []byte, paste bool) error {
 	cmd := bridgeCommand{
 		Op:      "set_clipboard",
 		Mime:    mime,
 		DataB64: base64.StdEncoding.EncodeToString(data),
+		Paste:   paste,
 	}
 	payload, err := json.Marshal(cmd)
 	if err != nil {
@@ -292,7 +295,7 @@ func (d *daemon) handleRequest(req ipcRequest) ipcResponse {
 		if backend == nil {
 			return ipcResponse{Error: "no active clipboard backend (enable GNOME extension or Wayland data-control)"}
 		}
-		if err := backend.SetClipboard(e.MimeType, raw); err != nil {
+		if err := backend.SetClipboard(e.MimeType, raw, req.Paste); err != nil {
 			return ipcResponse{Error: fmt.Sprintf("setting clipboard via %s: %v", backend.Name(), err)}
 		}
 		d.store.add(e.MimeType, raw)
