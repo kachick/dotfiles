@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,14 +13,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kachick/dotfiles/internal/configsync"
 )
 
 const (
-	mozcConfigMessage = "mozc.config.Config"
-	mozcConfigProto   = "protocol/config.proto"
+	mozcConfigMessage    = "mozc.config.Config"
+	mozcConfigProto      = "protocol/config.proto"
+	reloadCommandTimeout = 10 * time.Second
 )
+
+var reloadWaitDelay = 2 * time.Second
 
 const usage = `Usage: mozc-config <SUB> [OPTIONS]
 
@@ -225,25 +230,26 @@ func runEncode(args []string, out io.Writer) error {
 
 func runReload(args []string) error {
 	fs := flag.NewFlagSet("reload", flag.ContinueOnError)
-	ifRunningFlag := fs.Bool("if-running", false, "Skip silently when IBus is not running")
+	ifRunningFlag := fs.Bool("if-running", false, "Skip IBus reload when IBus is not running")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	if *ifRunningFlag && !ibusIsRunning() {
-		return nil
+	if !*ifRunningFlag || ibusIsRunning() {
+		if err := runCommand("ibus", "write-cache"); err != nil {
+			return err
+		}
+		if err := runCommand("ibus", "restart"); err != nil {
+			return err
+		}
 	}
 
-	if err := runCommand("ibus", "write-cache"); err != nil {
-		return err
-	}
-	if err := runCommand("ibus", "restart"); err != nil {
-		return err
-	}
-
-	// Restart mozc_server so it drops cached settings and reads the updated config1.db on next input.
+	// Restart mozc_server so it drops cached settings and reads the updated config1.db
+	// on next input, regardless of whether IBus or fcitx5 is active.
 	if _, err := exec.LookPath("pkill"); err == nil {
-		cmd := exec.Command("pkill", "--exact", "mozc_server")
+		ctx, cancel := context.WithTimeout(context.Background(), reloadCommandTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "pkill", "--uid", strconv.Itoa(os.Getuid()), "--exact", "mozc_server")
 		if err := cmd.Run(); err != nil {
 			var exitErr *exec.ExitError
 			// pkill exits with 1 when no matching process is running.
@@ -263,7 +269,17 @@ func ibusIsRunning() bool {
 	if _, err := exec.LookPath("ibus"); err != nil {
 		return false
 	}
-	out, err := exec.Command("ibus", "address").Output()
+
+	// Verify an ibus-daemon process is actually alive for this user instead of
+	// trusting `ibus address` alone, which can return a stale bus file left over
+	// from an earlier GNOME session when COSMIC uses fcitx5.
+	ctx, cancel := context.WithTimeout(context.Background(), reloadCommandTimeout)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "pgrep", "--uid", strconv.Itoa(os.Getuid()), "--exact", "ibus-daemon").Run(); err != nil {
+		return false
+	}
+
+	out, err := exec.CommandContext(ctx, "ibus", "address").Output()
 	if err != nil {
 		return false
 	}
@@ -273,10 +289,19 @@ func ibusIsRunning() bool {
 }
 
 func runCommand(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), reloadCommandTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, name, args...)
+	// Bound pipe waits so background children spawned by `ibus restart`
+	// (such as ibus-ui-gtk3) cannot keep stderr open and hang activation.
+	cmd.WaitDelay = reloadWaitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
+			return nil
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg != "" {
 			return fmt.Errorf("%s %s: %w (%s)", name, strings.Join(args, " "), err, msg)
