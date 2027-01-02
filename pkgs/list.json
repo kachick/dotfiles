@@ -12,6 +12,12 @@
       "update": false,
       "note": "Temporary rustc 1.100 build fix in overlays/overrides/contrast.nix (NixOS/nixpkgs#607572)"
     },
+    "cosmic-comp": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Preserve physical modifiers across virtual keyboard updates in overlays/overrides/cosmic-comp.nix (pop-os/cosmic-comp#2959)"
+    },
     "cosmic-panel-spacer": { "build": true, "test": true, "update": false },
     "cosmic-show-desktop": { "build": true, "test": true, "update": false },
     "diceware": { "build": true, "test": true, "update": false },

@@ -28,7 +28,7 @@ let
     else
       majorMinor (builtins.head goModMatch);
 
-  findGoInput = lib.findFirst (x: (x.pname or null) == "go") null;
+  findGoInput = lib.findFirst (x: builtins.isAttrs x && (x.pname or null) == "go") null;
 
   devShellGo = findGoInput (devShell.buildInputs or [ ]);
   devShellGoMinor =

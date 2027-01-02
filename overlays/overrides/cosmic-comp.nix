@@ -1,0 +1,12 @@
+{ prev }:
+
+# Preserve physically held modifiers when virtual keyboard clients (such as fcitx5)
+# send absolute modifier masks or trigger keymap swaps on focus change.
+# Without this, holding Super while moving focus into a text-input-v3 window (like Chrome)
+# clears Super inside cosmic-comp so the next Super+Arrow leaks to the app.
+# Drop once upstream virtual keyboard rework lands (https://github.com/pop-os/cosmic-comp/issues/2959).
+prev.cosmic-comp.overrideAttrs (old: {
+  patches = (old.patches or [ ]) ++ [
+    ../patches/cosmic-comp-preserve-physical-modifiers-on-virtual-keyboard.patch
+  ];
+})

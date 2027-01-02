@@ -1,0 +1,132 @@
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -309,7 +309,7 @@
+                         return;
+                     }
+ 
+-                    if let Some((action, pattern)) = keyboard
++                    let action_match = keyboard
+                         .input(
+                             self,
+                             keycode,
+@@ -330,7 +330,17 @@
+                                 )
+                             },
+                         )
+-                        .flatten()
++                        .flatten();
++
++                    if backend_id != InputBackendId::VirtualKeyboard {
++                        crate::wayland::handlers::virtual_keyboard::record_physical_modifier_change(
++                            &seat,
++                            previous_modifiers.serialized.depressed,
++                            keyboard.modifier_state().serialized.depressed,
++                        );
++                    }
++
++                    if let Some((action, pattern)) = action_match
+                     {
+                         if pattern.key.is_none() && state == KeyState::Released {
+                             // we still want to send release-events and not have apps stuck on some modifiers.
+diff --git a/src/wayland/handlers/virtual_keyboard.rs b/src/wayland/handlers/virtual_keyboard.rs
+--- a/src/wayland/handlers/virtual_keyboard.rs
++++ b/src/wayland/handlers/virtual_keyboard.rs
+@@ -12,12 +12,28 @@
+         },
+     },
+ };
+-use std::{any::Any, cell::RefCell, sync::Arc};
++use std::{
++    any::Any,
++    cell::{Cell, RefCell},
++    sync::Arc,
++};
+ use tracing::error;
+ 
+ #[derive(Default)]
+ struct SeatVirtualKeyboardData {
+     active_virtual_keyboard_keymap: RefCell<Option<Arc<str>>>,
++    physical_mods_depressed: Cell<u32>,
++    virtual_mods_depressed: Cell<u32>,
++}
++
++pub fn record_physical_modifier_change(seat: &Seat<State>, before: u32, after: u32) {
++    let data = seat
++        .user_data()
++        .get_or_insert(SeatVirtualKeyboardData::default);
++    let added = after & !before;
++    let removed = before & !after;
++    let next = (data.physical_mods_depressed.get() | added) & !removed;
++    data.physical_mods_depressed.set(next);
+ }
+ 
+ // Clear stored virtual keyboard keymap, before updating keyboard's keymap
+@@ -58,6 +74,8 @@
+         <dyn Any>::downcast_ref::<VirtualKeyboardDevice>(device).and_then(|d| d.keymap());
+ 
+     let mut active_virtual_keyboard_keymap = data.active_virtual_keyboard_keymap.borrow_mut();
++    let prev_mods = keyboard.modifier_state().serialized;
++    let mut keymap_swapped = false;
+ 
+     match (virtual_keyboard_keymap, &*active_virtual_keyboard_keymap) {
+         // No virtual keyboard keymap is active or required
+@@ -68,6 +86,8 @@
+         (Some(keymap), _) => {
+             if let Err(err) = keyboard.set_keymap_from_string(state, keymap.to_string()) {
+                 error!(?err, "Failed to apply virtual keyboard keymap");
++            } else {
++                keymap_swapped = true;
+             }
+             *active_virtual_keyboard_keymap = Some(keymap);
+         }
+@@ -76,10 +96,26 @@
+             let conf = state.common.config.xkb_config();
+             if let Err(err) = keyboard.set_xkb_config(state, xkb_config_to_wl(&conf)) {
+                 error!(?err, "Failed to load provided xkb config");
++            } else {
++                keymap_swapped = true;
+             }
+             *active_virtual_keyboard_keymap = None;
+         }
+     }
++
++    drop(active_virtual_keyboard_keymap);
++
++    if keymap_swapped {
++        let depressed = data.physical_mods_depressed.get() | data.virtual_mods_depressed.get();
++        keyboard.with_xkb_state(state, |mut context| {
++            context.set_modifier_mask(
++                depressed,
++                prev_mods.latched,
++                prev_mods.locked,
++                prev_mods.layout_effective,
++            )
++        });
++    }
+ }
+ 
+ impl VirtualKeyboardHandler for State {
+@@ -95,14 +131,18 @@
+                     mods_locked,
+                     group,
+                 } => {
+-                    let Some(keyboard) =
+-                        self.common.shell.read().seats.last_active().get_keyboard()
+-                    else {
++                    let seat = self.common.shell.read().seats.last_active().clone();
++                    let Some(keyboard) = seat.get_keyboard() else {
+                         return;
+                     };
++                    let data = seat
++                        .user_data()
++                        .get_or_insert(SeatVirtualKeyboardData::default);
++                    data.virtual_mods_depressed.set(*mods_depressed);
++                    let merged_depressed = data.physical_mods_depressed.get() | *mods_depressed;
+                     keyboard.with_xkb_state(self, |mut context| {
+                         context.set_modifier_mask(
+-                            *mods_depressed,
++                            merged_depressed,
+                             *mods_latched,
+                             *mods_locked,
+                             *group,
