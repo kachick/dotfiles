@@ -232,6 +232,8 @@ in
       # Super+M, Super+T, Super+Ctrl+j/k/Up/Down are already COSMIC defaults).
       # Super+D uses a temporary Wayland helper until upstream implements native ShowDesktop;
       # replace with the built-in action once https://github.com/pop-os/cosmic-comp/issues/1504 lands.
+      # Bare Super and Super+/ are disabled so accidental Super taps do not open the
+      # launcher; use Alt+Space instead (matching GNOME's overlay-key / toggle-overview setup).
       # Super+I is disabled in COSMIC so its default Focus(In) binding does not hide
       # fcitx5's ANSI (us) <-> JIS (jp) group switch.
       "cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom".source =
@@ -241,6 +243,13 @@ in
                   modifiers: [Alt],
                   key: "space",
               ): System(Launcher),
+              (
+                  modifiers: [Super],
+              ): Disable,
+              (
+                  modifiers: [Super],
+                  key: "slash",
+              ): Disable,
               (
                   modifiers: [Super],
                   key: "d",
