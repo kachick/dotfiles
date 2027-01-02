@@ -52,7 +52,6 @@ in
     # Expose overridden packages for dedicated CI builds and binary caching
     inherit (final)
       contrast
-      crowdsec
       ibus
       ibusMinimal
       passage
