@@ -10,10 +10,15 @@
 # in any workspace layout direction (vertical or horizontal), falling back directly to
 # output switching instead. Drop once upstream adds a setting for this
 # (https://github.com/pop-os/cosmic-comp/issues/2525).
+#
+# Also hide the active window hint when tiling is off on the workspace or when
+# at most one visible window is open across all outputs. Drop once upstream
+# adds an option for this (https://github.com/pop-os/cosmic-comp/issues/791).
 prev.cosmic-comp.overrideAttrs (old: {
   patches = (old.patches or [ ]) ++ [
     ../patches/cosmic-comp-preserve-physical-modifiers-on-virtual-keyboard.patch
     ../patches/cosmic-comp-disable-focus-move-workspace-switch.patch
+    ../patches/cosmic-comp-active-hint-tiling-multi-window.patch
   ];
   # Upstream sets `lto = "fat"` and nixpkgs sets `separateDebugInfo = true`
   # (which adds `-g -C strip=none`), running out of memory on ~16 GB runners.

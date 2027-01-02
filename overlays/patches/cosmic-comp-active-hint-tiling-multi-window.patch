@@ -1,0 +1,88 @@
+diff --git a/src/backend/render/mod.rs b/src/backend/render/mod.rs
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -798,7 +798,7 @@
+         .find(|w| w.handle == current.0)
+         .ok_or(OutputNoMode)?;
+     let is_active_space = workspace.output == focused_output;
+-    let active_hint = if shell.active_hint {
++    let active_hint = if shell.should_show_active_hint(workspace) {
+         theme.cosmic().active_hint as u8
+     } else {
+         0
+diff --git a/src/shell/mod.rs b/src/shell/mod.rs
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -1919,6 +1919,32 @@
+     pub fn active_space_mut(&mut self, output: &Output) -> Option<&mut Workspace> {
+         self.workspaces.active_mut(output)
+     }
++
++    pub fn should_show_active_hint(&self, workspace: &Workspace) -> bool {
++        if !self.active_hint || !workspace.tiling_enabled {
++            return false;
++        }
++        let visible_windows: usize = self
++            .workspaces
++            .sets
++            .values()
++            .map(|set| {
++                let ws_windows = set
++                    .workspaces
++                    .get(set.active)
++                    .map(|w| {
++                        w.mapped().count()
++                            + w.fullscreen_surfaces
++                                .iter()
++                                .filter(|f| f.ended_at.is_none())
++                                .count()
++                    })
++                    .unwrap_or(0);
++                ws_windows + set.sticky_layer.mapped().count()
++            })
++            .sum();
++        visible_windows > 1
++    }
+ 
+     /// get the parent output of the window which has keyboard focus (for a given seat)
+     pub fn get_output_for_focus(&self, seat: &Seat<State>) -> Option<Output> {
+@@ -4040,31 +4066,35 @@
+             GrabStartData::Touch(start_data) => Trigger::Touch(start_data.slot),
+             GrabStartData::TabletTool { tool, data } => Trigger::Tool(tool.clone(), data.trigger),
+         };
+-        let active_hint = if config.cosmic_conf.active_hint {
+-            self.theme.cosmic().active_hint as u8
+-        } else {
+-            0
+-        };
+         let pointer = seat.get_pointer().unwrap();
+         let pos = pointer.current_location().as_global();
+ 
+         let cursor_output = if let Some(output) = self
+             .outputs()
+             .find(|output| {
+                 output
+                     .geometry()
+                     .as_logical()
+                     .overlaps_or_touches(Rectangle::new(
+                         start_data.location().to_i32_floor(),
+                         (0, 0).into(),
+                     ))
+             })
+             .cloned()
+         {
+             output
+         } else {
+             seat.active_output()
+         };
++        let active_hint = if self
++            .space_for(&old_mapped)
++            .or_else(|| self.active_space(&cursor_output))
++            .is_some_and(|workspace| self.should_show_active_hint(workspace))
++        {
++            self.theme.cosmic().active_hint as u8
++        } else {
++            0
++        };
+ 
+         let (initial_window_location, layer, workspace_handle) =
