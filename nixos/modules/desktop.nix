@@ -5,6 +5,7 @@
     ./tpm2-totp.nix
     ../desktop/vm.nix
     ../desktop/apps.nix
+    ../desktop/cosmic.nix
     ../desktop/u2f.nix
   ];
 

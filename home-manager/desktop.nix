@@ -47,6 +47,7 @@ let
 in
 {
   imports = [
+    ./cosmic.nix
     ./gnome.nix
     ./terminal.nix
   ];

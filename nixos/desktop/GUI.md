@@ -22,9 +22,19 @@ A: Use `xdg.mimeApps` module in home-manager
 Q: [Broken cursor as white square](https://github.com/NixOS/nixpkgs/issues/140505#issuecomment-1637341617)\
 A: `dconf reset /org/gnome/desktop/interface/cursor-theme`
 
+## COSMIC
+
+Desktop hosts enable both COSMIC and GNOME with GDM defaulting to `cosmic`.
+To switch between COSMIC and GNOME, select the user on the GDM login screen and pick the session from the bottom-right gear menu.
+Hosts that should default to GNOME (such as tablets) can set `services.displayManager.defaultSession = "gnome";`.
+
+COSMIC settings live as RON files under `~/.config/cosmic/` and are synced as writable files via Home Manager so COSMIC Settings UI edits keep working.
+COSMIC-specific default apps are overridden in `~/.config/cosmic-mimeapps.list` so COSMIC apps open by default while GNOME apps (such as Nautilus and GNOME Text Editor) stay launchable from COSMIC Launcher.
+
 ## IME
 
-Don't use fcitx5. It causes crashes. See GH-1128 for details.
+- **GNOME**: Uses IBus + Mozc (`i18n.inputMethod.type = "ibus"`). Do not use fcitx5 on GNOME (GH-1128).
+- **COSMIC**: Uses fcitx5 + Mozc via the COSMIC-only `fcitx5-cosmic` systemd user service while `~/.config/autostart/ibus-daemon.desktop` suppresses `ibus-daemon` autostart. Both IBus and fcitx5 share `~/.config/mozc/config1.db`.
 
 Home Manager generates and syncs `~/.config/mozc/config1.db` from `config/mozc/keymap-msime-customized.txt` via `mozc-config`, so manual GUI keymap import is no longer needed.
 Run `mozc-config diff` to inspect local GUI changes against the generated config, or `mozc-config reload` to refresh IBus and `mozc_server`.

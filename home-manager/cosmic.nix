@@ -1,0 +1,217 @@
+{
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  # Desktop-specific MIME overrides for COSMIC (`$XDG_CONFIG_HOME/cosmic-mimeapps.list`)
+  # take precedence over the shared `mimeapps.list` while leaving GNOME defaults intact.
+  cosmicMimeApps =
+    let
+      fileManager = [
+        "com.system76.CosmicFiles.desktop"
+        "org.gnome.Nautilus.desktop"
+      ];
+      plainTextEditor = [
+        "com.system76.CosmicEdit.desktop"
+        "org.gnome.TextEditor.desktop"
+        "dev.zed.Zed.desktop"
+        "code.desktop"
+        "Helix.desktop"
+      ];
+      imageViewer = [
+        "com.system76.CosmicViewer.desktop"
+        "org.gnome.Loupe.desktop"
+        "google-chrome.desktop"
+        "firefox.desktop"
+      ];
+      pdfReader = [
+        "firefox.desktop"
+        "google-chrome.desktop"
+        "com.system76.CosmicReader.desktop"
+        "org.gnome.Papers.desktop"
+      ];
+      entries = {
+        "inode/directory" = fileManager;
+      }
+      // (lib.genAttrs [
+        "text/plain"
+        "text/markdown"
+        "application/x-cue"
+      ] (lib.const plainTextEditor))
+      // {
+        "application/pdf" = pdfReader;
+      }
+      // (lib.genAttrs [
+        "image/jpeg"
+        "image/png"
+        "image/gif"
+        "image/webp"
+        "image/tiff"
+        "image/bmp"
+        "image/vnd.microsoft.icon"
+        "image/svg+xml"
+        "image/svg+xml-compressed"
+      ] (lib.const imageViewer));
+      lines = lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (mime: apps: "${mime}=${lib.concatStringsSep ";" apps};") entries
+      );
+    in
+    ''
+      [Default Applications]
+      ${lines}
+    '';
+in
+{
+  xdg = {
+    # Disable nixpkgs's `/etc/xdg/autostart/ibus-daemon.desktop` (which only sets
+    # `NotShowIn=GNOME;KDE;`) so IBus does not auto-start in COSMIC alongside fcitx5.
+    # GNOME starts IBus via systemd and already ignores the XDG autostart entry.
+    configFile."autostart/ibus-daemon.desktop".text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=IBus
+      Hidden=true
+    '';
+
+    configFile."cosmic-mimeapps.list".text = cosmicMimeApps;
+
+    # COSMIC reads RON files under `~/.config/cosmic/` and edits them from COSMIC Settings.
+    # Keep them writable so GUI changes work without Nix store permission errors.
+    writableConfigFile = {
+      # Enable auto-tiling by default (pop-shell style).
+      "cosmic/com.system76.CosmicComp/v1/autotile".source = pkgs.writeText "cosmic-autotile" ''
+        true
+      '';
+
+      # Match GNOME XKB layout and options (us,jp with Caps disabled and RAlt lv3).
+      "cosmic/com.system76.CosmicComp/v1/xkb_config".source = pkgs.writeText "cosmic-xkb-config" ''
+        (
+            rules: "",
+            model: "",
+            layout: "us,jp",
+            variant: "",
+            options: Some("caps:none,lv3:ralt_switch"),
+            repeat_delay: 600,
+            repeat_rate: 25,
+        )
+      '';
+
+      # Match GNOME mouse natural scrolling.
+      "cosmic/com.system76.CosmicComp/v1/input_default".source = pkgs.writeText "cosmic-input-default" ''
+        (
+            state: Enabled,
+            scroll_config: Some((
+                method: None,
+                natural_scroll: Some(true),
+                scroll_button: None,
+                scroll_factor: None,
+            )),
+        )
+      '';
+
+      # Match GNOME touchpad natural scrolling and tap-to-click.
+      "cosmic/com.system76.CosmicComp/v1/input_touchpad".source =
+        pkgs.writeText "cosmic-input-touchpad" ''
+          (
+              state: Enabled,
+              click_method: Some(Clickfinger),
+              disable_while_typing: Some(true),
+              scroll_config: Some((
+                  method: None,
+                  natural_scroll: Some(true),
+                  scroll_button: None,
+                  scroll_factor: None,
+              )),
+              tap_config: Some((
+                  enabled: true,
+                  button_map: Some(LeftRightMiddle),
+                  drag: true,
+                  drag_lock: false,
+              )),
+          )
+        '';
+
+      # Override COSMIC's default `cosmic-term` system action with Ghostty.
+      "cosmic/com.system76.CosmicSettings.Shortcuts/v1/system_actions".source =
+        pkgs.writeText "cosmic-system-actions" ''
+          {
+              Terminal: "${pkgs.ghostty.meta.mainProgram}",
+          }
+        '';
+
+      # Only migrate custom bindings missing from COSMIC's defaults (Super+Q, Super+1..9,
+      # Super+M, Super+T, Super+Ctrl+j/k/Up/Down are already COSMIC defaults).
+      "cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom".source =
+        pkgs.writeText "cosmic-custom-shortcuts" ''
+          {
+              (
+                  modifiers: [Alt],
+                  key: "space",
+              ): System(Launcher),
+              (
+                  modifiers: [Super],
+                  key: "v",
+                  description: Some("Clipring"),
+              ): Spawn("${lib.getExe pkgs.local.clipring} popup"),
+          }
+        '';
+
+      # Fcitx5 config for COSMIC sessions. Matches kanata's tap-RAlt=Henkan / tap-LAlt=Muhenkan.
+      "fcitx5/config".source = pkgs.writeText "fcitx5-config" ''
+        [Hotkey/TriggerKeys]
+        0=Zenkaku_Hankaku
+
+        [Hotkey/ActivateKeys]
+        0=Henkan
+
+        [Hotkey/DeactivateKeys]
+        0=Muhenkan
+
+        [Hotkey/EnumerateGroupForwardKeys]
+        0=Super+I
+
+        [Hotkey/EnumerateGroupBackwardKeys]
+        0=Super+Shift+I
+      '';
+
+      # Mirror GNOME's ANSI/JIS Mozc input sources in fcitx5.
+      "fcitx5/profile".source = pkgs.writeText "fcitx5-profile" ''
+        [Groups/0]
+        Name=ANSI
+        Default Layout=us
+        DefaultIM=mozc
+
+        [Groups/0/Items/0]
+        Name=keyboard-us
+        Layout=
+
+        [Groups/0/Items/1]
+        Name=mozc
+        Layout=
+
+        [Groups/1]
+        Name=JIS
+        Default Layout=jp
+        DefaultIM=mozc
+
+        [Groups/1/Items/0]
+        Name=keyboard-jp
+        Layout=
+
+        [Groups/1/Items/1]
+        Name=mozc
+        Layout=
+
+        [GroupOrder]
+        0=ANSI
+        1=JIS
+      '';
+
+      "fcitx5/conf/mozc.conf".source = pkgs.writeText "fcitx5-mozc-conf" ''
+        InitialMode=Hiragana
+      '';
+    };
+  };
+}
