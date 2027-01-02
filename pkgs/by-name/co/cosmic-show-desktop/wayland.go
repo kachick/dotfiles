@@ -37,6 +37,7 @@ const (
 	// zcosmic_toplevel_info_v1
 	ifaceCosmicToplevelInfo              = "zcosmic_toplevel_info_v1"
 	opCosmicInfoGetCosmicToplevel uint16 = 1
+	evCosmicInfoDone              uint16 = 2
 	evCosmicHandleClosed          uint16 = 0
 	evCosmicHandleWorkspaceEnter  uint16 = 6
 	evCosmicHandleWorkspaceLeave  uint16 = 7
@@ -226,6 +227,7 @@ func (c *cosmicWaylandClient) snapshot() (compositorSnapshot, error) {
 	}
 
 	// Request cosmic handle for each discovered foreign toplevel to get state and workspace.
+	requested := 0
 	for _, foreignID := range c.toplevelOrder {
 		tl := c.foreignToplevels[foreignID]
 		if tl == nil || tl.closed {
@@ -238,11 +240,16 @@ func (c *cosmicWaylandClient) snapshot() (compositorSnapshot, error) {
 		if err := c.sendMsg(c.infoID, opCosmicInfoGetCosmicToplevel, body); err != nil {
 			return compositorSnapshot{}, err
 		}
+		requested++
 	}
 
-	// Roundtrip 2: collect cosmic handle state and workspace memberships.
-	if err := c.roundtrip(c.handleEvent); err != nil {
-		return compositorSnapshot{}, fmt.Errorf("collecting toplevel state: %w", err)
+	// Roundtrip 2: wait for both wl_display.sync and zcosmic_toplevel_info_v1.done.
+	// cosmic-comp emits handle state and workspace events on its next refresh loop
+	// after get_cosmic_toplevel rather than inline before wl_callback.done.
+	if requested > 0 {
+		if err := c.waitForInfoDone(c.handleEvent); err != nil {
+			return compositorSnapshot{}, fmt.Errorf("collecting toplevel state: %w", err)
+		}
 	}
 
 	activeWS := make(map[uint32]struct{})
@@ -393,6 +400,14 @@ func (c *cosmicWaylandClient) handleEvent(objID uint32, opcode uint16, body []by
 }
 
 func (c *cosmicWaylandClient) roundtrip(onEvent func(objID uint32, opcode uint16, body []byte) error) error {
+	return c.syncUntil(false, onEvent)
+}
+
+func (c *cosmicWaylandClient) waitForInfoDone(onEvent func(objID uint32, opcode uint16, body []byte) error) error {
+	return c.syncUntil(true, onEvent)
+}
+
+func (c *cosmicWaylandClient) syncUntil(needInfoDone bool, onEvent func(objID uint32, opcode uint16, body []byte) error) error {
 	cbID := c.allocID()
 	if err := c.sendMsg(wlDisplayID, opDisplaySync, encodeUint32(cbID)); err != nil {
 		return err
@@ -400,7 +415,9 @@ func (c *cosmicWaylandClient) roundtrip(onEvent func(objID uint32, opcode uint16
 	if err := c.conn.SetReadDeadline(time.Now().Add(waylandTimeout)); err != nil {
 		return err
 	}
-	for {
+	cbDone := false
+	infoDone := !needInfoDone
+	for !cbDone || !infoDone {
 		objID, opcode, body, err := c.readMsg()
 		if err != nil {
 			return err
@@ -414,12 +431,18 @@ func (c *cosmicWaylandClient) roundtrip(onEvent func(objID uint32, opcode uint16
 			}
 		}
 		if objID == cbID && opcode == evCallbackDone {
-			return nil
+			cbDone = true
+			continue
+		}
+		if objID == c.infoID && opcode == evCosmicInfoDone {
+			infoDone = true
+			continue
 		}
 		if err := onEvent(objID, opcode, body); err != nil {
 			return err
 		}
 	}
+	return nil
 }
 
 func (c *cosmicWaylandClient) sendMsg(objID uint32, opcode uint16, body []byte) error {

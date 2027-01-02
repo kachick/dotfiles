@@ -68,8 +68,9 @@ type fakeWindow struct {
 }
 
 type fakeCosmicCompositor struct {
-	useExtWS   bool
-	omitCosmic bool
+	useExtWS        bool
+	omitCosmic      bool
+	deferHandleInfo bool
 
 	mu      sync.Mutex
 	windows []*fakeWindow
@@ -114,8 +115,29 @@ func (s *fakeCosmicCompositor) serveConn(conn *net.UnixConn) {
 	)
 	foreignToWin := make(map[uint32]*fakeWindow)
 	cosmicToWin := make(map[uint32]*fakeWindow)
+	var pendingCosmic []uint32
 	wsIDs := []uint32{0xff000100, 0xff000101}
 	nextServerID := uint32(0xff000200)
+
+	sendCosmicInfo := func(cosmicID uint32, w *fakeWindow) {
+		s.mu.Lock()
+		var states []uint32
+		if w.minimized {
+			states = append(states, cosmicToplevelStateMinimized)
+		}
+		if w.sticky {
+			states = append(states, cosmicToplevelStateSticky)
+		}
+		wsHandle := wsIDs[w.wsIndex]
+		s.mu.Unlock()
+
+		sendWaylandMsg(conn, cosmicID, evCosmicHandleState, encodeUint32Array(states...))
+		if s.useExtWS {
+			sendWaylandMsg(conn, cosmicID, evCosmicHandleExtWorkspaceIn, encodeUint32(wsHandle))
+		} else {
+			sendWaylandMsg(conn, cosmicID, evCosmicHandleWorkspaceEnter, encodeUint32(wsHandle))
+		}
+	}
 
 	for {
 		objID, opcode, body, err := readWaylandMsg(conn)
@@ -143,6 +165,19 @@ func (s *fakeCosmicCompositor) serveConn(conn *net.UnixConn) {
 			case opDisplaySync:
 				cbID := binary.LittleEndian.Uint32(body[0:4])
 				sendWaylandMsg(conn, cbID, evCallbackDone, encodeUint32(0))
+				// Match cosmic-comp: deliver get_cosmic_toplevel state/workspace events
+				// asynchronously on the next compositor refresh after wl_display.sync,
+				// terminated by zcosmic_toplevel_info_v1.done.
+				if s.deferHandleInfo && len(pendingCosmic) > 0 {
+					ids := append([]uint32(nil), pendingCosmic...)
+					pendingCosmic = nil
+					for _, cid := range ids {
+						if w := cosmicToWin[cid]; w != nil {
+							sendCosmicInfo(cid, w)
+						}
+					}
+					sendWaylandMsg(conn, infoID, evCosmicInfoDone, nil)
+				}
 			}
 
 		case registryID:
@@ -200,22 +235,11 @@ func (s *fakeCosmicCompositor) serveConn(conn *net.UnixConn) {
 					continue
 				}
 				cosmicToWin[cosmicID] = w
-				s.mu.Lock()
-				var states []uint32
-				if w.minimized {
-					states = append(states, cosmicToplevelStateMinimized)
-				}
-				if w.sticky {
-					states = append(states, cosmicToplevelStateSticky)
-				}
-				wsHandle := wsIDs[w.wsIndex]
-				s.mu.Unlock()
-
-				sendWaylandMsg(conn, cosmicID, evCosmicHandleState, encodeUint32Array(states...))
-				if s.useExtWS {
-					sendWaylandMsg(conn, cosmicID, evCosmicHandleExtWorkspaceIn, encodeUint32(wsHandle))
+				if s.deferHandleInfo {
+					pendingCosmic = append(pendingCosmic, cosmicID)
 				} else {
-					sendWaylandMsg(conn, cosmicID, evCosmicHandleWorkspaceEnter, encodeUint32(wsHandle))
+					sendCosmicInfo(cosmicID, w)
+					sendWaylandMsg(conn, infoID, evCosmicInfoDone, nil)
 				}
 			}
 
@@ -242,15 +266,18 @@ func (s *fakeCosmicCompositor) serveConn(conn *net.UnixConn) {
 
 func TestToggleDesktopWaylandRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		useExtWS bool
+		name            string
+		useExtWS        bool
+		deferHandleInfo bool
 	}{
 		{name: "ext_workspace_v1_and_info_v3", useExtWS: true},
+		{name: "ext_workspace_v1_and_info_v3_deferred", useExtWS: true, deferHandleInfo: true},
 		{name: "zcosmic_workspace_v1_and_info_v2", useExtWS: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			comp := &fakeCosmicCompositor{
-				useExtWS: tc.useExtWS,
+				useExtWS:        tc.useExtWS,
+				deferHandleInfo: tc.deferHandleInfo,
 				windows: []*fakeWindow{
 					{id: "active-1", wsIndex: 0, minimized: false},
 					{id: "active-premin", wsIndex: 0, minimized: true},
