@@ -87,11 +87,10 @@ in
       "cosmic/com.system76.CosmicAppList/v1/favorites".source =
         pkgs.writeText "cosmic-app-list-favorites" ''
           [
-              "firefox",
+              "google-chrome",
               "com.system76.CosmicFiles",
               "org.gnome.TextEditor",
-              "com.system76.CosmicTerm",
-              "com.system76.CosmicStore",
+              "com.mitchellh.ghostty",
               "com.system76.CosmicSettings",
           ]
         '';
