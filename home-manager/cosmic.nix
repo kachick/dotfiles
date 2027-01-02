@@ -76,6 +76,26 @@ in
         true
       '';
 
+      # Hide the accessibility applet (`com.system76.CosmicAppletA11y`) from the top panel;
+      # all accessibility features stay off and remain reachable in COSMIC Settings if needed.
+      "cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings".source =
+        pkgs.writeText "cosmic-panel-plugins-wings" ''
+          Some(([
+              "com.system76.CosmicPanelWorkspacesButton",
+              "com.system76.CosmicPanelAppButton",
+          ], [
+              "com.system76.CosmicAppletInputSources",
+              "com.system76.CosmicAppletStatusArea",
+              "com.system76.CosmicAppletTiling",
+              "com.system76.CosmicAppletAudio",
+              "com.system76.CosmicAppletBluetooth",
+              "com.system76.CosmicAppletNetwork",
+              "com.system76.CosmicAppletBattery",
+              "com.system76.CosmicAppletNotifications",
+              "com.system76.CosmicAppletPower",
+          ]))
+        '';
+
       # Keep dock margin and width fixed on maximize toggles to avoid visual wobble.
       "cosmic/com.system76.CosmicPanel.Dock/v1/keep_style_on_maximize".source =
         pkgs.writeText "cosmic-dock-keep-style-on-maximize" ''
