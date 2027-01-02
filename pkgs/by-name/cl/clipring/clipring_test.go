@@ -565,6 +565,32 @@ func TestKittyImageFitParamPreservesAspectRatio(t *testing.T) {
 	}
 }
 
+func TestWaylandPasteArgsPrimeKeymapBeforeModifier(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		isImage bool
+		want    []string
+	}{
+		{
+			name:    "text",
+			isImage: false,
+			want:    []string{"-P", "Shift_L", "-M", "shift", "-k", "Insert", "-m", "shift", "-p", "Shift_L"},
+		},
+		{
+			name:    "image",
+			isImage: true,
+			want:    []string{"-P", "Control_L", "-M", "ctrl", "-k", "v", "-m", "ctrl", "-p", "Control_L"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := waylandPasteArgs(tc.isImage)
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Fatalf("waylandPasteArgs(%v) = %v, want %v", tc.isImage, got, tc.want)
+			}
+		})
+	}
+}
+
 func waitForSocket(t *testing.T, path string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

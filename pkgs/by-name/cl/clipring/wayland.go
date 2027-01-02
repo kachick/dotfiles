@@ -460,6 +460,17 @@ func (c *waylandClient) SetClipboard(mime string, data []byte, paste bool) error
 	return nil
 }
 
+// waylandPasteArgs returns wtype arguments for pasting.
+// Press the modifier key before -M so compositors like cosmic-comp that apply
+// virtual keyboard keymaps lazily on the first key event do not wipe out the
+// modifier mask before the paste key arrives.
+func waylandPasteArgs(isImage bool) []string {
+	if isImage {
+		return []string{"-P", "Control_L", "-M", "ctrl", "-k", "v", "-m", "ctrl", "-p", "Control_L"}
+	}
+	return []string{"-P", "Shift_L", "-M", "shift", "-k", "Insert", "-m", "shift", "-p", "Shift_L"}
+}
+
 // triggerWaylandPaste sends a paste chord via wtype when available on Wayland
 // compositors like COSMIC. Missing wtype is logged and ignored so copying still succeeds.
 func triggerWaylandPaste(isImage bool, log *slog.Logger) {
@@ -472,12 +483,7 @@ func triggerWaylandPaste(isImage bool, log *slog.Logger) {
 	}
 	// Wait briefly for the Ghostty popup window to close and return focus.
 	time.Sleep(150 * time.Millisecond)
-	var args []string
-	if isImage {
-		args = []string{"-M", "ctrl", "-k", "v", "-m", "ctrl"}
-	} else {
-		args = []string{"-M", "shift", "-k", "Insert", "-m", "shift"}
-	}
+	args := waylandPasteArgs(isImage)
 	if out, err := exec.Command(wtypeBin, args...).CombinedOutput(); err != nil && log != nil {
 		log.Warn("wtype paste failed", "err", err, "output", strings.TrimSpace(string(out)))
 	}
