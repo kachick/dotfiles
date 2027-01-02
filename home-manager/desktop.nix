@@ -142,6 +142,25 @@ in
     enable = true;
   };
 
+  # Runs on graphical-session.target so both GNOME (via clipring@kachick.dev bridge)
+  # and future COSMIC sessions (via Wayland data-control with COSMIC_DATA_CONTROL_ENABLED=1)
+  # share one clipboard daemon.
+  systemd.user.services.clipring = {
+    Unit = {
+      Description = "Clipring clipboard history daemon";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${lib.getExe pkgs.local.clipring} daemon";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install = {
+      WantedBy = [ "graphical-session.target" ];
+    };
+  };
+
   # xdg.userDirs creates GUI folders like ~/Desktop and ~/Music.
   # Keep this in desktop.nix because CUI environments (VPS, containers) do not need them.
   #

@@ -33,6 +33,7 @@
           ])
           ++ [
             pkgs.local.rclone-ui
+            pkgs.local.clipring
           ]
         );
 
@@ -185,6 +186,7 @@
         # search = [ "<Alt>space" ]; # Don't set this. It does not realize toggle feature such as PowerToys Run. Use org/gnome/shell/keybindings/toggle-overview instead
         custom-keybindings = [
           "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
+          "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/"
         ];
       };
 
@@ -192,6 +194,13 @@
         name = "Terminal";
         binding = "<Super>t";
         command = pkgs.ghostty.meta.mainProgram;
+      };
+
+      # Run alongside clipboard-history (<Super>v) during initial verification.
+      "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1" = {
+        name = "Clipring";
+        binding = "<Shift><Super>v";
+        command = "${lib.getExe pkgs.local.clipring} popup";
       };
 
       "org/gnome/settings-daemon/plugins/housekeeping" = {

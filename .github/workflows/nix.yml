@@ -197,6 +197,9 @@ jobs:
           - name: betterleaks
             run: go run ./cmd/ci-build package betterleaks
 
+          - name: clipring
+            run: go run ./cmd/ci-build package clipring
+
           - name: conoha-cli
             run: go run ./cmd/ci-build package conoha-cli
 

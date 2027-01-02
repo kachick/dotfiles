@@ -1,0 +1,13 @@
+{
+  "uuid": "clipring@kachick.dev",
+  "name": "Clipring Bridge",
+  "description": "Headless GNOME Wayland clipboard bridge for the clipring daemon.",
+  "shell-version": [
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/kachick/dotfiles"
+}
