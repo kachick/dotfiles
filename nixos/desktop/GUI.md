@@ -31,6 +31,11 @@ Hosts that should default to GNOME (such as tablets) can set `services.displayMa
 COSMIC settings live as RON files under `~/.config/cosmic/` and are synced as writable files via Home Manager so COSMIC Settings UI edits keep working.
 COSMIC-specific default apps are overridden in `~/.config/cosmic-mimeapps.list` so COSMIC apps open by default while GNOME apps (such as Nautilus and GNOME Text Editor) stay launchable from COSMIC Launcher.
 
+### Known Issues
+
+- Wi-Fi visible network list starts empty (showing only the connected network): COSMIC 1.12 (`cosmic-applet-network` and `cosmic-settings`) reads cached access points from NetworkManager without triggering an active scan ([cosmic-applets#1549](https://github.com/pop-os/cosmic-applets/issues/1549), [cosmic-epoch#3863](https://github.com/pop-os/cosmic-epoch/issues/3863)). Opening and closing connection settings (`nm-connection-editor`) or running `nmcli device wifi rescan` populates the list.
+- Connection editor (`nm-connection-editor`) loses its top-right close button when tiled: `cosmic-settings` spawns `nm-connection-editor` as a separate resizable GTK3 window, so `cosmic-comp` tiles it instead of floating it as a dialog ([cosmic-comp#1749](https://github.com/pop-os/cosmic-comp/issues/1749)) and clips its wide right edge in narrow tiles. Toggle floating with `Super+G` or close it with `Super+Q`.
+
 ## IME
 
 - **GNOME**: Uses IBus + Mozc (`i18n.inputMethod.type = "ibus"`). Do not use fcitx5 on GNOME (GH-1128).
