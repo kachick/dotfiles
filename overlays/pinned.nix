@@ -53,6 +53,7 @@ in
     inherit (final)
       contrast
       cosmic-comp
+      cosmic-greeter
       ibus
       ibusMinimal
       passage

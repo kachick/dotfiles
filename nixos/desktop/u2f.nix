@@ -58,6 +58,16 @@ in
     # Covers GDM login, GNOME lock screen (via gdm-password substack), and local TTYs.
     login.u2fAuth = true;
 
+    # Covers the COSMIC lock screen, which uses its own PAM service instead of login.
+    # Place pam_u2f after pam_fprintd to match polkit-1 and sudo.
+    # Upstream cosmic-greeter does not restart PAM on late hardware token plug-in
+    # (https://github.com/pop-os/cosmic-greeter/issues/31); overlays/overrides/cosmic-greeter.nix
+    # patches the locker to show the active prompt label and restart PAM on hidraw plug-in or Escape.
+    cosmic-greeter = {
+      u2fAuth = true;
+      rules.auth.u2f.order = config.security.pam.services.cosmic-greeter.rules.auth.fprintd.order + 10;
+    };
+
     # Covers GUI privilege escalation prompts.
     # Place pam_u2f after pam_fprintd so hosts with fingerprint readers try
     # fingerprint -> U2F -> password.

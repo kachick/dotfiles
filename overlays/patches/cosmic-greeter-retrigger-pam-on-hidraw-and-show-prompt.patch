@@ -1,0 +1,253 @@
+--- a/src/locker.rs
++++ b/src/locker.rs
+@@ -5,8 +5,10 @@
+ use cosmic::app::{Core, Settings, Task};
+ use cosmic::cctk::wayland_protocols::xdg::shell::client::xdg_positioner::Gravity;
+ use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit};
++use cosmic::iced::event;
+ use cosmic::iced::event::wayland::{OutputEvent, SessionLockEvent};
+ use cosmic::iced::futures::{self, SinkExt};
++use cosmic::iced::keyboard::{Event as KeyEvent, Key, key::Named};
+ use cosmic::iced::platform_specific::shell::wayland::commands::session_lock::{
+     destroy_lock_surface, lock, unlock,
+ };
+@@ -20,10 +22,12 @@
+ use cosmic_config::CosmicConfigEntry;
+ use cosmic_greeter_daemon::{TimeAppletConfig, UserData};
+ use std::any::TypeId;
+-use std::ffi::{CStr, CString};
++use std::collections::BTreeSet;
++use std::ffi::{CStr, CString, OsString};
+ use std::os::fd::OwnedFd;
+ use std::path::PathBuf;
+ use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::time::Duration;
+ use std::{env, fs, process};
+ use tokio::sync::mpsc;
+@@ -44,6 +48,22 @@
+ /// this duration before retrying.
+ const PAM_MIN_ATTEMPT_DURATION: Duration = Duration::from_millis(500);
+ 
++fn list_hidraw_devices() -> BTreeSet<OsString> {
++    let Ok(entries) = fs::read_dir("/dev") else {
++        return BTreeSet::new();
++    };
++    entries
++        .flatten()
++        .map(|entry| entry.file_name())
++        .filter(|name| name.to_string_lossy().starts_with("hidraw"))
++        .collect()
++}
++
++pub enum PamInput {
++    Value(String),
++    Restart,
++}
++
+ fn lockfile_opt() -> Option<PathBuf> {
+     let runtime_dir = dirs::runtime_dir()?;
+     let session_id = env::var("XDG_SESSION_ID").ok()?;
+@@ -151,7 +171,8 @@
+ 
+ pub struct Conversation {
+     msg_tx: futures::channel::mpsc::Sender<cosmic::Action<Message>>,
+-    value_rx: mpsc::Receiver<String>,
++    value_rx: mpsc::Receiver<PamInput>,
++    restarted: Arc<AtomicBool>,
+ }
+ 
+ impl Conversation {
+@@ -177,10 +198,17 @@
+             pam_client::ErrorCode::CONV_ERR
+         })?;
+ 
+-        let value = self.value_rx.blocking_recv().ok_or_else(|| {
+-            tracing::error!("failed to receive value: channel closed");
+-            pam_client::ErrorCode::CONV_ERR
+-        })?;
++        let value = match self.value_rx.blocking_recv() {
++            Some(PamInput::Value(value)) => value,
++            Some(PamInput::Restart) => {
++                self.restarted.store(true, Ordering::Release);
++                return Err(pam_client::ErrorCode::CONV_ERR);
++            }
++            None => {
++                tracing::error!("failed to receive value: channel closed");
++                return Err(pam_client::ErrorCode::CONV_ERR);
++            }
++        };
+ 
+         CString::new(value).map_err(|err| {
+             tracing::error!("failed to convert value to C string: {:?}", err);
+@@ -275,7 +303,9 @@
+     Common(common::Message),
+     OutputEvent(OutputEvent, WlOutput),
+     SessionLockEvent(SessionLockEvent),
+-    Channel(mpsc::Sender<String>),
++    Channel(mpsc::Sender<PamInput>),
++    HidrawAdded,
++    RestartPam,
+     BackgroundState(cosmic_bg_config::state::State),
+     DropdownToggle(Dropdown),
+     KeyboardLayout(usize),
+@@ -322,11 +352,23 @@
+     state: State,
+     dropdown_opt: Option<Dropdown>,
+     inhibit_opt: Option<Arc<OwnedFd>>,
+-    value_tx_opt: Option<mpsc::Sender<String>>,
++    value_tx_opt: Option<mpsc::Sender<PamInput>>,
+     authenticating: bool,
+ }
+ 
+ impl App {
++    fn restart_pam(&mut self) -> Task<Message> {
++        self.common.error_opt = None;
++        self.common.prompt_opt = None;
++        if let Some(value_tx) = self.value_tx_opt.take() {
++            return cosmic::task::future(async move {
++                let _ = value_tx.send(PamInput::Restart).await;
++                Message::None
++            });
++        }
++        Task::none()
++    }
++
+     fn menu(&self, surface_id: SurfaceId) -> Element<'_, Message> {
+         let window_width = self
+             .common
+@@ -547,6 +589,15 @@
+             if let Some((prompt, secret, value_opt)) = &self.common.prompt_opt {
+                 match value_opt {
+                     Some(value) => {
++                        let prompt_label = prompt.trim().trim_end_matches(':');
++                        if !prompt_label.is_empty() {
++                            column = column.push(
++                                widget::container(widget::text(prompt_label))
++                                    .width(Length::Fill)
++                                    .align_x(Alignment::Center),
++                            );
++                        }
++
+                         let text_input_id = self
+                             .common
+                             .surface_names
+@@ -927,12 +978,24 @@
+                                     async move {
+                                         let mut interval =
+                                             tokio::time::interval(Duration::from_secs(1));
++                                        let mut known_hidraw = list_hidraw_devices();
+ 
+                                         loop {
++                                            let current_hidraw = list_hidraw_devices();
++                                            let hidraw_added =
++                                                !current_hidraw.is_subset(&known_hidraw);
++                                            known_hidraw = current_hidraw;
++
+                                             output
+                                                 .send(cosmic::Action::App(Message::None))
+                                                 .await
+                                                 .unwrap();
++                                            if hidraw_added {
++                                                output
++                                                    .send(cosmic::Action::App(Message::HidrawAdded))
++                                                    .await
++                                                    .unwrap();
++                                            }
+ 
+                                             interval.tick().await;
+                                         }
+@@ -943,6 +1006,7 @@
+                                     loop {
+                                         let attempt_start = tokio::time::Instant::now();
+                                         let (value_tx, value_rx) = mpsc::channel(16);
++                                        let restarted = Arc::new(AtomicBool::new(false));
+                                         msg_tx
+                                             .send(cosmic::Action::App(Message::Channel(value_tx)))
+                                             .await
+@@ -951,10 +1015,15 @@
+                                         let pam_res = {
+                                             let username = username.clone();
+                                             let msg_tx = msg_tx.clone();
++                                            let restarted = restarted.clone();
+                                             task::spawn_blocking(move || {
+                                                 pam_thread(
+                                                     username,
+-                                                    Conversation { msg_tx, value_rx },
++                                                    Conversation {
++                                                        msg_tx,
++                                                        value_rx,
++                                                        restarted,
++                                                    },
+                                                 )
+                                             })
+                                             .await
+@@ -971,6 +1040,10 @@
+                                                 break;
+                                             }
+                                             Err(err) => {
++                                                if restarted.load(Ordering::Acquire) {
++                                                    tracing::info!("restarting PAM authentication");
++                                                    continue;
++                                                }
+                                                 tracing::warn!("authentication error: {}", err);
+                                                 msg_tx
+                                                     .send(cosmic::Action::App(Message::Error(
+@@ -1083,6 +1156,23 @@
+             Message::Channel(value_tx) => {
+                 self.value_tx_opt = Some(value_tx);
+             }
++            Message::HidrawAdded => {
++                if matches!(self.state, State::Locked { .. })
++                    && !self.authenticating
++                    && matches!(&self.common.prompt_opt, Some((_, _, Some(v))) if v.is_empty())
++                {
++                    return self.restart_pam();
++                }
++            }
++            Message::RestartPam => {
++                if self.dropdown_opt.is_some() {
++                    self.dropdown_opt = None;
++                    return self.common.dropdown_blur_rects(false);
++                }
++                if matches!(self.state, State::Locked { .. }) && !self.authenticating {
++                    return self.restart_pam();
++                }
++            }
+             Message::BackgroundState(bg_state) => {
+                 self.flags.user_data.bg_state = bg_state;
+                 self.flags.user_data.load_wallpapers_as_user();
+@@ -1125,7 +1215,7 @@
+                 match self.value_tx_opt.take() {
+                     Some(value_tx) => {
+                         return cosmic::task::future(async move {
+-                            value_tx.send(value).await.unwrap();
++                            value_tx.send(PamInput::Value(value)).await.unwrap();
+                             Message::Channel(value_tx)
+                         });
+                     }
+@@ -1233,9 +1323,23 @@
+     }
+ 
+     fn subscription(&self) -> Subscription<Self::Message> {
+-        let mut subscriptions = Vec::with_capacity(7);
++        let mut subscriptions = Vec::with_capacity(8);
+ 
+         subscriptions.push(self.common.subscription().map(Message::from));
++        subscriptions.push(event::listen_with(|event, _status, _id| match event {
++            iced::Event::Keyboard(KeyEvent::KeyPressed {
++                key: Key::Named(Named::Escape),
++                modifiers,
++                ..
++            }) if !modifiers.logo()
++                && !modifiers.control()
++                && !modifiers.alt()
++                && !modifiers.shift() =>
++            {
++                Some(Message::RestartPam)
++            }
++            _ => None,
++        }));
+ 
+         struct BackgroundSubscription;
+         subscriptions.push(

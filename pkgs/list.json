@@ -18,6 +18,12 @@
       "update": false,
       "note": "Preserve physical modifiers across virtual keyboard updates in overlays/overrides/cosmic-comp.nix (pop-os/cosmic-comp#2959)"
     },
+    "cosmic-greeter": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Show PAM prompt label and restart PAM on hidraw plug-in or Escape in overlays/overrides/cosmic-greeter.nix (pop-os/cosmic-greeter#31)"
+    },
     "cosmic-panel-spacer": { "build": true, "test": true, "update": false },
     "cosmic-show-desktop": { "build": true, "test": true, "update": false },
     "diceware": { "build": true, "test": true, "update": false },

@@ -214,6 +214,9 @@ jobs:
           - name: cosmic-comp
             run: go run ./cmd/ci-build package cosmic-comp --skip-tests
 
+          - name: cosmic-greeter
+            run: go run ./cmd/ci-build package cosmic-greeter --skip-tests
+
           - name: cosmic-panel-spacer
             run: go run ./cmd/ci-build package cosmic-panel-spacer
 
