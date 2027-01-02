@@ -111,6 +111,22 @@ let
         blue: 0.173,
     ))
   '';
+
+  # Check upstream cosmic-icons and cosmic-theme-bundles at build time so the
+  # build fails if COSMIC renames or changes its default icon theme.
+  cosmicDefaultIconTheme = "Cosmic";
+  cosmicIconThemeFile = pkgs.runCommand "cosmic-icon-theme" { } ''
+    if [ ! -f "${pkgs.cosmic-icons}/share/icons/${cosmicDefaultIconTheme}/index.theme" ]; then
+      echo "Upstream cosmic-icons no longer ships ${cosmicDefaultIconTheme}; review home-manager/cosmic.nix" >&2
+      exit 1
+    fi
+    if ! grep --fixed-strings --quiet -- 'icon_theme: "${cosmicDefaultIconTheme}",' \
+      "${pkgs.cosmic-theme-bundles}/share/cosmic/com.system76.CosmicThemeBundle.cosmic-light.Theme/v2/base"; then
+      echo "Upstream cosmic-light default icon_theme changed from ${cosmicDefaultIconTheme}; review home-manager/cosmic.nix" >&2
+      exit 1
+    fi
+    printf '"%s"' "${cosmicDefaultIconTheme}" > "$out"
+  '';
 in
 {
   xdg = {
@@ -126,6 +142,14 @@ in
       "cosmic/com.system76.CosmicComp/v1/autotile".source = pkgs.writeText "cosmic-autotile" ''
         true
       '';
+
+      # Keep the default COSMIC icon set on both Light and Dark modes (and Theme
+      # Builder) so color bundles like Universe Green do not switch icons to
+      # symbolic sets.
+      "cosmic/com.system76.CosmicTheme.Light/v2/icon_theme".source = cosmicIconThemeFile;
+      "cosmic/com.system76.CosmicTheme.Light.Builder/v2/icon_theme".source = cosmicIconThemeFile;
+      "cosmic/com.system76.CosmicTheme.Dark/v2/icon_theme".source = cosmicIconThemeFile;
+      "cosmic/com.system76.CosmicTheme.Dark.Builder/v2/icon_theme".source = cosmicIconThemeFile;
 
       # Hide the accessibility applet (`com.system76.CosmicAppletA11y`) and COSMIC's
       # input source applet (`com.system76.CosmicAppletInputSources`) from the top panel:
