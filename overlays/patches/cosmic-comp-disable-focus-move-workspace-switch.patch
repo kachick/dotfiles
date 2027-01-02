@@ -1,0 +1,47 @@
+diff --git a/src/input/actions.rs b/src/input/actions.rs
+--- a/src/input/actions.rs
++++ b/src/input/actions.rs
+@@ -776,20 +776,7 @@
+                                 }
+                             }
+ 
+-                            let action = match (
+-                                direction,
+-                                self.common.config.cosmic_conf.workspaces.workspace_layout,
+-                            ) {
+-                                (Direction::Left, WorkspaceLayout::Horizontal)
+-                                | (Direction::Up, WorkspaceLayout::Vertical) => {
+-                                    Action::PreviousWorkspace
+-                                }
+-                                (Direction::Right, WorkspaceLayout::Horizontal)
+-                                | (Direction::Down, WorkspaceLayout::Vertical) => {
+-                                    Action::NextWorkspace
+-                                }
+-                                _ => Action::SwitchOutput(direction),
+-                            };
++                            let action = Action::SwitchOutput(direction);
+ 
+                             self.handle_shortcut_action(
+                                 action,
+@@ -835,20 +822,7 @@
+                             }
+                         }
+ 
+-                        let action = match (
+-                            direction,
+-                            self.common.config.cosmic_conf.workspaces.workspace_layout,
+-                        ) {
+-                            (Direction::Left, WorkspaceLayout::Horizontal)
+-                            | (Direction::Up, WorkspaceLayout::Vertical) => {
+-                                Action::MoveToPreviousWorkspace
+-                            }
+-                            (Direction::Right, WorkspaceLayout::Horizontal)
+-                            | (Direction::Down, WorkspaceLayout::Vertical) => {
+-                                Action::MoveToNextWorkspace
+-                            }
+-                            _ => Action::MoveToOutput(direction),
+-                        };
++                        let action = Action::MoveToOutput(direction);
+ 
+                         self.handle_shortcut_action(
+                             action,
