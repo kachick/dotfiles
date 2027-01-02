@@ -47,6 +47,57 @@ func TestLoadPackagesConfigRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestLoadPackagesConfigMinAgeValidation(t *testing.T) {
+	t.Run("accepts minAge none with note on OSS update package", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "list.json")
+		content := `{"packages":{"foo":{"build":true,"test":true,"update":true,"minAge":"none","note":"Non-GitHub tarball without release timestamp"}}}`
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		pf, err := loadPackagesConfig(path)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if pf.Packages["foo"].MinAge != "none" {
+			t.Fatalf("MinAge = %q, want none", pf.Packages["foo"].MinAge)
+		}
+	})
+
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{
+			name:    "unknown minAge value",
+			content: `{"packages":{"foo":{"build":true,"test":true,"update":true,"minAge":"7d","note":"reason"}}}`,
+		},
+		{
+			name:    "minAge none without note",
+			content: `{"packages":{"foo":{"build":true,"test":true,"update":true,"minAge":"none"}}}`,
+		},
+		{
+			name:    "minAge none on unfree package",
+			content: `{"packages":{"foo":{"build":true,"test":true,"update":true,"unfree":true,"minAge":"none","note":"unfree"}}}`,
+		},
+		{
+			name:    "minAge none on non-updating package",
+			content: `{"packages":{"foo":{"build":true,"test":true,"update":false,"minAge":"none","note":"unused"}}}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "list.json")
+			if err := os.WriteFile(path, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadPackagesConfig(path); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
 func TestReplaceMarkedBlock(t *testing.T) {
 	orig := `
 prefix:

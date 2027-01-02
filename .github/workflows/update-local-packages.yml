@@ -113,29 +113,34 @@ jobs:
       # Use manual commit because `nix-update --commit` performs strict evaluation
       # which causes "path ... is not valid" errors in GHA for patched nixpkgs.
       - name: Update packages
-        run: go run ./cmd/ci-build update-package --package "${PACKAGE}"
+        id: update-pkg
+        run: go run ./cmd/ci-build update-package --package "${PACKAGE}" --body-file "${PR_BODY_FILE}"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PACKAGE: ${{ matrix.package }}
+          PR_BODY_FILE: ${{ runner.temp }}/pr-body.md
           NIXPKGS_ALLOW_UNFREE: '1'
 
       - name: Count added commits
         id: count-commits
-        run: go run ./cmd/ci-build count-commits --base "origin/${DEFAULT_BRANCH}"
+        env:
+          REMOTE_PR_BRANCH: ${{ steps.fetch-active-prs.outputs.has_open_pr == 'true' && format('origin/{0}', steps.fetch-active-prs.outputs.branch) || '' }}
+        run: go run ./cmd/ci-build count-commits --base "origin/${DEFAULT_BRANCH}" --remote-branch "${REMOTE_PR_BRANCH}"
       - name: Push branch
-        if: steps.count-commits.outputs.count > 0
+        if: steps.count-commits.outputs.count > 0 && steps.count-commits.outputs.needs_push == 'true'
         env:
           PR_BRANCH: ${{ steps.fetch-active-prs.outputs.branch }}
         run: git push origin "${PR_BRANCH}" --force
       - name: Create or update PR
-        if: steps.count-commits.outputs.count > 0
+        if: steps.count-commits.outputs.count > 0 && (steps.count-commits.outputs.needs_push == 'true' || steps.fetch-active-prs.outputs.has_open_pr != 'true')
         env:
           GITHUB_TOKEN: '${{ steps.publish-token.outputs.token }}'
           PR_NUMBER: ${{ steps.fetch-active-prs.outputs.pr_number }}
           PR_CURRENT_TITLE: ${{ steps.fetch-active-prs.outputs.pr_title }}
+          PR_CURRENT_IS_DRAFT: ${{ steps.fetch-active-prs.outputs.pr_is_draft }}
           PR_TITLE: ${{ steps.count-commits.outputs.title }}
-          PR_BODY: |
-            Updating ${{ matrix.package }} to the latest version.
+          PR_BODY_FILE: ${{ runner.temp }}/pr-body.md
+          PR_DRAFT: ${{ steps.update-pkg.outputs.draft }}
         run: go run ./cmd/ci-build sync-pr --base "${DEFAULT_BRANCH}"
 
   update-container-base:

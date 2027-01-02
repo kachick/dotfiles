@@ -273,6 +273,7 @@ func TestRunChanges_FormatOutput(t *testing.T) {
 		"nixos=true",
 		"container=false",
 		"flake-lock=false",
+		"skip-ci=false",
 	} {
 		if !strings.Contains(got, expectedLine+"\n") {
 			t.Errorf("expected output %q to contain line %q", got, expectedLine)
@@ -364,9 +365,76 @@ func TestRunChanges_PushZeroBaseSHAFailsClosed(t *testing.T) {
 		"nixos=true",
 		"container=true",
 		"flake-lock=false",
+		"skip-ci=false",
 	} {
 		if !strings.Contains(got, expectedLine+"\n") {
 			t.Errorf("expected output:\n%s\nto contain %q", got, expectedLine)
 		}
 	}
+}
+
+func TestRunChanges_DraftBotUpdateSkipsCI(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.com",
+			"GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_CONFIG_SYSTEM=/dev/null",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, out)
+		}
+	}
+
+	runGit("init")
+	if err := os.MkdirAll(filepath.Join(dir, "pkgs/by-name/le/leaf-markdown-viewer"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pkgs/by-name/le/leaf-markdown-viewer/package.nix"), []byte("{ }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", ".")
+	runGit("commit", "--no-gpg-sign", "-m", "leaf-markdown-viewer: 1.29.4 -> 1.29.5\n\nDraft-Until: 2027-01-05T05:00:00Z")
+
+	t.Chdir(dir)
+	t.Setenv("BASE_SHA", strings.Repeat("0", 40))
+
+	t.Run("skips all targets on bot-update branch push", func(t *testing.T) {
+		t.Setenv("GITHUB_REF", "refs/heads/bot-update-leaf-markdown-viewer-123456")
+		var buf bytes.Buffer
+		if err := runChanges([]string{"--event=push"}, &buf); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got := buf.String()
+		for _, expectedLine := range []string{
+			"packages=false",
+			"home-manager=false",
+			"nixos=false",
+			"container=false",
+			"flake-lock=false",
+			"skip-ci=true",
+		} {
+			if !strings.Contains(got, expectedLine+"\n") {
+				t.Errorf("expected output:\n%s\nto contain %q", got, expectedLine)
+			}
+		}
+	})
+
+	t.Run("does not skip on main push even if trailer is present", func(t *testing.T) {
+		t.Setenv("GITHUB_REF", "refs/heads/main")
+		var buf bytes.Buffer
+		if err := runChanges([]string{"--event=push"}, &buf); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got := buf.String()
+		if !strings.Contains(got, "skip-ci=false\n") || !strings.Contains(got, "packages=true\n") {
+			t.Errorf("expected main push not to skip CI, got:\n%s", got)
+		}
+	})
 }

@@ -9,17 +9,21 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type updatePREnv struct {
-	stdout    io.Writer
-	cmdOutput func(name string, args ...string) ([]byte, error)
-	runCmd    func(name string, args ...string) error
-	getenv    func(string) string
-	randHex3  func() (string, error)
+	stdout             io.Writer
+	cmdOutput          func(name string, args ...string) ([]byte, error)
+	runCmd             func(name string, args ...string) error
+	getenv             func(string) string
+	randHex3           func() (string, error)
+	now                func() time.Time
+	packagesConfigPath string
 }
 
 func defaultUpdatePREnv() updatePREnv {
@@ -44,6 +48,7 @@ func defaultUpdatePREnv() updatePREnv {
 			}
 			return hex.EncodeToString(buf[:]), nil
 		},
+		now: time.Now,
 	}
 }
 
@@ -77,6 +82,7 @@ type openPR struct {
 	Number      int    `json:"number"`
 	HeadRefName string `json:"headRefName"`
 	Title       string `json:"title"`
+	IsDraft     bool   `json:"isDraft"`
 }
 
 func matchExistingPR(prListJSON []byte, prefix string) (*openPR, error) {
@@ -121,7 +127,7 @@ func resolvePRBranch(args []string, e updatePREnv) error {
 		return fmt.Errorf("--prefix or PR_BRANCH_PREFIX is required")
 	}
 
-	out, err := e.cmdOutput("gh", "pr", "list", "--author", "@me", "--state", "open", "--limit", "100", "--json", "number,headRefName,title")
+	out, err := e.cmdOutput("gh", "pr", "list", "--author", "@me", "--state", "open", "--limit", "100", "--json", "number,headRefName,title,isDraft")
 	if err != nil {
 		return fmt.Errorf("listing open PRs: %w", err)
 	}
@@ -139,6 +145,7 @@ func resolvePRBranch(args []string, e updatePREnv) error {
 			"has_open_pr", "true",
 			"pr_number", strconv.Itoa(existing.Number),
 			"pr_title", existing.Title,
+			"pr_is_draft", strconv.FormatBool(existing.IsDraft),
 		)
 	}
 
@@ -153,6 +160,7 @@ func resolvePRBranch(args []string, e updatePREnv) error {
 		"has_open_pr", "false",
 		"pr_number", "",
 		"pr_title", "",
+		"pr_is_draft", "false",
 	)
 }
 
@@ -164,9 +172,12 @@ func syncPR(args []string, e updatePREnv) error {
 	fs := flag.NewFlagSet("sync-pr", flag.ContinueOnError)
 	base := fs.String("base", "", "Base branch for new PRs (defaults to DEFAULT_BRANCH or main)")
 	title := fs.String("title", "", "Desired PR title (defaults to PR_TITLE)")
-	body := fs.String("body", "", "Body for new PRs (defaults to PR_BODY)")
+	body := fs.String("body", "", "Body for PRs (defaults to PR_BODY)")
+	bodyFile := fs.String("body-file", "", "Path to file containing PR body (defaults to PR_BODY_FILE)")
 	prNumber := fs.String("pr-number", "", "Existing open PR number to update (defaults to PR_NUMBER)")
 	currentTitle := fs.String("current-title", "", "Current title of the existing PR (defaults to PR_CURRENT_TITLE)")
+	draftFlag := fs.String("draft", "", "Whether the PR should be in draft (true/false, defaults to PR_DRAFT)")
+	currentDraftFlag := fs.String("current-is-draft", "", "Whether the existing PR is currently in draft (true/false, defaults to PR_CURRENT_IS_DRAFT)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -177,6 +188,47 @@ func syncPR(args []string, e updatePREnv) error {
 	}
 	if prTitle == "" {
 		return fmt.Errorf("--title or PR_TITLE is required")
+	}
+
+	prBody := *body
+	bodyFilePath := *bodyFile
+	if bodyFilePath == "" {
+		bodyFilePath = e.getenv("PR_BODY_FILE")
+	}
+	if bodyFilePath != "" {
+		data, err := os.ReadFile(bodyFilePath)
+		if err != nil {
+			return fmt.Errorf("reading PR body file %s: %w", bodyFilePath, err)
+		}
+		prBody = string(data)
+	} else if prBody == "" {
+		prBody = e.getenv("PR_BODY")
+	}
+
+	wantDraft := false
+	draftStr := strings.TrimSpace(*draftFlag)
+	if draftStr == "" {
+		draftStr = strings.TrimSpace(e.getenv("PR_DRAFT"))
+	}
+	if draftStr != "" {
+		var err error
+		wantDraft, err = strconv.ParseBool(draftStr)
+		if err != nil {
+			return fmt.Errorf("invalid draft value %q: %w", draftStr, err)
+		}
+	}
+
+	currentIsDraft := false
+	curDraftStr := strings.TrimSpace(*currentDraftFlag)
+	if curDraftStr == "" {
+		curDraftStr = strings.TrimSpace(e.getenv("PR_CURRENT_IS_DRAFT"))
+	}
+	if curDraftStr != "" {
+		var err error
+		currentIsDraft, err = strconv.ParseBool(curDraftStr)
+		if err != nil {
+			return fmt.Errorf("invalid current-is-draft value %q: %w", curDraftStr, err)
+		}
 	}
 
 	prNumStr := *prNumber
@@ -195,14 +247,14 @@ func syncPR(args []string, e updatePREnv) error {
 		if strings.HasPrefix(baseBranch, "-") {
 			return fmt.Errorf("invalid base branch: %q", baseBranch)
 		}
-		prBody := *body
 		if prBody == "" {
-			prBody = e.getenv("PR_BODY")
+			return fmt.Errorf("--body, --body-file, PR_BODY, or PR_BODY_FILE is required when creating a PR")
 		}
-		if prBody == "" {
-			return fmt.Errorf("--body or PR_BODY is required when creating a PR")
+		createArgs := []string{"pr", "create", "--base", baseBranch, "--title", prTitle, "--body", prBody}
+		if wantDraft {
+			createArgs = append(createArgs, "--draft")
 		}
-		return e.runCmd("gh", "pr", "create", "--base", baseBranch, "--title", prTitle, "--body", prBody)
+		return e.runCmd("gh", createArgs...)
 	}
 
 	num, err := strconv.Atoi(prNumStr)
@@ -214,14 +266,34 @@ func syncPR(args []string, e updatePREnv) error {
 	if curTitle == "" {
 		curTitle = e.getenv("PR_CURRENT_TITLE")
 	}
-	if curTitle == prTitle {
+
+	needsEdit := curTitle != prTitle || (prBody != "" && currentIsDraft != wantDraft)
+	needsReady := currentIsDraft && !wantDraft
+
+	if !needsEdit && !needsReady {
 		if e.stdout != nil {
 			fmt.Fprintf(e.stdout, "PR #%d title is already up to date\n", num)
 		}
 		return nil
 	}
 
-	return e.runCmd("gh", "pr", "edit", prNumStr, "--title", prTitle)
+	if needsEdit {
+		editArgs := []string{"pr", "edit", prNumStr, "--title", prTitle}
+		if prBody != "" {
+			editArgs = append(editArgs, "--body", prBody)
+		}
+		if err := e.runCmd("gh", editArgs...); err != nil {
+			return err
+		}
+	}
+
+	if needsReady {
+		if err := e.runCmd("gh", "pr", "ready", prNumStr); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func runCountCommits(args []string) error {
@@ -231,6 +303,7 @@ func runCountCommits(args []string) error {
 func countCommits(args []string, e updatePREnv) error {
 	fs := flag.NewFlagSet("count-commits", flag.ContinueOnError)
 	base := fs.String("base", "", "Base git ref (defaults to origin/$DEFAULT_BRANCH)")
+	remoteBranch := fs.String("remote-branch", "", "Existing remote PR branch ref to compare tree and draft state against")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -256,15 +329,35 @@ func countCommits(args []string, e updatePREnv) error {
 	outputPath := e.getenv("GITHUB_OUTPUT")
 	switch count {
 	case 0:
-		return appendGitHubOutput(outputPath, e.stdout, "count", "0")
+		return appendGitHubOutput(outputPath, e.stdout, "count", "0", "needs_push", "false")
 	case 1:
 		titleOut, err := e.cmdOutput("git", "log", "-1", "--format=%s")
 		if err != nil {
 			return fmt.Errorf("reading latest commit subject: %w", err)
 		}
-		return appendGitHubOutput(outputPath, e.stdout, "count", "1", "title", strings.TrimSpace(string(titleOut)))
+		needsPush := true
+		if rb := strings.TrimSpace(*remoteBranch); rb != "" {
+			remoteTree, remoteTreeErr := e.cmdOutput("git", "rev-parse", "--verify", rb+"^{tree}")
+			headTree, headTreeErr := e.cmdOutput("git", "rev-parse", "HEAD^{tree}")
+			remoteMsg, remoteMsgErr := e.cmdOutput("git", "log", "-1", "--format=%B", rb)
+			headMsg, headMsgErr := e.cmdOutput("git", "log", "-1", "--format=%B", "HEAD")
+			if remoteTreeErr == nil && headTreeErr == nil && remoteMsgErr == nil && headMsgErr == nil {
+				sameTree := strings.TrimSpace(string(remoteTree)) == strings.TrimSpace(string(headTree))
+				sameDraft := hasDraftUntilTrailer(string(remoteMsg)) == hasDraftUntilTrailer(string(headMsg))
+				if sameTree && sameDraft {
+					needsPush = false
+				}
+			}
+		}
+		return appendGitHubOutput(
+			outputPath,
+			e.stdout,
+			"count", "1",
+			"title", strings.TrimSpace(string(titleOut)),
+			"needs_push", strconv.FormatBool(needsPush),
+		)
 	default:
-		if err := appendGitHubOutput(outputPath, e.stdout, "count", countStr); err != nil {
+		if err := appendGitHubOutput(outputPath, e.stdout, "count", countStr, "needs_push", "false"); err != nil {
 			return err
 		}
 		return fmt.Errorf("unexpected commit count: %d", count)
@@ -275,9 +368,24 @@ func runUpdatePackage(args []string) error {
 	return updatePackageStep(args, defaultUpdatePREnv())
 }
 
+func resolvePackagesConfigPath(e updatePREnv) (string, error) {
+	if e.packagesConfigPath != "" {
+		return e.packagesConfigPath, nil
+	}
+	if _, err := os.Stat(filepath.Join("pkgs", "list.json")); err == nil {
+		return filepath.Join("pkgs", "list.json"), nil
+	}
+	root, err := gitRepoRoot()
+	if err != nil {
+		return "", fmt.Errorf("resolving pkgs/list.json: %w", err)
+	}
+	return filepath.Join(root, "pkgs", "list.json"), nil
+}
+
 func updatePackageStep(args []string, e updatePREnv) error {
 	fs := flag.NewFlagSet("update-package", flag.ContinueOnError)
 	pkgFlag := fs.String("package", "", "Package name (defaults to PACKAGE)")
+	bodyFileFlag := fs.String("body-file", "", "Path to write generated PR body (defaults to PR_BODY_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -287,6 +395,10 @@ func updatePackageStep(args []string, e updatePREnv) error {
 	}
 	if pkgName == "" {
 		return fmt.Errorf("--package or PACKAGE is required")
+	}
+	bodyFile := *bodyFileFlag
+	if bodyFile == "" {
+		bodyFile = e.getenv("PR_BODY_FILE")
 	}
 
 	msgFile, err := os.CreateTemp("", "update-commit-msg-*")
@@ -339,14 +451,53 @@ func updatePackageStep(args []string, e updatePREnv) error {
 		return nil
 	}
 
+	cfgPath, err := resolvePackagesConfigPath(e)
+	if err != nil {
+		return err
+	}
+	pf, err := loadPackagesConfig(cfgPath)
+	if err != nil {
+		return fmt.Errorf("loading %s: %w", cfgPath, err)
+	}
+	pkgCfg, ok := pf.Packages[pkgName]
+	if !ok {
+		return fmt.Errorf("package %q not found in %s", pkgName, cfgPath)
+	}
+	nowFn := e.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	decision, err := evaluatePackageReleaseAge(pkgName, pkgCfg, nowFn(), e)
+	if err != nil {
+		return fmt.Errorf("evaluating minimum release age for %s: %w", pkgName, err)
+	}
+
+	if bodyFile != "" {
+		if err := os.WriteFile(bodyFile, []byte(formatUpdatePRBody(pkgName, decision)), 0o644); err != nil {
+			return fmt.Errorf("writing PR body file %s: %w", bodyFile, err)
+		}
+	}
+	if err := appendGitHubOutput(e.getenv("GITHUB_OUTPUT"), e.stdout, "draft", strconv.FormatBool(decision.Wait)); err != nil {
+		return err
+	}
+
 	if err := e.runCmd("git", "add", "."); err != nil {
 		return err
 	}
-	msgInfo, err := os.Stat(msgPath)
-	if err == nil && msgInfo.Size() > 0 {
-		return e.runCmd("git", "commit", "--file", msgPath)
+
+	msgBytes, err := os.ReadFile(msgPath)
+	commitMsg := strings.TrimSpace(string(msgBytes))
+	if err != nil || commitMsg == "" {
+		commitMsg = fmt.Sprintf("%s: update", pkgName)
 	}
-	return e.runCmd("git", "commit", "-m", fmt.Sprintf("%s: update", pkgName))
+	if decision.Wait {
+		commitMsg += fmt.Sprintf("\n\n%s%s", draftUntilTrailerPrefix, decision.ReadyAt.UTC().Format(time.RFC3339))
+	}
+	commitMsg += "\n"
+	if err := os.WriteFile(msgPath, []byte(commitMsg), 0o644); err != nil {
+		return fmt.Errorf("writing commit message: %w", err)
+	}
+	return e.runCmd("git", "commit", "--file", msgPath)
 }
 
 func runUpdateContainerBaseStep(args []string) error {

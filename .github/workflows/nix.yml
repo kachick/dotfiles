@@ -88,6 +88,7 @@ jobs:
       nixos: ${{ steps.detect.outputs.nixos }}
       container: ${{ steps.detect.outputs.container }}
       flake-lock: ${{ steps.detect.outputs.flake-lock }}
+      skip-ci: ${{ steps.detect.outputs.skip-ci }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,8 +109,10 @@ jobs:
 
   inspect:
     name: 🔍 Inspect
+    needs: [changes]
     if: >-
       (inputs.target == '' || inputs.target == 'all') &&
+      needs.changes.outputs.skip-ci != 'true' &&
       !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
     # Only on Linux is enough to check the flake
     runs-on: ubuntu-26.04
@@ -132,8 +135,10 @@ jobs:
 
   devShell:
     name: 🐚
+    needs: [changes]
     if: >-
       (inputs.target == '' || inputs.target == 'all') &&
+      needs.changes.outputs.skip-ci != 'true' &&
       !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'bot-update-'))
     runs-on: ubuntu-26.04
     timeout-minutes: 30

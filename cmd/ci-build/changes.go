@@ -16,16 +16,18 @@ type changeResult struct {
 	Nixos       bool
 	Container   bool
 	FlakeLock   bool
+	SkipCI      bool
 }
 
 func (r changeResult) formatGitHubOutputs() string {
 	return fmt.Sprintf(
-		"packages=%t\nhome-manager=%t\nnixos=%t\ncontainer=%t\nflake-lock=%t\n",
+		"packages=%t\nhome-manager=%t\nnixos=%t\ncontainer=%t\nflake-lock=%t\nskip-ci=%t\n",
 		r.Packages,
 		r.HomeManager,
 		r.Nixos,
 		r.Container,
 		r.FlakeLock,
+		r.SkipCI,
 	)
 }
 
@@ -178,6 +180,14 @@ func runChanges(args []string, stdout io.Writer) error {
 	}
 	if baseRev == "" {
 		baseRev = "HEAD^1"
+	}
+
+	if eventName == "push" && strings.HasPrefix(strings.TrimSpace(os.Getenv("GITHUB_REF")), "refs/heads/bot-update-") {
+		msgOut, err := exec.Command("git", "log", "-1", "--format=%B", *headFlag).Output()
+		if err == nil && hasDraftUntilTrailer(string(msgOut)) {
+			_, writeErr := io.WriteString(stdout, (changeResult{SkipCI: true}).formatGitHubOutputs())
+			return writeErr
+		}
 	}
 
 	var changedFiles []string

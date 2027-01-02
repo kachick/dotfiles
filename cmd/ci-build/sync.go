@@ -16,6 +16,7 @@ type PackageConfig struct {
 	Test   bool   `json:"test"`
 	Update bool   `json:"update"`
 	Unfree bool   `json:"unfree,omitempty"`
+	MinAge string `json:"minAge,omitempty"`
 	Note   string `json:"note,omitempty"`
 }
 
@@ -142,6 +143,23 @@ func loadPackagesConfig(path string) (*PackagesFile, error) {
 	var pf PackagesFile
 	if err := json.Unmarshal(data, &pf, json.RejectUnknownMembers(true)); err != nil {
 		return nil, fmt.Errorf("unmarshaling JSON from %s: %w", path, err)
+	}
+	for name, cfg := range pf.Packages {
+		switch cfg.MinAge {
+		case "":
+		case "none":
+			if !cfg.Update {
+				return nil, fmt.Errorf("%s: minAge %q is only valid when update is true", name, cfg.MinAge)
+			}
+			if cfg.Unfree {
+				return nil, fmt.Errorf("%s: unfree packages already skip minAge; remove redundant minAge %q", name, cfg.MinAge)
+			}
+			if strings.TrimSpace(cfg.Note) == "" {
+				return nil, fmt.Errorf("%s: minAge %q requires a non-empty note explaining why", name, cfg.MinAge)
+			}
+		default:
+			return nil, fmt.Errorf("%s: unsupported minAge %q (only \"none\" is allowed)", name, cfg.MinAge)
+		}
 	}
 	return &pf, nil
 }
