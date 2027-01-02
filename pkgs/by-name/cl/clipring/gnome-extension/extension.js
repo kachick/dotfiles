@@ -108,7 +108,10 @@ export default class ClipringBridgeExtension extends Extension {
 
     _getVirtualKeyboard() {
         if (!this._virtualKeyboard) {
-            this._virtualKeyboard = Clutter.get_default_backend()
+            const backend =
+                global.stage?.context?.get_backend?.() ??
+                Clutter.get_default_backend();
+            this._virtualKeyboard = backend
                 .get_default_seat()
                 .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         }
@@ -182,7 +185,7 @@ export default class ClipringBridgeExtension extends Extension {
     _emitPasteKeys(isImage) {
         try {
             const vk = this._getVirtualKeyboard();
-            const eventTime = Clutter.get_current_event_time() * 1000;
+            const eventTime = GLib.get_monotonic_time();
             // Text uses Shift+Insert (works in both GUI apps and terminals when PRIMARY is set).
             // Images use Ctrl+V because browsers and chat apps ignore Shift+Insert for PNGs.
             const modKey = isImage ? KEY_LEFTCTRL : KEY_LEFTSHIFT;

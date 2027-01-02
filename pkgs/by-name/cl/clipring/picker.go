@@ -205,7 +205,7 @@ func runPreview(socketPath, id string, stdout io.Writer) error {
 	if e.Kind == kindImage {
 		fmt.Fprintf(stdout, "PNG Image (%dx%d)\n\n", e.Width, e.Height)
 		if supportsKittyGraphics() {
-			writeKittyPNG(stdout, raw)
+			writeKittyPNG(stdout, raw, e.Width, e.Height)
 		}
 		return nil
 	}
@@ -231,14 +231,28 @@ func clearKittyGraphics(w io.Writer) {
 	_, _ = io.WriteString(w, "\x1b_Ga=d,d=A,q=2\x1b\\")
 }
 
+// kittyImageFitParam returns a single Kitty dimension parameter (either c= or r=)
+// so the terminal scales the image to fit the preview pane without stretching it.
+// Passing both c= and r= forces non-uniform stretching in the Kitty protocol.
+func kittyImageFitParam(imgW, imgH, previewCols, previewLines int) string {
+	maxCols := previewCols - 2
+	maxRows := previewLines - 5
+	if imgW <= 0 || imgH <= 0 || maxCols <= 0 || maxRows <= 0 {
+		return ""
+	}
+	// Monospace cells are roughly twice as tall as they are wide.
+	neededRows := (float64(maxCols) * float64(imgH)) / (float64(imgW) * 2.0)
+	if neededRows <= float64(maxRows) {
+		return fmt.Sprintf(",c=%d", maxCols)
+	}
+	return fmt.Sprintf(",r=%d", maxRows)
+}
+
 // writeKittyPNG emits a Kitty graphics protocol inline PNG using direct base64 chunks.
-func writeKittyPNG(w io.Writer, pngData []byte) {
-	dimParams := ""
+func writeKittyPNG(w io.Writer, pngData []byte, imgW, imgH int) {
 	cols, _ := strconv.Atoi(os.Getenv("FZF_PREVIEW_COLUMNS"))
 	lines, _ := strconv.Atoi(os.Getenv("FZF_PREVIEW_LINES"))
-	if cols > 2 && lines > 6 {
-		dimParams = fmt.Sprintf(",c=%d,r=%d", cols-2, lines-5)
-	}
+	dimParams := kittyImageFitParam(imgW, imgH, cols, lines)
 
 	encoded := base64.StdEncoding.EncodeToString(pngData)
 	for offset := 0; offset < len(encoded); offset += kittyChunkBase64Sz {

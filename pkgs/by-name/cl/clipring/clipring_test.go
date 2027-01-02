@@ -504,6 +504,17 @@ func TestPreviewClearsKittyGraphicsOnTextEntry(t *testing.T) {
 	}
 }
 
+func TestKittyImageFitParamPreservesAspectRatio(t *testing.T) {
+	// Wide image fits within height when constrained by columns.
+	if got := kittyImageFitParam(1600, 400, 52, 25); got != ",c=50" {
+		t.Fatalf("wide image param = %q, want ,c=50", got)
+	}
+	// Tall image overflows height if fitted to width, so constrain by rows only.
+	if got := kittyImageFitParam(400, 1600, 52, 25); got != ",r=20" {
+		t.Fatalf("tall image param = %q, want ,r=20", got)
+	}
+}
+
 func waitForSocket(t *testing.T, path string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
