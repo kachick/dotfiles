@@ -304,4 +304,13 @@ in
       '';
     };
   };
+
+  # Turn off fcitx5 when opening a new Ghostty split, tab, or window on COSMIC.
+  # Ghostty has no keybind action to control IME or run external commands, and
+  # split panes stay in the same GTK window so fcitx5 keeps the previous state.
+  programs.zsh.initContent = lib.mkOrder 1001 ''
+    if [[ "''${TERM_PROGRAM:-}" == "ghostty" && "''${SHLVL:-0}" -eq 1 && "''${XDG_CURRENT_DESKTOP:-}" == "COSMIC" ]] && (( $+commands[fcitx5-remote] )); then
+      fcitx5-remote --check -c &>/dev/null &!
+    fi
+  '';
 }
