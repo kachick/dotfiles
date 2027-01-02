@@ -317,7 +317,7 @@ in
       # Dont' use cliphist for electron problem: https://www.reddit.com/r/NixOS/comments/1d57zbj/problem_with_cliphist_and_electron_apps/
       # Don't use clipse it made flickers on GNOME
       #
-      # So prefer clipboard gnome extension except below tools
+      # History is managed by local.clipring (GNOME bridge + COSMIC Wayland data-control).
       #
       # Don't use `wl-clipboard-rs`, it doesn't work on GNOME.
       #   - "Error: A required Wayland protocol (zwlr_data_control_manager_v1 version 2) is not supported by the compositor"
@@ -329,7 +329,6 @@ in
     ])
     ++ (with pkgs.gnomeExtensions; [
       appindicator
-      clipboard-history
       dash-to-dock
       lock-keys-2
     ]);

@@ -17,7 +17,6 @@
             appindicator
             # blur-my-shell # Don't use this extension, it often causes flickering. See GH-775
             # paperwm # Don't use this extension, it might cause crashes. See GH-1114
-            clipboard-history
             removable-drive-menu
             # system-monitor
             places-status-indicator
@@ -196,22 +195,14 @@
         command = pkgs.ghostty.meta.mainProgram;
       };
 
-      # Run alongside clipboard-history (<Super>v) during initial verification.
       "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1" = {
         name = "Clipring";
-        binding = "<Shift><Super>v";
+        binding = "<Super>v";
         command = "${lib.getExe pkgs.local.clipring} popup";
       };
 
       "org/gnome/settings-daemon/plugins/housekeeping" = {
         donation-reminder-enabled = false; # Disable because it always popup on Live installer/recovery ISO image.
-      };
-
-      "org/gnome/shell/extensions/clipboard-history" = {
-        history-size = 100;
-        toggle-menu = [ "<Super>v" ]; # default: ['<Super><Shift>v']
-        cache-only-favorites = true;
-        display-mode = 0;
       };
 
       "org/gnome/shell/extensions/lockkeys" = {
