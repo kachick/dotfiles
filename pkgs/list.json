@@ -12,12 +12,6 @@
       "update": false,
       "note": "Temporary rustc 1.100 build fix in overlays/overrides/contrast.nix (NixOS/nixpkgs#607572)"
     },
-    "crowdsec": {
-      "build": true,
-      "test": false,
-      "update": false,
-      "note": "Manual override in overlays/overrides/crowdsec.nix; coupled to NixOS module"
-    },
     "diceware": { "build": true, "test": true, "update": false },
     "dot-writable-sync": { "build": true, "test": true, "update": false },
     "dprint-global-plugin-cache": {
