@@ -48,6 +48,15 @@ in
     Hidden=true
   '';
 
+  # Shadow fcitx5-with-addons's XDG autostart entry so only `fcitx5-cosmic.service`
+  # starts fcitx5 in COSMIC (avoiding D-Bus name races and accidental startup on GNOME).
+  environment.etc."xdg/autostart/org.fcitx.Fcitx5.desktop".text = ''
+    [Desktop Entry]
+    Type=Application
+    Name=Fcitx 5
+    Hidden=true
+  '';
+
   # Launch fcitx5 only in COSMIC sessions and switch XMODIFIERS for XWayland apps
   # without affecting GNOME's IBus setup.
   systemd.user.services.fcitx5-cosmic = {
