@@ -43,12 +43,14 @@ const (
 	opDCMGetDataDevice    uint16 = 1
 	opDCMDestroy          uint16 = 2
 
-	// ext_data_control_device_v1 and zwlr_data_control_device_v1 share identical opcodes.
-	opDCDSetSelection uint16 = 0
-	opDCDDestroy      uint16 = 1
-	evDCDDataOffer    uint16 = 0
-	evDCDSelection    uint16 = 1
-	evDCDFinished     uint16 = 2
+	// ext_data_control_device_v1 (v1) and zwlr_data_control_device_v1 (v2) share identical opcodes.
+	opDCDSetSelection        uint16 = 0
+	opDCDDestroy             uint16 = 1
+	opDCDSetPrimarySelection uint16 = 2
+	evDCDDataOffer           uint16 = 0
+	evDCDSelection           uint16 = 1
+	evDCDFinished            uint16 = 2
+	evDCDPrimarySelection    uint16 = 3
 
 	// ext_data_control_source_v1 and zwlr_data_control_source_v1 share identical opcodes.
 	opDCSOffer     uint16 = 0
@@ -82,10 +84,11 @@ type wlSourceData struct {
 }
 
 type waylandClient struct {
-	conn     *net.UnixConn
-	protocol string
-	log      *slog.Logger
-	onCopy   func(mime string, data []byte)
+	conn            *net.UnixConn
+	protocol        string
+	supportsPrimary bool
+	log             *slog.Logger
+	onCopy          func(mime string, data []byte)
 
 	writeMu   sync.Mutex
 	nextID    uint32
@@ -98,10 +101,9 @@ type waylandClient struct {
 	oobFDs  []int
 
 	// Active offers and owned sources
-	offers       map[uint32][]string
-	sourcesMu    sync.Mutex
-	sources      map[uint32]wlSourceData
-	activeSource uint32
+	offers    map[uint32][]string
+	sourcesMu sync.Mutex
+	sources   map[uint32]wlSourceData
 }
 
 func waylandSocketPath() (string, error) {
@@ -195,6 +197,14 @@ func connectWaylandDataControl(socketPath string, log *slog.Logger, onCopy func(
 		return nil, errWaylandUnsupported
 	}
 
+	bindVer := uint32(1)
+	if chosen.iface == ifaceExtDataControl {
+		c.supportsPrimary = true
+	} else if chosen.version >= 2 {
+		bindVer = 2
+		c.supportsPrimary = true
+	}
+
 	c.protocol = chosen.iface
 	c.seatID = c.allocID()
 	c.managerID = c.allocID()
@@ -204,7 +214,7 @@ func connectWaylandDataControl(socketPath string, log *slog.Logger, onCopy func(
 		_ = conn.Close()
 		return nil, err
 	}
-	if err := c.sendMsg(wlRegistryID, opRegistryBind, encodeRegistryBind(chosen.name, chosen.iface, 1, c.managerID), nil); err != nil {
+	if err := c.sendMsg(wlRegistryID, opRegistryBind, encodeRegistryBind(chosen.name, chosen.iface, bindVer, c.managerID), nil); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -273,6 +283,12 @@ func (c *waylandClient) run(ctx context.Context) error {
 		case objID == c.deviceID && opcode == evDCDFinished:
 			return errors.New("wayland data device finished")
 
+		case objID == c.deviceID && opcode == evDCDPrimarySelection:
+			if len(body) >= 4 {
+				offerID := binary.LittleEndian.Uint32(body[:4])
+				c.discardOffer(offerID)
+			}
+
 		default:
 			if mimes, isOffer := c.offers[objID]; isOffer && opcode == evDCOOffer {
 				if mime, _, ok := decodeString(body); ok {
@@ -291,9 +307,6 @@ func (c *waylandClient) run(ctx context.Context) error {
 				case evDCSCancelled:
 					c.sourcesMu.Lock()
 					delete(c.sources, objID)
-					if c.activeSource == objID {
-						c.activeSource = 0
-					}
 					c.sourcesMu.Unlock()
 					_ = c.sendMsg(objID, opDCSDestroy, nil, nil)
 				}
@@ -301,6 +314,14 @@ func (c *waylandClient) run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+func (c *waylandClient) discardOffer(offerID uint32) {
+	if offerID == 0 {
+		return
+	}
+	delete(c.offers, offerID)
+	_ = c.sendMsg(offerID, opDCODestroy, nil, nil)
 }
 
 func (c *waylandClient) handleSelection(offerID uint32) {
@@ -377,18 +398,33 @@ func (c *waylandClient) popFD() int {
 	return fd
 }
 
-func (c *waylandClient) SetClipboard(mime string, data []byte, paste bool) error {
+func (c *waylandClient) createDataSource(mime string, data []byte, offers []string) (uint32, error) {
 	srcID := c.allocID()
-	cloned := bytes.Clone(data)
 
 	c.sourcesMu.Lock()
-	c.sources[srcID] = wlSourceData{mime: mime, data: cloned}
-	c.activeSource = srcID
+	c.sources[srcID] = wlSourceData{mime: mime, data: data}
 	c.sourcesMu.Unlock()
 
 	if err := c.sendMsg(c.managerID, opDCMCreateDataSource, encodeUint32(srcID), nil); err != nil {
-		return err
+		c.sourcesMu.Lock()
+		delete(c.sources, srcID)
+		c.sourcesMu.Unlock()
+		return 0, err
 	}
+
+	for _, m := range offers {
+		if err := c.sendMsg(srcID, opDCSOffer, encodeString(m), nil); err != nil {
+			c.sourcesMu.Lock()
+			delete(c.sources, srcID)
+			c.sourcesMu.Unlock()
+			return 0, err
+		}
+	}
+	return srcID, nil
+}
+
+func (c *waylandClient) SetClipboard(mime string, data []byte, paste bool) error {
+	cloned := bytes.Clone(data)
 
 	isImage := strings.EqualFold(mime, mimeImagePNG)
 	var offers []string
@@ -397,25 +433,41 @@ func (c *waylandClient) SetClipboard(mime string, data []byte, paste bool) error
 	} else {
 		offers = []string{mimeTextUTF8, "text/plain", "UTF8_STRING"}
 	}
-	for _, m := range offers {
-		if err := c.sendMsg(srcID, opDCSOffer, encodeString(m), nil); err != nil {
+
+	clipboardSrcID, err := c.createDataSource(mime, cloned, offers)
+	if err != nil {
+		return err
+	}
+	if err := c.sendMsg(c.deviceID, opDCDSetSelection, encodeUint32(clipboardSrcID), nil); err != nil {
+		return err
+	}
+
+	// Also update PRIMARY so Shift+Insert pastes into terminal emulators.
+	// Use a separate data source because reusing a source triggers a used_source protocol error.
+	if !isImage && c.supportsPrimary {
+		primarySrcID, err := c.createDataSource(mime, cloned, offers)
+		if err != nil {
+			return err
+		}
+		if err := c.sendMsg(c.deviceID, opDCDSetPrimarySelection, encodeUint32(primarySrcID), nil); err != nil {
 			return err
 		}
 	}
-	if err := c.sendMsg(c.deviceID, opDCDSetSelection, encodeUint32(srcID), nil); err != nil {
-		return err
-	}
+
 	if paste {
-		go triggerWaylandPaste(isImage)
+		go triggerWaylandPaste(isImage, c.log)
 	}
 	return nil
 }
 
 // triggerWaylandPaste sends a paste chord via wtype when available on Wayland
-// compositors like COSMIC. Missing wtype is ignored so copying still succeeds.
-func triggerWaylandPaste(isImage bool) {
+// compositors like COSMIC. Missing wtype is logged and ignored so copying still succeeds.
+func triggerWaylandPaste(isImage bool, log *slog.Logger) {
 	wtypeBin, err := exec.LookPath("wtype")
 	if err != nil {
+		if log != nil {
+			log.Warn("wtype not found; skipping paste", "err", err)
+		}
 		return
 	}
 	// Wait briefly for the Ghostty popup window to close and return focus.
@@ -426,7 +478,9 @@ func triggerWaylandPaste(isImage bool) {
 	} else {
 		args = []string{"-M", "shift", "-k", "Insert", "-m", "shift"}
 	}
-	_ = exec.Command(wtypeBin, args...).Run()
+	if out, err := exec.Command(wtypeBin, args...).CombinedOutput(); err != nil && log != nil {
+		log.Warn("wtype paste failed", "err", err, "output", strings.TrimSpace(string(out)))
+	}
 }
 
 func (c *waylandClient) sendMsg(objID uint32, opcode uint16, args []byte, fds []int) error {

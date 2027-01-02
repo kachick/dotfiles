@@ -3,6 +3,7 @@
   buildGo127Module,
   makeWrapper,
   fzf,
+  wtype,
 }:
 
 buildGo127Module {
@@ -44,7 +45,12 @@ buildGo127Module {
 
   postFixup = ''
     wrapProgram "$out/bin/clipring" \
-      --prefix PATH : "${lib.makeBinPath [ fzf ]}"
+      --prefix PATH : "${
+        lib.makeBinPath [
+          fzf
+          wtype
+        ]
+      }"
   '';
 
   passthru = {

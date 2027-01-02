@@ -243,8 +243,14 @@ func TestWaylandDataControlClient(t *testing.T) {
 	}
 	defer ln.Close()
 
-	receivedCh := make(chan string, 1)
-	sentBackCh := make(chan string, 1)
+	receivedCh := make(chan string, 2)
+	type sentSelection struct {
+		srcID uint32
+		data  string
+	}
+	sentClipboardCh := make(chan sentSelection, 2)
+	sentPrimaryCh := make(chan sentSelection, 2)
+	destroyedPrimaryOfferCh := make(chan uint32, 1)
 
 	// Minimal mock compositor speaking ext_data_control_manager_v1.
 	go func() {
@@ -307,6 +313,7 @@ func TestWaylandDataControlClient(t *testing.T) {
 
 		var deviceID uint32
 		const serverOfferID uint32 = 0xff000001
+		const serverPrimaryOfferID uint32 = 0xff000002
 		for {
 			objID, opcode, body, err := readSrv()
 			if err != nil {
@@ -333,10 +340,17 @@ func TestWaylandDataControlClient(t *testing.T) {
 
 			case opcode == opDCMGetDataDevice && len(body) >= 8:
 				deviceID = binary.LittleEndian.Uint32(body[:4])
-				// Push an incoming clipboard offer to the client.
+				// Push an incoming primary offer (must be discarded) and a clipboard offer.
+				writeSrv(deviceID, evDCDDataOffer, encodeUint32(serverPrimaryOfferID), nil)
+				writeSrv(serverPrimaryOfferID, evDCOOffer, encodeString(mimeTextUTF8), nil)
+				writeSrv(deviceID, evDCDPrimarySelection, encodeUint32(serverPrimaryOfferID), nil)
+
 				writeSrv(deviceID, evDCDDataOffer, encodeUint32(serverOfferID), nil)
 				writeSrv(serverOfferID, evDCOOffer, encodeString(mimeTextUTF8), nil)
 				writeSrv(deviceID, evDCDSelection, encodeUint32(serverOfferID), nil)
+
+			case objID == serverPrimaryOfferID && opcode == opDCODestroy:
+				destroyedPrimaryOfferCh <- objID
 
 			case objID == serverOfferID && opcode == opDCOReceive:
 				if len(oobFDs) > 0 {
@@ -355,7 +369,18 @@ func TestWaylandDataControlClient(t *testing.T) {
 					_ = w.Close()
 					data, _ := io.ReadAll(r)
 					_ = r.Close()
-					sentBackCh <- string(data)
+					sentClipboardCh <- sentSelection{srcID: srcID, data: string(data)}
+				}
+
+			case objID == deviceID && opcode == opDCDSetPrimarySelection:
+				srcID := binary.LittleEndian.Uint32(body[:4])
+				r, w, pipeErr := os.Pipe()
+				if pipeErr == nil {
+					writeSrv(srcID, evDCSSend, encodeString(mimeTextUTF8), []int{int(w.Fd())})
+					_ = w.Close()
+					data, _ := io.ReadAll(r)
+					_ = r.Close()
+					sentPrimaryCh <- sentSelection{srcID: srcID, data: string(data)}
 				}
 			}
 		}
@@ -379,6 +404,15 @@ func TestWaylandDataControlClient(t *testing.T) {
 	}()
 
 	select {
+	case got := <-destroyedPrimaryOfferCh:
+		if got != 0xff000002 {
+			t.Fatalf("destroyed primary offer = %#x, want 0xff000002", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for primary offer destroy")
+	}
+
+	select {
 	case got := <-receivedCh:
 		if got != "from-cosmic-wayland" {
 			t.Fatalf("received %q, want from-cosmic-wayland", got)
@@ -391,13 +425,27 @@ func TestWaylandDataControlClient(t *testing.T) {
 		t.Fatalf("SetClipboard: %v", err)
 	}
 
+	var clipSel, primSel sentSelection
 	select {
-	case got := <-sentBackCh:
-		if got != "restore-to-cosmic" {
-			t.Fatalf("compositor received %q, want restore-to-cosmic", got)
+	case clipSel = <-sentClipboardCh:
+		if clipSel.data != "restore-to-cosmic" {
+			t.Fatalf("compositor clipboard received %q, want restore-to-cosmic", clipSel.data)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for wayland source send")
+		t.Fatal("timed out waiting for wayland clipboard source send")
+	}
+
+	select {
+	case primSel = <-sentPrimaryCh:
+		if primSel.data != "restore-to-cosmic" {
+			t.Fatalf("compositor primary received %q, want restore-to-cosmic", primSel.data)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for wayland primary source send")
+	}
+
+	if clipSel.srcID == primSel.srcID {
+		t.Fatalf("clipboard and primary reused the same source ID %d", clipSel.srcID)
 	}
 }
 
