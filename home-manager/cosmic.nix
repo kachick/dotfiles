@@ -65,16 +65,6 @@ let
 in
 {
   xdg = {
-    # Disable nixpkgs's `/etc/xdg/autostart/ibus-daemon.desktop` (which only sets
-    # `NotShowIn=GNOME;KDE;`) so IBus does not auto-start in COSMIC alongside fcitx5.
-    # GNOME starts IBus via systemd and already ignores the XDG autostart entry.
-    configFile."autostart/ibus-daemon.desktop".text = ''
-      [Desktop Entry]
-      Type=Application
-      Name=IBus
-      Hidden=true
-    '';
-
     configFile."cosmic-mimeapps.list".text = cosmicMimeApps;
 
     # COSMIC reads RON files under `~/.config/cosmic/` and edits them from COSMIC Settings.
@@ -84,6 +74,26 @@ in
       "cosmic/com.system76.CosmicComp/v1/autotile".source = pkgs.writeText "cosmic-autotile" ''
         true
       '';
+
+      # Keep dock margin and width fixed on maximize toggles to avoid visual wobble.
+      "cosmic/com.system76.CosmicPanel.Dock/v1/keep_style_on_maximize".source =
+        pkgs.writeText "cosmic-dock-keep-style-on-maximize" ''
+          true
+        '';
+
+      # Pin GNOME Text Editor instead of COSMIC Edit on the dock because COSMIC Edit
+      # wobbles during IME input, while keeping COSMIC Edit installed.
+      "cosmic/com.system76.CosmicAppList/v1/favorites".source =
+        pkgs.writeText "cosmic-app-list-favorites" ''
+          [
+              "firefox",
+              "com.system76.CosmicFiles",
+              "org.gnome.TextEditor",
+              "com.system76.CosmicTerm",
+              "com.system76.CosmicStore",
+              "com.system76.CosmicSettings",
+          ]
+        '';
 
       # Match GNOME XKB layout and options (us,jp with Caps disabled and RAlt lv3).
       "cosmic/com.system76.CosmicComp/v1/xkb_config".source = pkgs.writeText "cosmic-xkb-config" ''

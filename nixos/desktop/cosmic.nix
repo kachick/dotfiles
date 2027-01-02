@@ -36,6 +36,17 @@ in
     COSMIC_DATA_CONTROL_ENABLED = "1";
   };
 
+  # Shadow nixpkgs's `/run/current-system/sw/etc/xdg/autostart/ibus-daemon.desktop`
+  # (which only sets `NotShowIn=GNOME;KDE;`) at the system level so IBus does not
+  # auto-start in COSMIC alongside fcitx5 and does not clutter COSMIC Settings'
+  # user startup list. GNOME starts IBus via systemd and ignores XDG autostart.
+  environment.etc."xdg/autostart/ibus-daemon.desktop".text = ''
+    [Desktop Entry]
+    Type=Application
+    Name=IBus
+    Hidden=true
+  '';
+
   # Launch fcitx5 only in COSMIC sessions and switch XMODIFIERS for XWayland apps
   # without affecting GNOME's IBus setup.
   systemd.user.services.fcitx5-cosmic = {

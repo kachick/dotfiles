@@ -34,7 +34,7 @@ COSMIC-specific default apps are overridden in `~/.config/cosmic-mimeapps.list` 
 ## IME
 
 - **GNOME**: Uses IBus + Mozc (`i18n.inputMethod.type = "ibus"`). Do not use fcitx5 on GNOME (GH-1128).
-- **COSMIC**: Uses fcitx5 + Mozc via the COSMIC-only `fcitx5-cosmic` systemd user service while `~/.config/autostart/ibus-daemon.desktop` suppresses `ibus-daemon` autostart. Both IBus and fcitx5 share `~/.config/mozc/config1.db`.
+- **COSMIC**: Uses fcitx5 + Mozc via the COSMIC-only `fcitx5-cosmic` systemd user service while `/etc/xdg/autostart/ibus-daemon.desktop` suppresses `ibus-daemon` autostart. Both IBus and fcitx5 share `~/.config/mozc/config1.db`.
 
 Home Manager generates and syncs `~/.config/mozc/config1.db` from `config/mozc/keymap-msime-customized.txt` via `mozc-config`, so manual GUI keymap import is no longer needed.
 Run `mozc-config diff` to inspect local GUI changes against the generated config, or `mozc-config reload` to refresh IBus and `mozc_server`.
