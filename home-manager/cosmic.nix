@@ -177,6 +177,8 @@ in
 
       # Only migrate custom bindings missing from COSMIC's defaults (Super+Q, Super+1..9,
       # Super+M, Super+T, Super+Ctrl+j/k/Up/Down are already COSMIC defaults).
+      # Super+D uses a temporary Wayland helper until upstream implements native ShowDesktop;
+      # replace with the built-in action once https://github.com/pop-os/cosmic-comp/issues/1504 lands.
       "cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom".source =
         pkgs.writeText "cosmic-custom-shortcuts" ''
           {
@@ -184,6 +186,11 @@ in
                   modifiers: [Alt],
                   key: "space",
               ): System(Launcher),
+              (
+                  modifiers: [Super],
+                  key: "d",
+                  description: Some("Show desktop"),
+              ): Spawn("${lib.getExe pkgs.local.cosmic-show-desktop}"),
               (
                   modifiers: [Super],
                   key: "v",
