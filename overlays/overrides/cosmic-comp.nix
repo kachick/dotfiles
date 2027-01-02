@@ -9,4 +9,11 @@ prev.cosmic-comp.overrideAttrs (old: {
   patches = (old.patches or [ ]) ++ [
     ../patches/cosmic-comp-preserve-physical-modifiers-on-virtual-keyboard.patch
   ];
+  # Upstream sets `lto = "fat"` and nixpkgs sets `separateDebugInfo = true`
+  # (which adds `-g -C strip=none`), running out of memory on ~16 GB runners.
+  # Use thin LTO and drop unused debug info so CI builds fit in memory.
+  separateDebugInfo = false;
+  env = (old.env or { }) // {
+    CARGO_PROFILE_RELEASE_LTO = "thin";
+  };
 })
