@@ -12,6 +12,12 @@
       "update": false,
       "note": "Temporary rustc 1.100 build fix in overlays/overrides/contrast.nix (NixOS/nixpkgs#607572)"
     },
+    "cosmic-applets": {
+      "build": true,
+      "test": false,
+      "update": false,
+      "note": "Keep shortcut labels in English via overlays/overrides/cosmic-applets.nix"
+    },
     "cosmic-panel-spacer": { "build": true, "test": true, "update": false },
     "cosmic-show-desktop": { "build": true, "test": true, "update": false },
     "diceware": { "build": true, "test": true, "update": false },
