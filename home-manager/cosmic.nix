@@ -63,6 +63,38 @@ let
       [Default Applications]
       ${lines}
     '';
+
+  mkCosmicFont =
+    name: family:
+    pkgs.writeText name ''
+      (
+          family: "${family}",
+          weight: Normal,
+          stretch: Normal,
+          style: Normal,
+      )
+    '';
+
+  cosmicInterfaceFont = mkCosmicFont "cosmic-theme-font" "IBM Plex Sans JP";
+  cosmicMonoFont = mkCosmicFont "cosmic-theme-mono-font" "PlemolJP Console NF";
+
+  # COSMIC 1.12 stores fonts per theme under `v2/{font,mono_font}` rather than `CosmicTk`.
+  # Default Open Sans / Noto Sans Mono lack CJK glyphs and fall back to Noto Sans CJK
+  # (sometimes KR/SC forms). Set both Theme and Builder for Dark and Light so appearance
+  # edits and mode switches keep these fonts without managing full theme palettes.
+  cosmicThemeFonts = lib.mergeAttrsList (
+    map
+      (themeDir: {
+        "cosmic/${themeDir}/v2/font".source = cosmicInterfaceFont;
+        "cosmic/${themeDir}/v2/mono_font".source = cosmicMonoFont;
+      })
+      [
+        "com.system76.CosmicTheme.Dark"
+        "com.system76.CosmicTheme.Dark.Builder"
+        "com.system76.CosmicTheme.Light"
+        "com.system76.CosmicTheme.Light.Builder"
+      ]
+  );
 in
 {
   xdg = {
@@ -70,7 +102,7 @@ in
 
     # COSMIC reads RON files under `~/.config/cosmic/` and edits them from COSMIC Settings.
     # Keep them writable so GUI changes work without Nix store permission errors.
-    writableConfigFile = {
+    writableConfigFile = cosmicThemeFonts // {
       # Enable auto-tiling by default (pop-shell style).
       "cosmic/com.system76.CosmicComp/v1/autotile".source = pkgs.writeText "cosmic-autotile" ''
         true
