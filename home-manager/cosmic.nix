@@ -82,6 +82,10 @@ let
   # Default Open Sans / Noto Sans Mono lack CJK glyphs and fall back to Noto Sans CJK
   # (sometimes KR/SC forms). Set both Theme and Builder for Dark and Light so appearance
   # edits and mode switches keep these fonts without managing full theme palettes.
+  #
+  # Leave built-in theme bundle selection (such as Universe Green Light) to COSMIC Settings:
+  # activating a bundle unpacks ~500 lines of palette/background keys across ~30 files and
+  # has no CLI or single-name config key yet (https://github.com/pop-os/cosmic-settings/issues/1767).
   cosmicThemeFonts = lib.mergeAttrsList (
     map
       (themeDir: {
