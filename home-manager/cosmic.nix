@@ -99,6 +99,18 @@ let
         "com.system76.CosmicTheme.Light.Builder"
       ]
   );
+
+  # Use amber (#C68B2C) for the Light mode active window border instead of the
+  # low-contrast default accent. Use an Srgb tuple rather than a hex string
+  # because `Theme::window_hint` expects `Option<Srgb>` while `ThemeBuilder`
+  # accepts both formats.
+  cosmicLightWindowHint = pkgs.writeText "cosmic-light-window-hint" ''
+    Some((
+        red: 0.776,
+        green: 0.545,
+        blue: 0.173,
+    ))
+  '';
 in
 {
   xdg = {
@@ -107,6 +119,9 @@ in
     # COSMIC reads RON files under `~/.config/cosmic/` and edits them from COSMIC Settings.
     # Keep them writable so GUI changes work without Nix store permission errors.
     writableConfigFile = cosmicThemeFonts // {
+      "cosmic/com.system76.CosmicTheme.Light/v2/window_hint".source = cosmicLightWindowHint;
+      "cosmic/com.system76.CosmicTheme.Light.Builder/v2/window_hint".source = cosmicLightWindowHint;
+
       # Enable auto-tiling by default (pop-shell style).
       "cosmic/com.system76.CosmicComp/v1/autotile".source = pkgs.writeText "cosmic-autotile" ''
         true
