@@ -108,10 +108,14 @@ in
         )
       '';
 
-      # Match GNOME mouse natural scrolling.
+      # Match GNOME mouse natural scrolling and pointer speed (slider ~80 in COSMIC Settings).
       "cosmic/com.system76.CosmicComp/v1/input_default".source = pkgs.writeText "cosmic-input-default" ''
         (
             state: Enabled,
+            acceleration: Some((
+                profile: Some(Adaptive),
+                speed: 0.32,
+            )),
             scroll_config: Some((
                 method: None,
                 natural_scroll: Some(true),

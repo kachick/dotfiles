@@ -58,6 +58,8 @@
 
       "org/gnome/desktop/peripherals/mouse" = {
         natural-scroll = true;
+        # Match COSMIC pointer speed (~80 on the COSMIC Settings slider).
+        speed = 0.32;
       };
 
       "org/gnome/desktop/background" = {
