@@ -459,9 +459,11 @@ func TestPickerFormattingAndParsing(t *testing.T) {
 		t.Fatalf("parsed choice = %+v", choice)
 	}
 
-	for line := range strings.SplitSeq(pickerHeader, "\n") {
-		if len(line) > 45 {
-			t.Fatalf("pickerHeader line too wide (%d chars): %q", len(line), line)
+	for _, hdr := range []string{pickerHeader, pickerEmptyHeader} {
+		for line := range strings.SplitSeq(hdr, "\n") {
+			if len(line) > 45 {
+				t.Fatalf("header line too wide (%d chars): %q", len(line), line)
+			}
 		}
 	}
 }

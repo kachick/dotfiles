@@ -18,6 +18,7 @@ const (
 	kittyChunkBase64Sz = 4096
 	pickerPopupClass   = "dev.kachick.clipring"
 	pickerHeader       = "Enter: paste  Ctrl-Y: copy\nCtrl-P: pin  Ctrl-D: del  Ctrl-/: help"
+	pickerEmptyHeader  = "Clipboard history is empty\nEsc: close  Ctrl-/: help"
 )
 
 type pickerChoice struct {
@@ -77,15 +78,15 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if len(resp.Entries) == 0 {
-			fmt.Fprintln(stderr, "Clipboard history is empty.")
-			return nil
-		}
-
 		var buf strings.Builder
 		for _, e := range resp.Entries {
 			buf.WriteString(formatPickerLine(e))
 			buf.WriteByte('\n')
+		}
+
+		header := pickerHeader
+		if len(resp.Entries) == 0 {
+			header = pickerEmptyHeader
 		}
 
 		previewCmd := fmt.Sprintf("%s _preview --socket %s {1}", shellQuote(selfExe), shellQuote(socketPath))
@@ -97,7 +98,7 @@ func runPicker(socketPath, selfExe string, stderr io.Writer) error {
 			"--delimiter=\t",
 			"--with-nth=2..",
 			"--expect=" + pickerExpectKeys,
-			"--header=" + pickerHeader,
+			"--header=" + header,
 			"--bind=ctrl-/:preview:" + helpCmd,
 			"--bind=f1:preview:" + helpCmd,
 			"--preview=" + previewCmd,
