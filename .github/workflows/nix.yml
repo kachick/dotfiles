@@ -211,6 +211,9 @@ jobs:
           - name: contrast
             run: go run ./cmd/ci-build package contrast --skip-tests
 
+          - name: cosmic-panel-spacer
+            run: go run ./cmd/ci-build package cosmic-panel-spacer
+
           - name: cosmic-show-desktop
             run: go run ./cmd/ci-build package cosmic-show-desktop
 

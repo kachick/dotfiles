@@ -50,7 +50,8 @@ engines {
   symbol : "A"
   composition_mode : DIRECT
 }
-active_on_launch: True
+# Start in Direct mode so plain ASCII input works even if IME shortcuts fail.
+active_on_launch: False
 mozc_renderer {
   # Set 'False' to use IBus' candidate window.
   enabled : True

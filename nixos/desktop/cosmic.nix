@@ -28,6 +28,7 @@ in
 
   environment.systemPackages = [
     fcitx5Package
+    pkgs.local.cosmic-panel-spacer
   ];
 
   environment.sessionVariables = {
@@ -52,7 +53,13 @@ in
   systemd.user.services.fcitx5-cosmic = {
     description = "Fcitx5 input method for COSMIC";
     partOf = [ "cosmic-session.target" ];
-    after = [ "cosmic-session.target" ];
+    # Start after network tray services so fcitx5 tends to land on the right
+    # edge of StatusArea next to CosmicAppletInputSources.
+    after = [
+      "cosmic-session.target"
+      "tailscale-systray.service"
+      "warp-taskbar.service"
+    ];
     wantedBy = [ "cosmic-session.target" ];
     unitConfig = {
       ConditionEnvironment = "XDG_CURRENT_DESKTOP=COSMIC";

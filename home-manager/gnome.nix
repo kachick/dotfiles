@@ -207,6 +207,13 @@
         donation-reminder-enabled = false; # Disable because it always popup on Live installer/recovery ISO image.
       };
 
+      # Place AppIndicator icons (Tailscale, WARP, etc.) to the left of the
+      # keyboard/IME indicator and built-in system menu without extra extensions.
+      "org/gnome/shell/extensions/appindicator" = {
+        tray-pos = "right";
+        tray-order = 0;
+      };
+
       "org/gnome/shell/extensions/lockkeys" = {
         style = "capslock";
       };

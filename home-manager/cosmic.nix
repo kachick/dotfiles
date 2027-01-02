@@ -78,14 +78,16 @@ in
 
       # Hide the accessibility applet (`com.system76.CosmicAppletA11y`) from the top panel;
       # all accessibility features stay off and remain reachable in COSMIC Settings if needed.
+      # Group status tray + keyboard layout before a separator and COSMIC built-ins.
       "cosmic/com.system76.CosmicPanel.Panel/v1/plugins_wings".source =
         pkgs.writeText "cosmic-panel-plugins-wings" ''
           Some(([
               "com.system76.CosmicPanelWorkspacesButton",
               "com.system76.CosmicPanelAppButton",
           ], [
-              "com.system76.CosmicAppletInputSources",
               "com.system76.CosmicAppletStatusArea",
+              "com.system76.CosmicAppletInputSources",
+              "dev.kachick.CosmicPanelSpacer1",
               "com.system76.CosmicAppletTiling",
               "com.system76.CosmicAppletAudio",
               "com.system76.CosmicAppletBluetooth",
@@ -193,65 +195,47 @@ in
               ): Spawn("${lib.getExe pkgs.local.cosmic-show-desktop}"),
               (
                   modifiers: [Super],
+                  key: "i",
+              ): System(InputSourceSwitch),
+              (
+                  modifiers: [Super],
                   key: "v",
                   description: Some("Clipring"),
               ): Spawn("${lib.getExe pkgs.local.clipring} popup"),
           }
         '';
 
-      # Fcitx5 config for COSMIC sessions. Matches kanata's tap-RAlt=Henkan / tap-LAlt=Muhenkan.
+      # Keep fcitx5 hotkeys empty so Mozc handles Henkan/Muhenkan/Zenkaku_Hankaku
+      # directly via `config1.db` (toggling orange A / あ), while COSMIC handles
+      # `Super+I` XKB layout switching (`us` <-> `jp`).
       "fcitx5/config".source = pkgs.writeText "fcitx5-config" ''
         [Hotkey/TriggerKeys]
-        0=Zenkaku_Hankaku
 
         [Hotkey/ActivateKeys]
-        0=Henkan
 
         [Hotkey/DeactivateKeys]
-        0=Muhenkan
-
-        [Hotkey/EnumerateGroupForwardKeys]
-        0=Super+I
-
-        [Hotkey/EnumerateGroupBackwardKeys]
-        0=Super+Shift+I
       '';
 
-      # Mirror GNOME's ANSI/JIS Mozc input sources in fcitx5.
+      # Keep Mozc always active on a single group so Direct mode shows Mozc's
+      # orange `A` icon instead of a monochrome `en` keyboard label, while
+      # following COSMIC's active XKB layout (`us` or `jp`).
       "fcitx5/profile".source = pkgs.writeText "fcitx5-profile" ''
         [Groups/0]
-        Name=ANSI
-        Default Layout=us
+        Name=Default
+        Default Layout=
         DefaultIM=mozc
 
         [Groups/0/Items/0]
-        Name=keyboard-us
-        Layout=
-
-        [Groups/0/Items/1]
-        Name=mozc
-        Layout=
-
-        [Groups/1]
-        Name=JIS
-        Default Layout=jp
-        DefaultIM=mozc
-
-        [Groups/1/Items/0]
-        Name=keyboard-jp
-        Layout=
-
-        [Groups/1/Items/1]
         Name=mozc
         Layout=
 
         [GroupOrder]
-        0=ANSI
-        1=JIS
+        0=Default
       '';
 
+      # Match GNOME's `active_on_launch: False` so ASCII input works on startup.
       "fcitx5/conf/mozc.conf".source = pkgs.writeText "fcitx5-mozc-conf" ''
-        InitialMode=Hiragana
+        InitialMode=Direct
       '';
     };
   };
